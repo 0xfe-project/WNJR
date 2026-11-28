@@ -173,6 +173,13 @@ pub enum Op {
     /// Bulk memory fill.
     MemoryFill { dest: Expr, val: Expr, len: Expr },
 
+    /// Copy `len` bytes of passive data segment `data_idx`, starting at
+    /// offset `src` in the segment, to memory address `dest` (wasm `memory.init`).
+    MemoryInit { data_idx: u32, dest: Expr, src: Expr, len: Expr },
+
+    /// Drop passive data segment `data_idx` (wasm `data.drop`).
+    DataDrop { data_idx: u32 },
+
     /// Query current memory size in pages.
     MemorySize,
 

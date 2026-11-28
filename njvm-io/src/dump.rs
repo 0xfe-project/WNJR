@@ -372,6 +372,11 @@ impl Printer {
                 self.line(format_args!("memory.copy"));
                 self.exprs(&[dest, src, len]);
             }
+            Op::MemoryInit { data_idx, dest, src, len } => {
+                self.line(format_args!("memory.init {data_idx}"));
+                self.exprs(&[dest, src, len]);
+            }
+            Op::DataDrop { data_idx } => self.line(format_args!("data.drop {data_idx}")),
             Op::MemoryFill { dest, val, len } => {
                 self.line(format_args!("memory.fill"));
                 self.exprs(&[dest, val, len]);

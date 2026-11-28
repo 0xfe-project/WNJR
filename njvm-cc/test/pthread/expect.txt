@@ -1,0 +1,5 @@
+simple_thread 42
+multi_thread_mutex 4000
+test_atomic_counter 4000
+test_join_retval 42
+test_sequential 55

@@ -3544,6 +3544,18 @@ static Node *primary(Token **rest, Token *tok) {
     return node;
   }
 
+  if (equal(tok, "__builtin_wasm_set_tls_base") ||
+      equal(tok, "__builtin_wasm_set_stack_pointer")) {
+    Node *node = new_node(ND_TLS, start);
+    node->fclass = equal(tok, "__builtin_wasm_set_tls_base") ? TLS_SET_BASE
+                                                              : TLS_SET_STACK_PTR;
+    tok = skip(tok->next, "(");
+    node->lhs = assign(&tok, tok);
+    *rest = skip(tok, ")");
+    node->ty = ty_void;
+    return node;
+  }
+
   {
     struct {
       char *name;

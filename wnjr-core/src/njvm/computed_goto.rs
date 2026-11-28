@@ -506,6 +506,12 @@ macro_rules! op_exprs {
                 $f(src);
                 $f(len);
             }
+            Op::MemoryInit { dest, src, len, .. } => {
+                $f(dest);
+                $f(src);
+                $f(len);
+            }
+            Op::DataDrop { .. } => {}
             Op::MemoryFill { dest, val, len } => {
                 $f(dest);
                 $f(val);

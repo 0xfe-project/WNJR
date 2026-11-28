@@ -246,7 +246,12 @@ impl ThreadsConfig {
         };
         match error.exit_code() {
             Some(code) => (self.registry.exit)(code),
-            None => self.registry.record(format!("thread {tid}: {error}")),
+            None => {
+                if std::env::var_os("WNJR_THREAD_DEBUG").is_some() {
+                    std::eprintln!("thread {tid}: {error}");
+                }
+                self.registry.record(format!("thread {tid}: {error}"))
+            }
         }
     }
 

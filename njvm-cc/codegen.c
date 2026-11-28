@@ -86,6 +86,17 @@ static int nparams;
 static int fp_local;
 static int frame_size;
 static int sp_global;
+static int tls_global; /* __tls_base global index; set in emit_module for --shared-memory */
+
+// In --shared-memory mode data segments are passive; the main instance
+// initialises them once via __wasm_call_ctors (the wasm start function).
+// A flag at INIT_FLAG_ADDR (the 4 bytes just before GLOBAL_BASE, in the
+// null-pointer guard region) prevents workers from re-running the init.
+#define INIT_FLAG_ADDR ((GLOBAL_BASE) - 4)  /* 1020 -- never allocated to any var */
+struct DataSeg { int offset; int size; };
+static struct DataSeg *data_segs;
+static int ndata_segs;
+static Obj *ctor_obj; /* __wasm_call_ctors provided function */
 
 // C label name -> IR label id.
 typedef struct {
@@ -831,6 +842,18 @@ static E *gen_addr(Node *node) {
       note_missing(node->tok, def->name);
       return e_i32(0);
     }
+    // In --shared-memory mode a _Thread_local variable lives in the per-thread
+    // TLS block, whose base address is in global __tls_base.  The offset
+    // recorded in def->offset is the main-thread layout address, so the
+    // per-thread address is: GlobalGet(__tls_base) + (def->offset - tls_base).
+    if (opt_shared_memory && def->is_tls) {
+      int32_t delta = (int32_t)def->offset - (int32_t)tls_base;
+      if (delta == 0)
+        return as_type(e_global((uint32_t)tls_global, "I32"), PTR_TY);
+      return as_type(e_binary("Add", "I32",
+                              e_global((uint32_t)tls_global, "I32"),
+                              e_i32(delta)), PTR_TY);
+    }
     return as_type(e_i32(def->offset), PTR_TY);
   case ND_DEREF:
     return gen_expr(node->lhs);
@@ -1503,6 +1526,19 @@ static E *gen_expr(Node *node) {
   // a tree and frees every node in it, so one node reached twice would be freed
   // twice.
   case ND_TLS: {
+    if (node->fclass == TLS_SET_BASE || node->fclass == TLS_SET_STACK_PTR) {
+      // GlobalSet(__tls_base, val) or GlobalSet(__stack_pointer, val)
+      uint32_t gidx = (node->fclass == TLS_SET_STACK_PTR) ? (uint32_t)sp_global
+                                                           : (uint32_t)tls_global;
+      OP(nj_op_globalset(out, gidx, as_type(gen_expr(node->lhs), "I32")));
+      // Return a dummy i32 like ND_ATOMIC_FENCE: ND_EXPR_STMT drops the value.
+      return e_new(E_CONST_I32, "I32");
+    }
+    if (node->fclass == TLS_BASE && opt_shared_memory) {
+      // In --shared-memory mode __tls_base is a runtime global (each thread
+      // sets its own), not the compile-time constant.
+      return as_type(e_global((uint32_t)tls_global, "I32"), ir_ty(node->ty));
+    }
     // The block is laid out with the globals, so all three are known here.
     int64_t v = node->fclass == TLS_BASE   ? tls_base
                 : node->fclass == TLS_SIZE ? tls_size
@@ -2158,10 +2194,34 @@ static Obj *add_provided_symbols(Obj *prog) {
   heap_base_obj = new_provided_object("__heap_base");
   heap_end_obj = new_provided_object("__heap_end");
   Obj *ctor = new_provided_function("__wasm_call_ctors");
+  ctor_obj = ctor;
   ctor->next = heap_base_obj;
   heap_base_obj->next = heap_end_obj;
   heap_end_obj->next = prog;
   return ctor;
+}
+
+// In --shared-memory mode: collect the segments we will make passive so that
+// emit_function can synthesise the __wasm_call_ctors body before the data
+// section is written.
+static void collect_data_segments(Obj *prog) {
+  ndata_segs = 0;
+  for (Obj *var = prog; var; var = var->next) {
+    if (var->is_function || !var->is_definition || !var->init_data)
+      continue;
+    ndata_segs++;
+  }
+  if (data_segs) { free(data_segs); data_segs = NULL; }
+  if (ndata_segs == 0) return;
+  data_segs = calloc((size_t)ndata_segs, sizeof(*data_segs));
+  int i = 0;
+  for (Obj *var = prog; var; var = var->next) {
+    if (var->is_function || !var->is_definition || !var->init_data)
+      continue;
+    data_segs[i].offset = var->offset;
+    data_segs[i].size   = var->ty->size;
+    i++;
+  }
 }
 
 // ───────────────────────── module ─────────────────────────
@@ -2428,6 +2488,29 @@ static void emit_function(Obj *fn) {
     if (static_label_refs[r].fn == fn)
       OP(nj_op_drop(out, e_label_addr(label_id(static_label_refs[r].name))));
 
+  // In --shared-memory mode __wasm_call_ctors initialises passive data segments.
+  // It becomes the wasm start function, so it runs at instantiation time on
+  // every instance; a flag in shared memory (INIT_FLAG_ADDR) makes it a no-op
+  // for worker instances whose main thread already copied the data.
+  if (opt_shared_memory && fn == ctor_obj && ndata_segs > 0) {
+    uint32_t done = next_label++;
+    // If flag != 0 the main thread already did this; jump past the init body.
+    OP(nj_op_jmpif(out,
+        e_load("I32", as_type(e_i32(INIT_FLAG_ADDR), PTR_TY), 0, 0),
+        done));
+    // Mark as initialised.
+    OP(nj_op_store(out, "I32", as_type(e_i32(INIT_FLAG_ADDR), PTR_TY),
+                   e_i32(1), 0, 0));
+    // Copy each passive segment into place, then drop it.
+    for (int s = 0; s < ndata_segs; s++) {
+      OP(nj_op_memoryinit(out, (uint32_t)s,
+                          as_type(e_i32(data_segs[s].offset), PTR_TY),
+                          e_i32(0), e_i32(data_segs[s].size)));
+      OP(nj_op_datadrop(out, (uint32_t)s));
+    }
+    OP(nj_op_label(out, done));
+  }
+
   // A provided function has no body, only an empty one.
   if (fn->body)
     gen_stmt(fn->body);
@@ -2562,6 +2645,8 @@ void njvm_emit_module(Obj *prog, Mp *m) {
   // After the function indices: a static initialiser may name a function, and
   // the word written for it is that index.
   resolve_relocations(prog);
+  if (opt_shared_memory)
+    collect_data_segments(prog);
 
   int env = mp_begin_map(out);
   mp_key(out, "version");
@@ -2623,6 +2708,7 @@ void njvm_emit_module(Obj *prog, Mp *m) {
   fields++;
 
   sp_global = 0;
+  tls_global = 1; /* meaningful only when opt_shared_memory */
 
   mp_key(out, "functions");
   {
@@ -2724,7 +2810,28 @@ void njvm_emit_module(Obj *prog, Mp *m) {
     mp_end_container(out, cv, 1);
     mp_end_container(out, init, 1);
     mp_end_container(out, g, 2);
-    mp_end_container(out, a, 1);
+    // __tls_base global (index 1): only in --shared-memory mode.
+    // Each worker thread sets this to its own TLS block at startup.
+    size_t nglobals = 1;
+    if (opt_shared_memory) {
+      int g2 = mp_begin_map(out);
+      mp_key(out, "ty");
+      int gt2 = mp_begin_map(out);
+      mp_key(out, "ty");
+      mp_variant_unit(out, "I32");
+      mp_key(out, "mutable");
+      mp_bool(out, true);
+      mp_end_container(out, gt2, 2);
+      mp_key(out, "init");
+      int init2 = mp_variant(out, "Const");
+      int cv2 = mp_variant(out, "I32");
+      mp_int(out, (int)tls_base);
+      mp_end_container(out, cv2, 1);
+      mp_end_container(out, init2, 1);
+      mp_end_container(out, g2, 2);
+      nglobals = 2;
+    }
+    mp_end_container(out, a, nglobals);
   }
   fields++;
 
@@ -2764,7 +2871,10 @@ void njvm_emit_module(Obj *prog, Mp *m) {
   fields++;
 
   mp_key(out, "start");
-  mp_nil(out);
+  if (opt_shared_memory && ctor_obj)
+    mp_uint(out, (uint32_t)ctor_obj->offset);
+  else
+    mp_nil(out);
   fields++;
 
   mp_key(out, "elements");
@@ -2810,18 +2920,23 @@ void njvm_emit_module(Obj *prog, Mp *m) {
         continue;
       int seg = mp_begin_map(out);
       mp_key(out, "mode");
-      int mode = mp_variant(out, "Active");
-      int act = mp_begin_map(out);
-      mp_key(out, "index");
-      mp_uint(out, 0);
-      mp_key(out, "offset");
-      int off = mp_variant(out, "Const");
-      int cv = mp_variant(out, "I32");
-      mp_int(out, var->offset);
-      mp_end_container(out, cv, 1);
-      mp_end_container(out, off, 1);
-      mp_end_container(out, act, 2);
-      mp_end_container(out, mode, 1);
+      if (opt_shared_memory) {
+        // Passive: each instance must call memory.init explicitly.
+        mp_variant_unit(out, "Passive");
+      } else {
+        int mode = mp_variant(out, "Active");
+        int act = mp_begin_map(out);
+        mp_key(out, "index");
+        mp_uint(out, 0);
+        mp_key(out, "offset");
+        int off = mp_variant(out, "Const");
+        int cv = mp_variant(out, "I32");
+        mp_int(out, var->offset);
+        mp_end_container(out, cv, 1);
+        mp_end_container(out, off, 1);
+        mp_end_container(out, act, 2);
+        mp_end_container(out, mode, 1);
+      }
       mp_key(out, "bytes");
       int bytes = mp_begin_arr(out);
       for (int i = 0; i < var->ty->size; i++)
@@ -2873,7 +2988,10 @@ void njvm_emit_module(Obj *prog, Mp *m) {
   fields++;
 
   mp_key(out, "tls_base");
-  mp_nil(out);
+  if (opt_shared_memory)
+    mp_uint(out, (uint32_t)tls_global);
+  else
+    mp_nil(out);
   fields++;
 
   mp_end_container(out, mod, fields);

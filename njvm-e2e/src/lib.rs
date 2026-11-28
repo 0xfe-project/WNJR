@@ -257,7 +257,10 @@ pub fn result_kinds(module: &Module, export: &str) -> Result<Vec<Kind>, String> 
 /// so that a test reading argv gets the same answer on every run; a caller that
 /// runs a *program* (a compiler reading its own command line) passes what that
 /// program was given.
-fn wasi_imports(guest_args: &[String]) -> std::vec::Vec<wnjr_core::Import> {
+fn wasi_imports(
+    guest_args: &[String],
+    threads: Option<wnjr_wasi::ThreadsConfig>,
+) -> std::vec::Vec<wnjr_core::Import> {
     let argv: std::vec::Vec<String> = if guest_args.is_empty() {
         vec!["njvm-cli".to_string()]
     } else {
@@ -274,7 +277,7 @@ fn wasi_imports(guest_args: &[String]) -> std::vec::Vec<wnjr_core::Import> {
         .args(argv)
         .preopen_dir(".", std::path::Path::new("."))
         .build();
-    wnjr_wasi::wasi_imports_with_config(ctx, None)
+    wnjr_wasi::wasi_imports_with_config(ctx, threads)
 }
 
 pub fn run_wnjr_sequence(
@@ -289,10 +292,33 @@ pub fn run_wnjr_sequence(
     let parsed =
         WasmModule::new("njvm-e2e", bytes).map_err(|e| format!("WNJR Module::new: {e:?}"))?;
     let mut live: Option<(RuntimeWorld, _)> = None;
+    let mut registry: Option<std::sync::Arc<wnjr_wasi::ThreadRegistry>> = None;
     for (export, args) in calls {
         if live.is_none() {
             let mut world = RuntimeWorld::new();
-            let imports = wasi_imports(guest_args);
+            // A module linked for wasi-threads imports its shared memory and
+            // 'wasi' 'thread-spawn'. Provision both; workers re-instantiate the
+            // same parsed module against the same memory.
+            let (mut imports, shared) = wnjr_wasi::memory_imports_for(bytes)
+                .map_err(|e| format!("memory imports: {e:?}"))?;
+            let wants_threads = wnjr_wasi::imports_thread_spawn(bytes)
+                .map_err(|e| format!("thread imports: {e:?}"))?;
+            let threads = match (wants_threads, shared) {
+                (true, Some(mem)) => Some(
+                    wnjr_wasi::ThreadsConfig::from_module(
+                        engine.clone(),
+                        std::sync::Arc::new(parsed.clone()),
+                        bytes,
+                        mem,
+                    )
+                    .map_err(|e| format!("threads config: {e:?}"))?,
+                ),
+                _ => None,
+            };
+            if let Some(t) = &threads {
+                registry = Some(t.registry().clone());
+            }
+            imports.extend(wasi_imports(guest_args, threads));
             let id = world
                 .instantiate(&engine, parsed.clone(), &imports)
                 .map_err(|e| format!("WNJR instantiate: {e:?}"))?;
@@ -316,6 +342,11 @@ pub fn run_wnjr_sequence(
             let _ = world.free(id);
         }
         out.push(r);
+    }
+    if let Some(r) = &registry {
+        for e in r.join_all() {
+            eprintln!("{e}");
+        }
     }
     if let Some((mut world, id)) = live {
         let _ = world.free(id);

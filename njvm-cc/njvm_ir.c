@@ -438,6 +438,33 @@ void nj_op_memorycopy(Mp *m, const E *dest, const E *src, const E *len) {
   op_end(m, mk, fields, n);
 }
 
+void nj_op_memoryinit(Mp *m, uint32_t data_idx, const E *dest, const E *src, const E *len) {
+  int fields;
+  int mk = op_variant(m, "MemoryInit", &fields);
+  size_t n = 0;
+  mp_key(m, "data_idx");
+  mp_uint(m, data_idx);
+  n++;
+  mp_key(m, "dest");
+  nj_emit_expr(m, dest);
+  n++;
+  mp_key(m, "src");
+  nj_emit_expr(m, src);
+  n++;
+  mp_key(m, "len");
+  nj_emit_expr(m, len);
+  n++;
+  op_end(m, mk, fields, n);
+}
+
+void nj_op_datadrop(Mp *m, uint32_t data_idx) {
+  int fields;
+  int mk = op_variant(m, "DataDrop", &fields);
+  mp_key(m, "data_idx");
+  mp_uint(m, data_idx);
+  op_end(m, mk, fields, 1);
+}
+
 void nj_op_memoryfill(Mp *m, const E *dest, const E *val, const E *len) {
   int fields;
   int mk = op_variant(m, "MemoryFill", &fields);

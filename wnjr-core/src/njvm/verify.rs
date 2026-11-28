@@ -746,6 +746,12 @@ impl FnCx<'_, '_> {
                 self.expect(src, &MEM_ADDR)?;
                 self.expect(len, &I32_LIKE)?;
             }
+            Op::MemoryInit { dest, src, len, .. } => {
+                self.expect(dest, &MEM_ADDR)?;
+                self.expect(src, &I32_LIKE)?;
+                self.expect(len, &I32_LIKE)?;
+            }
+            Op::DataDrop { .. } => {}
             Op::MemoryFill { dest, val, len } => {
                 self.expect(dest, &MEM_ADDR)?;
                 self.expect(val, &I32_LIKE)?;

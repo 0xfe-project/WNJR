@@ -1610,6 +1610,15 @@ impl Cx<'_, '_> {
                 self.expect_class(s, len, ValType::I32)?;
                 s.memory_copy(0, 0);
             }
+            Op::MemoryInit { data_idx, dest, src, len } => {
+                self.addr(s, dest)?;
+                self.expect_class(s, src, ValType::I32)?;
+                self.expect_class(s, len, ValType::I32)?;
+                s.memory_init(0, *data_idx);
+            }
+            Op::DataDrop { data_idx } => {
+                s.data_drop(*data_idx);
+            }
             Op::MemoryFill { dest, val, len } => {
                 self.addr(s, dest)?;
                 self.expect_class(s, val, ValType::I32)?;

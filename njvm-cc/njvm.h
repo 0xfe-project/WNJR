@@ -133,6 +133,8 @@ void nj_op_localset(Mp *m, uint32_t idx, const E *val);
 void nj_op_globalset(Mp *m, uint32_t idx, const E *val);
 void nj_op_store(Mp *m, const char *memty, const E *ptr, const E *val, uint32_t offset, uint32_t align);
 void nj_op_memorycopy(Mp *m, const E *dest, const E *src, const E *len);
+void nj_op_memoryinit(Mp *m, uint32_t data_idx, const E *dest, const E *src, const E *len);
+void nj_op_datadrop(Mp *m, uint32_t data_idx);
 void nj_op_memoryfill(Mp *m, const E *dest, const E *val, const E *len);
 void nj_op_memorygrow(Mp *m, const E *delta);
 void nj_op_memorysize(Mp *m);

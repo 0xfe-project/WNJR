@@ -125,6 +125,12 @@ pub fn walk_op(op: &mut Op, f: &mut dyn FnMut(&mut Expr)) {
             walk_expr(src, f);
             walk_expr(len, f);
         }
+        Op::MemoryInit { dest, src, len, .. } => {
+            walk_expr(dest, f);
+            walk_expr(src, f);
+            walk_expr(len, f);
+        }
+        Op::DataDrop { .. } => {}
         Op::MemoryFill { dest, val, len } => {
             walk_expr(dest, f);
             walk_expr(val, f);
