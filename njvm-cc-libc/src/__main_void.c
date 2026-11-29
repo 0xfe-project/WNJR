@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdlib.h>
 #include <sysexits.h>
 #include <wasi/api.h>
@@ -28,12 +29,20 @@ __attribute__((__weak__, nodebug)) int __main_void(void) {
   __wasi_errno_t err;
 
   // Get the sizes of the arrays we'll have to create to copy in the args.
-  size_t argv_buf_size;
-  size_t argc;
-  err = __wasi_args_sizes_get(&argc, &argv_buf_size);
+  //
+  // These are __wasi_size_t, which is four bytes: that is the width of a
+  // length on the other side of the import, and the host writes exactly that
+  // much. Reading into a size_t leaves its upper half whatever the stack
+  // held, and an unterminated length makes a malloc the size of the address
+  // space. Widen after the call, never before it.
+  __wasi_size_t argv_buf_size_abi = 0;
+  __wasi_size_t argc_abi = 0;
+  err = __wasi_args_sizes_get(&argc_abi, &argv_buf_size_abi);
   if (err != __WASI_ERRNO_SUCCESS) {
     _Exit(EX_OSERR);
   }
+  size_t argc = argc_abi;
+  size_t argv_buf_size = argv_buf_size_abi;
 
   // Add 1 for the NULL pointer to mark the end, and check for overflow.
   size_t num_ptrs = argc + 1;
@@ -55,10 +64,25 @@ __attribute__((__weak__, nodebug)) int __main_void(void) {
     _Exit(EX_SOFTWARE);
   }
 
-  // Fill the argument chars, and the argv array with pointers into those chars.
-  // TODO: Remove the casts on `argv_ptrs` and `argv_buf` once the witx is
-  // updated with char8 support.
-  err = __wasi_args_get((uint8_t **)argv, (uint8_t *)argv_buf);
+  // Fill the argument chars, and the argv array with pointers into those
+  // chars.
+  //
+  // The pointers come back four bytes each, packed, because an address is four
+  // bytes on the other side. Handing the host a char** would interleave them
+  // with the halves of the pointer slots here, so collect them at their own
+  // width and widen.
+  // TODO: Remove the casts once the witx is updated with char8 support.
+  uint32_t *argv_ptrs_abi = calloc(num_ptrs, sizeof(uint32_t));
+  if (argv_ptrs_abi == NULL) {
+    free(argv_buf);
+    free(argv);
+    _Exit(EX_SOFTWARE);
+  }
+  err = __wasi_args_get((uint8_t **)argv_ptrs_abi, (uint8_t *)argv_buf);
+  if (err == __WASI_ERRNO_SUCCESS)
+    for (size_t i = 0; i < argc; i++)
+      argv[i] = (char *)(uintptr_t)argv_ptrs_abi[i];
+  free(argv_ptrs_abi);
   if (err != __WASI_ERRNO_SUCCESS) {
     free(argv_buf);
     free(argv);
