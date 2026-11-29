@@ -1,0 +1,100 @@
+#ifndef GC_H
+#define GC_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Conservative garbage collector for C, Boehm subset.
+ *
+ * Pointer model: 32-bit addresses in an 8-byte slot (LP64).
+ * Scanning: GC_malloc blocks' bodies are scanned conservatively for
+ *   pointer-like values (8-byte words whose low 32 bits fall in GC heap
+ *   range + 8-aligned); GC_malloc_atomic blocks are NOT scanned.
+ * Interior pointers: &arr[i], &obj->field keep the whole block alive.
+ * Roots: globals, TLS, all thread stacks, dlmalloc heap — scanned conservatively.
+ * Multithreading: wasi-threads via pthread; safepoints at GC entry points.
+ * Finalizers: run with object alive (can resurrect); freed next cycle if still dead.
+ * Disappearing links: cleared before finalizers run when object is reclaimed.
+ */
+
+typedef uintptr_t GC_word;
+typedef void (*GC_finalization_proc)(void *obj, void *client_data);
+
+/* Initialize the collector. Idempotent; safe to call multiple times.
+ * Called automatically on first allocation if not called explicitly. */
+void GC_init(void);
+
+/* Allocate size bytes, cleared to zero. Body scanned for pointers. */
+void *GC_malloc(size_t size);
+
+/* Allocate size bytes, NOT cleared. Body NOT scanned (for strings, arrays of
+ * non-pointer data). Use when you know the block contains no pointers. */
+void *GC_malloc_atomic(size_t size);
+
+/* Allocate size bytes (cleared, scanned), but never automatically collected.
+ * Must be freed via GC_free. Use for objects with known lifetime. */
+void *GC_malloc_uncollectable(size_t size);
+
+/* Resize allocation. Contents up to min(old_size, new_size) preserved.
+ * If ptr is NULL, equivalent to GC_malloc(size).
+ * Atomic/uncollectable kind is preserved from ptr's block. */
+void *GC_realloc(void *ptr, size_t size);
+
+/* Explicitly free a block. Safe to call on any GC_malloc'd pointer or NULL.
+ * Not required for normal GC_malloc/atomic; useful for large uncollectable. */
+void GC_free(void *ptr);
+
+/* Force a full garbage collection (stop-the-world mark + sweep). */
+void GC_gcollect(void);
+
+/* Temporarily disable automatic collections. Nesting count. */
+void GC_disable(void);
+/* Re-enable automatic collections. */
+void GC_enable(void);
+
+/* Query current heap statistics. */
+size_t GC_get_heap_size(void);    /* Total bytes in GC heap chunks */
+size_t GC_get_free_bytes(void);   /* Bytes in free lists */
+
+/* Register a finalizer for obj. When obj becomes unreachable, fn is called
+ * with (obj, client_data) in the collecting thread after sweep, with the object
+ * still alive. If obj is reachable again after fn returns, it survives; else
+ * freed next collection.
+ * ofn/ocd: if non-NULL, receive the previously registered finalizer (if any).
+ * To unregister: call with fn=NULL. */
+void GC_register_finalizer(
+    void *obj,
+    GC_finalization_proc fn, void *client_data,
+    GC_finalization_proc *ofn, void **ocd);
+
+/* Register a disappearing link: when obj is about to be reclaimed, *link is
+ * set to NULL (happens before any finalizer for obj runs).
+ * link must point to a location that itself is reachable (stack/global/heap).
+ * Returns 0 on success, non-zero on failure (e.g., link or obj outside valid range).
+ * To unregister: call GC_unregister_disappearing_link(link). */
+int GC_general_register_disappearing_link(void **link, const void *obj);
+
+/* Unregister a disappearing link previously registered for link.
+ * Returns 1 if found and removed, 0 if not registered. */
+int GC_unregister_disappearing_link(void **link);
+
+/* Safepoint macro for long-running non-allocating loops in multithreaded programs.
+ * Expands to a call that checks for pending GC and cooperates if needed.
+ * Without periodic safepoints, a thread that never allocates will block collection. */
+#define GC_SAFEPOINT() GC_noop1(0)
+void GC_noop1(int);
+
+/* Test/debug API: live bytes (reachable blocks' total size). */
+#ifdef GC_TEST
+size_t GC_get_live_bytes(void);
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GC_H */
