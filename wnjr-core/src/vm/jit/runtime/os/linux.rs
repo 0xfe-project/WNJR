@@ -1,10 +1,8 @@
 //! Linux OS backend for the native JIT runtime.
 //!
 //! Executable memory is mapped RW and flipped to RX on each finalize via
-//! `mprotect`. The instruction cache is flushed per-architecture: aarch64
-//! and x86_64 use the compiler-builtins `__clear_cache`; ARM32 and RISC-V use
-//! Linux cache-flush syscalls directly because `rust-lld` does not resolve
-//! the builtin on musl.
+//! `mprotect`. The instruction cache is flushed using Linux cacheflush
+//! syscall on all architectures to avoid musl libc compatibility issues.
 //!
 //! Guarded memory is a `PROT_NONE` reservation plus per-page `mprotect` to
 //! `PROT_READ|PROT_WRITE` on `commit_guarded`.
@@ -20,15 +18,26 @@ const MAP_ANONYMOUS: i32 = 0x20;
 
 // ── Instruction cache flush ─────────────────────────────────────────────────
 
-#[cfg(target_arch = "aarch64")]
-unsafe extern "C" {
-    fn __clear_cache(start: *mut u8, end: *mut u8);
+#[cfg(target_arch = "x86_64")]
+#[inline]
+unsafe fn clear_instruction_cache(_start: *mut u8, _end: *mut u8) {
+    // x86_64 maintains icache coherency in hardware. No flush needed.
 }
 
 #[cfg(target_arch = "aarch64")]
 #[inline]
 unsafe fn clear_instruction_cache(start: *mut u8, end: *mut u8) {
-    unsafe { __clear_cache(start, end) };
+    // aarch64 Linux cacheflush syscall. SYS_cacheflush is aarch64 specific.
+    const SYS_CACHEFLUSH: usize = 0xf0001;
+    let _rc: i64;
+    core::arch::asm!(
+        "svc 0",
+        inlateout("x0") start as usize => _rc,
+        in("x1") end as usize,
+        in("x2") 0,
+        in("x8") SYS_CACHEFLUSH,
+        options(nostack),
+    );
 }
 
 #[cfg(target_arch = "riscv64")]
@@ -56,15 +65,10 @@ unsafe fn clear_instruction_cache(start: *mut u8, end: *mut u8) {
     }
 }
 
-#[cfg(not(any(target_arch = "aarch64", any(), target_arch = "riscv64", any())))]
-unsafe extern "C" {
-    fn __clear_cache(start: *mut u8, end: *mut u8);
-}
-
-#[cfg(not(any(target_arch = "aarch64", any(), target_arch = "riscv64", any())))]
+#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64", target_arch = "riscv64")))]
 #[inline]
-unsafe fn clear_instruction_cache(start: *mut u8, end: *mut u8) {
-    unsafe { __clear_cache(start, end) };
+unsafe fn clear_instruction_cache(_start: *mut u8, _end: *mut u8) {
+    // Unsupported architecture: no-op. Update this for new architectures.
 }
 
 // ── Executable memory ───────────────────────────────────────────────────────

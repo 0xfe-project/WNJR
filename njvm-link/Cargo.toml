@@ -7,7 +7,7 @@ description = "NJVM-IR passes and wasm encoding: lower a module and write it out
 license = "Apache-2.0"
 
 [dependencies]
-tracked_alloc = { package = "njvm-tracked-alloc", version = "0.7.0", path = "../tools/tracked-alloc" }
+tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../tools/tracked-alloc" }
 wasm-encoder = { version = "0.246.2", default-features = false }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
 

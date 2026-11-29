@@ -15,6 +15,6 @@ name = "njvm-dump"
 path = "src/bin/njvm-dump.rs"
 
 [dependencies]
-njvm-link = { version = "0.7.0", path = "../njvm-link" }
+njvm-link = { version = "0.9.0", path = "../njvm-link" }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
 rmp-serde = "1.3.1"
