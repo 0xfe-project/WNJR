@@ -1,3 +1,6 @@
+#ifndef CHIBICC_H
+#define CHIBICC_H
+
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <ctype.h>
@@ -87,12 +90,6 @@ struct Token {
   bool has_space;   // True if this token follows a space character
   Hideset *hideset; // For macro expansion
   Token *origin;    // If this is expanded from a macro, the original token
-  // True for a token that came out of a welded header (weld.h), which is text
-  // produced by this compiler's own preprocessor at build time. Such a token is
-  // already expanded, so preprocess2 must neither expand it as a macro nor read
-  // it as a directive: a macro defined after the header was welded would
-  // otherwise rewrite a name the header had already resolved.
-  bool is_welded;
 };
 
 noreturn void error(char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -124,29 +121,9 @@ void init_macros(void);
 void define_macro(char *name, char *buf);
 void undef_macro(char *name);
 bool macro_defined(char *name);
-// Tell the preprocessor that the command line named a macro: a name beginning
-// with "_" is how a program asks a header for a different configuration, and a
-// welded header was expanded under the default one.
-void weld_note_cmdline_macro(char *name);
-// Every macro a unit ends with, as the "#define" lines that would recreate it.
-// The generator of the welded table uses this to learn what a header leaves
-// behind; nothing else does.
-void dump_macros(FILE *out);
+void join_adjacent_string_literals(Token *tok);
+Token *preprocess_to_join(Token *tok);
 Token *preprocess(Token *tok);
-
-// Whether an #include may be answered from the welded table (weld.h) instead of
-// opening the file. --no-weld turns it off, and the tests use that to compare
-// the two paths.
-extern bool weld_enabled;
-// Whether to mark where each included file begins and ends in the output. The
-// generator of the welded table needs the boundary: the table stores what a
-// header adds on its own, which is its text minus the text of the headers it
-// includes, and nothing in a flat token stream says where one ends.
-extern bool opt_weld_tree;
-// How many includes this run answered from the table, and how many it declined
-// because the unit had already defined a macro of its own.
-extern int weld_hits;
-extern int weld_misses;
 
 //
 // parse.c
@@ -617,9 +594,14 @@ extern StringArray include_paths;
 // per-unit cache (a header changing must invalidate the cached unit) and the
 // link step (a unit's dependencies are what has to exist before it).
 extern StringArray deps;
+// The dependencies of the unit being preprocessed, in the order it read them.
+extern StringArray unit_deps;
+void dep_begin_unit(void);
 void record_dep(char *path);
 extern bool opt_fpic;
 extern bool opt_fcommon;
 extern bool opt_import_memory;
 extern bool opt_shared_memory;
 extern char *base_file;
+
+#endif

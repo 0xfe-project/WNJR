@@ -4,9 +4,11 @@
 #include "chibicc.h"
 #include "embed.h"
 #include "njvm.h"
+#include "cache.h"
 
 StringArray include_paths;
 StringArray deps;
+StringArray unit_deps;
 bool opt_fcommon = true;
 bool opt_fpic;
 char *base_file;
@@ -20,19 +22,17 @@ static bool opt_deps;
 // answer is the only thing the escape analysis produces, so printing it is how
 // the analysis is tested; codegen reads the same field.
 static bool opt_dump_escapes;
-static bool opt_dump_macros;
-static bool opt_dump_include_paths;
-static bool opt_emit_text;
-// Do not add the libc this compiler carries to the program.
-static bool opt_nostdlib;
 bool opt_import_memory;
 bool opt_shared_memory;
-bool opt_weld_tree;
 
 static void usage(int status) {
   fprintf(stderr,
-          "njvm-cc (-E | --dump-ast | --deps | --dump-macros | --emit-njvm)"
-          " [-o <path>] [-I<dir>] [-D<m>] [--no-weld] [--import-memory] [--shared-memory] <file>\n");
+          "njvm-cc <file>... [-o <path>] [-I<dir>] [-D<m>] [-U<m>]\n"
+          "  A file that has a main and no _start is a whole program: the libc\n"
+          "  this compiler carries is linked into it, and the result is written\n"
+          "  to <file>.mp unless -o says otherwise.\n"
+          "  -E, --dump-ast, --deps and --dump-escapes take one file and report\n"
+          "  what it became.\n");
   exit(status);
 }
 
@@ -89,18 +89,16 @@ static FILE *open_file(char *path) {
   return out;
 }
 
-// separate puts a space between every pair of tokens. The welded table stores
-// tokens as text and tokenizes that text again when a unit uses it, so a piece of
-// text that tokenized into two tokens has to stay two: "static inline _Bool"
-// printed without the space it never had becomes "static inline_Bool".
-static void print_tokens(Token *tok, bool separate) {
+// -E prints the tokens the unit became: one line per source line, a space
+// wherever the source had one.
+static void print_tokens(Token *tok) {
   FILE *out = open_file(opt_o);
 
   int line = 1;
   for (; tok->kind != TK_EOF; tok = tok->next) {
     if (line > 1 && tok->at_bol)
       fprintf(out, "\n");
-    if (separate || (tok->has_space && !tok->at_bol))
+    if (tok->has_space && !tok->at_bol)
       fprintf(out, " ");
     fprintf(out, "%.*s", tok->len, tok->loc);
     line++;
@@ -118,7 +116,6 @@ static StringArray cmdline_undefs;
 
 static void apply_define(char *str) {
   char *eq = strchr(str, '=');
-  weld_note_cmdline_macro(eq ? strndup(str, eq - str) : str);
   if (eq)
     define_macro(strndup(str, eq - str), eq + 1);
   else
@@ -131,13 +128,39 @@ static void define(char *str) {
 }
 
 // What every unit begins with: the predefined macros, then the command line.
-static void start_unit(void) {
+// config_only takes only the names that begin with an underscore: the libc is
+// compiled with those from the command line, because that is what a libc is
+// configured by (_REENTRANT, _GNU_SOURCE, _FILE_OFFSET_BITS). A program's own
+// -DFOO must not reach libc source, where FOO is an ordinary identifier.
+static void start_unit_filtered(bool config_only) {
+  dep_begin_unit();
   init_macros();
   for (int i = 0; i < cmdline_defs.len; i++)
-    apply_define(cmdline_defs.data[i]);
+    if (!config_only || cmdline_defs.data[i][0] == '_')
+      apply_define(cmdline_defs.data[i]);
   for (int i = 0; i < cmdline_undefs.len; i++)
-    undef_macro(cmdline_undefs.data[i]);
+    if (!config_only || cmdline_undefs.data[i][0] == '_')
+      undef_macro(cmdline_undefs.data[i]);
 }
+
+static void start_unit(void) {
+  start_unit_filtered(false);
+}
+
+// The command line as the cache keys on it: every -D and -U in order, in the
+// form "D:name=val;U:name;". config_only keeps the names that begin with an
+// underscore, which is the set the libc units are compiled with.
+static char *serialize_cmdline_defines(bool config_only) {
+  char *result = strdup("");
+  for (int i = 0; i < cmdline_defs.len; i++)
+    if (!config_only || cmdline_defs.data[i][0] == '_')
+      result = format("%sD:%s;", result, cmdline_defs.data[i]);
+  for (int i = 0; i < cmdline_undefs.len; i++)
+    if (!config_only || cmdline_undefs.data[i][0] == '_')
+      result = format("%sU:%s;", result, cmdline_undefs.data[i]);
+  return result;
+}
+
 // Every .c on the command line is one translation unit of one program. A single
 // unit is the common case; the wasi C library is a few hundred.
 static StringArray inputs;
@@ -185,34 +208,6 @@ static void parse_args(int argc, char **argv) {
       continue;
     }
 
-    // The macros a unit ends with, as #define lines. The welded table is
-    // generated from this; nothing else asks for it.
-    if (!strcmp(argv[i], "--dump-macros")) {
-      opt_dump_macros = true;
-      continue;
-    }
-
-    // Read every header from disk, as if nothing had been welded in. The tests
-    // use it to compare the two paths on the same unit.
-    if (!strcmp(argv[i], "--no-weld")) {
-      weld_enabled = false;
-      continue;
-    }
-
-    // -E, but with a space between every pair of tokens: the text the welded
-    // table stores, which has to tokenize back into the tokens it came from.
-    if (!strcmp(argv[i], "--emit-text")) {
-      opt_emit_text = true;
-      continue;
-    }
-
-    // With --emit-text: mark where each included file begins and ends. The
-    // welded table is built from those boundaries.
-    if (!strcmp(argv[i], "--weld-tree")) {
-      opt_weld_tree = true;
-      continue;
-    }
-
     if (!strcmp(argv[i], "--import-memory")) {
       opt_import_memory = true;
       continue;
@@ -223,23 +218,6 @@ static void parse_args(int argc, char **argv) {
       continue;
     }
 
-    // Compile exactly the units named, even when they add up to something that
-    // has a main and no _start. The tests that build a program out of an
-    // explicit list of libc units do not need this — they name the crt
-    // themselves — but a caller that wants the front end alone does.
-    if (!strcmp(argv[i], "-nostdlib")) {
-      opt_nostdlib = true;
-      continue;
-    }
-
-
-    // Where this compiler looks for headers, in order. The generator of the
-    // welded table needs to know: it welds a name from the directory that would
-    // have answered it.
-    if (!strcmp(argv[i], "--dump-include-paths")) {
-      opt_dump_include_paths = true;
-      continue;
-    }
 
     if (!strcmp(argv[i], "-I")) {
       if (i + 1 >= argc)
@@ -292,26 +270,23 @@ static void parse_args(int argc, char **argv) {
     strarray_push(&inputs, argv[i]);
   }
 
-  if (inputs.len == 0 && !opt_dump_include_paths)
+  if (inputs.len == 0)
     error("no input files");
   // Emitting the module is what a compiler does; -E and --dump-ast are the two
   // ways to ask it to stop early instead. So a bare "wcc a.c -o a.bin" needs no
   // mode word, and --emit-njvm is still accepted for a reader who wants to say
   // it out loud.
-  if (!opt_E && !opt_dump_ast && !opt_deps && !opt_dump_macros &&
-      !opt_dump_include_paths && !opt_emit_text && !opt_dump_escapes)
+  if (!opt_E && !opt_dump_ast && !opt_deps && !opt_dump_escapes)
     opt_emit_njvm = true;
-  if ((int)opt_E + (int)opt_dump_ast + (int)opt_deps + (int)opt_dump_macros +
-        (int)opt_dump_include_paths + (int)opt_emit_text +
-        (int)opt_dump_escapes + (int)opt_emit_njvm != 1)
-    error("exactly one of -E, --dump-ast, --deps, --dump-macros, --dump-escapes"
-          " or --emit-njvm is required");
+  if ((int)opt_E + (int)opt_dump_ast + (int)opt_deps + (int)opt_dump_escapes +
+        (int)opt_emit_njvm != 1)
+    error("exactly one of -E, --dump-ast, --deps, --dump-escapes or --emit-njvm"
+          " is required");
   // The inspection modes show what one file became; there is nothing to show for
   // a program made of several.
-  if ((opt_E || opt_emit_text || opt_dump_ast || opt_deps || opt_dump_macros ||
-       opt_dump_escapes) && inputs.len > 1)
-    error("-E, --dump-ast, --deps, --dump-macros and --dump-escapes take one"
-          " file; %d were given", inputs.len);
+  if ((opt_E || opt_dump_ast || opt_deps || opt_dump_escapes) && inputs.len > 1)
+    error("-E, --dump-ast, --deps and --dump-escapes take one file; %d were"
+          " given", inputs.len);
 }
 
 // The escape answer for every local variable of every function in the unit. A
@@ -374,23 +349,17 @@ int main(int argc, char **argv) {
 
   add_default_include_paths(argv[0]);
 
-  // The generator of the welded table (tools/scripts/gen_libc_headers.py) has to
-  // walk exactly the directories this compiler searches, in this order: a name
-  // welded from the wrong directory would resolve differently from the file it
-  // replaces.
-  if (opt_dump_include_paths) {
-    for (int i = 0; i < include_paths.len; i++)
-      fprintf(stdout, "%s\n", include_paths.data[i]);
-    return 0;
-  }
+  // What the cache keys on. The libc units see only the configuration macros.
+  char *defines_str = serialize_cmdline_defines(false);
+  char *defines_config = serialize_cmdline_defines(true);
+  bool verify_cache = getenv("WNJR_CACHE_VERIFY") != NULL;
 
   if (!base_file)
     base_file = inputs.data[0];
 
   // The two modes that show one file's preprocessing or syntax stop at the first
   // (and only) unit.
-  if (opt_E || opt_emit_text || opt_dump_ast || opt_deps || opt_dump_macros ||
-      opt_dump_escapes) {
+  if (opt_E || opt_dump_ast || opt_deps || opt_dump_escapes) {
     start_unit();
     base_file = inputs.data[0];
     record_dep(inputs.data[0]);
@@ -398,13 +367,6 @@ int main(int argc, char **argv) {
     if (!tok)
       error("%s: cannot open file: %s", inputs.data[0], strerror(errno));
     tok = preprocess(tok);
-    if (opt_dump_macros) {
-      FILE *out = open_file(opt_o);
-      dump_macros(out);
-      if (out != stdout)
-        fclose(out);
-      return 0;
-    }
     if (opt_deps) {
       FILE *out = open_file(opt_o);
       for (int i = 0; i < deps.len; i++)
@@ -413,10 +375,10 @@ int main(int argc, char **argv) {
         fclose(out);
       return 0;
     }
-    if (opt_E || opt_emit_text) {
+    if (opt_E) {
       if (opt_o && !freopen(opt_o, "w", stdout))
         error("cannot open output file: %s: %s", opt_o, strerror(errno));
-      print_tokens(tok, opt_emit_text);
+      print_tokens(tok);
       return 0;
     }
     if (opt_dump_escapes) {
@@ -444,7 +406,23 @@ int main(int argc, char **argv) {
     Token *tok = tokenize_file(inputs.data[i]);
     if (!tok)
       error("%s: cannot open file: %s", inputs.data[i], strerror(errno));
-    tok = preprocess(tok);
+
+    char *cached_pp = cache_read_pp(inputs.data[i], defines_str);
+    if (cached_pp) {
+      tok = tokenize_text(inputs.data[i], cached_pp);
+      convert_pp_tokens(tok);
+      join_adjacent_string_literals(tok);
+      if (verify_cache)
+        cache_verify(inputs.data[i], tok, inputs.data[i], NULL);
+    } else {
+      // The cache holds the stream before adjacent string literals are joined:
+      // a joined token's text is not all in its loc, so writing it would lose the
+      // pieces after the first.
+      tok = preprocess_to_join(tok);
+      cache_write_pp(inputs.data[i], tok, defines_str);
+      join_adjacent_string_literals(tok);
+    }
+
     Obj *unit = parse(tok, i);
     if (!prog)
       prog = unit;
@@ -463,7 +441,7 @@ int main(int argc, char **argv) {
   // The program's own main took no arguments, so the libc's __main_void.c — the
   // thing that fetches argv and calls __main_argc_argv — is not part of it.
   bool main_void = false;
-  if (opt_emit_njvm && !opt_nostdlib && !inputs_include_libc()) {
+  if (opt_emit_njvm && !inputs_include_libc()) {
     Obj *main_fn = find_function(prog, "main");
     if (main_fn && !find_function(prog, "_start")) {
       // Two names, because there are two shapes: the crt calls __main_void(),
@@ -489,11 +467,34 @@ int main(int argc, char **argv) {
     for (int i = 0; i < libc_units_len; i++) {
       if (main_void && !strcmp(libc_units[i].name, "src/__main_void.c"))
         continue;
-      start_unit();
+      start_unit_filtered(true);
       base_file = (char *)libc_units[i].name;
-      Token *tok = preprocess(tokenize_text(base_file, (char *)libc_units[i].text));
+      Token *tok;
+      char *cached_pp = cache_read_pp_named(libc_units[i].name, defines_config);
+      if (cached_pp) {
+        tok = tokenize_text(base_file, cached_pp);
+        convert_pp_tokens(tok);
+        join_adjacent_string_literals(tok);
+        if (verify_cache)
+          cache_verify(libc_units[i].name, tok, base_file,
+                       (char *)libc_units[i].text);
+      } else {
+        tok = preprocess_to_join(tokenize_text(base_file, (char *)libc_units[i].text));
+        cache_write_pp_named(libc_units[i].name, tok, defines_config);
+        join_adjacent_string_literals(tok);
+      }
       tail = append_program(tail, parse(tok, inputs.len + i));
     }
+  }
+
+  // No -o: the module is named after the first unit, so "wcc main.c" is a
+  // complete command. A ".c" becomes ".mp"; any other name gets ".mp" appended.
+  if (opt_emit_njvm && !opt_o) {
+    char *name = inputs.data[0];
+    int len = strlen(name);
+    if (len > 2 && !strcmp(name + len - 2, ".c"))
+      len -= 2;
+    opt_o = format("%.*s.mp", len, name);
   }
 
   if (opt_emit_njvm) {
