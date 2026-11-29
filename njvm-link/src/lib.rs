@@ -1,9 +1,11 @@
-//! NJVM-IR: typed, structured intermediate representation.
+//! NJVM-IR: typed, structured intermediate representation, and the passes that
+//! turn one into wasm bytes.
 //!
-//! First step of the NJVM transform path (task N1). This module only defines
-//! the IR data structures and an in-memory builder. No lowering, no
-//! verification, no wasm/SIR emission (those are N2–N4). The engine is
-//! unchanged.
+//! This is the whole of the module format the front end writes and the host
+//! consumes, and none of the execution engine: `emit` reads a Module and
+//! returns the wasm it stands for, which is what a machine that only has to
+//! convert a .mp needs in its binary. Nothing here touches the JIT, so this
+//! crate builds for wasm32-wasip1 and the engine's crate does not have to.
 //!
 //! Op groups (see `op::Op`): A flat CFG, B expressions, C structured control,
 //! D calls, E exceptions, F coroutines, G memory/locals, H other.
@@ -11,6 +13,15 @@
 //! Constraints enforced by the N3 verifier (`verify::verify_module`):
 //! - operand stack is empty at every `Label`; cross-edge values go through locals;
 //! - only reducible CFGs are accepted.
+
+extern crate alloc;
+
+/// The containers the passes allocate through, which are the standard ones: the
+/// statistics this crate shares with the engine are about the process heap, not
+/// about wrappers.
+pub(crate) mod collections {
+    pub(crate) use tracked_alloc::{vec, Vec};
+}
 
 pub mod builder;
 pub mod computed_goto;
@@ -36,6 +47,22 @@ pub use op::{Catch, LabelId, Op};
 pub use stackify::{max_depth, stackify, Node, StackifyError};
 pub use types::{AtomicOp, BinaryOp, ConstVal, MemType, Type, UnaryOp};
 pub use verify::{verify_module, OpName, OpPath, VerifyError, VerifyErrorKind};
+
+/// The pipeline a module from a front end goes through, in order: computed goto
+/// lowering, the verifier, setjmp lowering, the verifier again, then encode --
+/// which erases types, stackifies and writes the bytes.
+///
+/// The verifier runs after each lowering and never before the first: a front end
+/// module may legitimately carry `LabelAddr`/`GotoIndirect`, which it rejects by
+/// design, and those are exactly what `computed_goto` removes.
+pub fn emit(module: &Module) -> Result<Vec<u8>, String> {
+    let mut m = computed_goto::lower_module(module)
+        .map_err(|e| format!("computed goto lowering: {e:?}"))?;
+    verify_module(&m).map_err(|e| format!("verifier (input): {e}"))?;
+    m = setjmp::lower_module(&m).map_err(|e| format!("setjmp lowering: {e:?}"))?;
+    verify_module(&m).map_err(|e| format!("verifier (after setjmp lowering): {e}"))?;
+    encode::encode(&m).map_err(|e| format!("encode: {e}"))
+}
 
 #[cfg(test)]
 mod tests {

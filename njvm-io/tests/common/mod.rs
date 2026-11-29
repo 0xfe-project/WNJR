@@ -7,7 +7,7 @@
 
 #![allow(dead_code)]
 
-use wnjr_core::njvm::{
+use njvm_link::{
     BinaryOp, ConstVal, DataSegment, ElementSegment, Expr, Function, FunctionBuilder, FunctionType,
     InitExpr, LabelId, Module, ModuleBuilder, Op, SegmentMode, TableType, Tag, Type,
 };
@@ -230,7 +230,7 @@ pub fn showcase() -> Module {
     let body = vec![
         Op::Block {
             body: vec![Op::Store {
-                ty: wnjr_core::njvm::MemType::F64,
+                ty: njvm_link::MemType::F64,
                 ptr: Expr::LocalGet(0),
                 val: Expr::binary(BinaryOp::Mul, f64c(1.5), f64c(-0.0), Type::F64),
                 offset: 8,
@@ -253,7 +253,7 @@ pub fn showcase() -> Module {
                 from: Type::F64,
                 to: Type::I32,
                 val: Expr::Load {
-                    ty: wnjr_core::njvm::MemType::F64,
+                    ty: njvm_link::MemType::F64,
                     ptr: Expr::LocalGet(0).boxed(),
                     offset: 8,
                     align: 3,

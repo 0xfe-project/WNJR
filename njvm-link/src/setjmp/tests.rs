@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::collections::{vec, Vec};
-use crate::njvm::encode::encode;
-use crate::njvm::module::MemoryType;
-use crate::njvm::{verify_module, ModuleBuilder};
-use crate::{Config, Engine, RuntimeWorld, Value};
+use crate::encode::encode;
+use crate::module::MemoryType;
+use crate::{verify_module, ModuleBuilder};
+use wnjr_core::{Config, Engine, RuntimeWorld, Value};
 
 fn c(v: i32) -> Expr {
     Expr::Const {
@@ -73,7 +73,7 @@ fn run(m: &Module, calls: &[Vec<Value>]) -> Vec<Result<Vec<Value>, ()>> {
     let lowered = lower_module(m).expect("setjmp lowering");
     verify_module(&lowered).expect("N3 accepts the lowered module");
     let bytes = encode(&lowered).expect("encode");
-    let module = crate::Module::new("n9", &bytes).expect("WNJR parse + validate");
+    let module = wnjr_core::Module::new("n9", &bytes).expect("WNJR parse + validate");
     let engine = Engine::new(Config::new()).expect("engine");
     let mut world = RuntimeWorld::new();
     let id = world
@@ -458,7 +458,7 @@ fn one_tag_disjoint_numbers() {
 // payload, then a rethrow tail for clauses that do not match. Both paths have
 // to reach the same handler with the same values.
 
-fn catch_from_callee(thrower: &str) -> Result<Vec<Value>, crate::WasmError> {
+fn catch_from_callee(thrower: &str) -> Result<Vec<Value>, wnjr_core::WasmError> {
     let src = std::format!(
         r#"(module (tag $t)
           (func $thr (param i32) (result i32) {thrower})
@@ -469,7 +469,7 @@ fn catch_from_callee(thrower: &str) -> Result<Vec<Value>, crate::WasmError> {
             (i32.const 23)))"#
     );
     let bytes = wat::parse_str(&src).expect("parse wat");
-    let m = crate::Module::new("eh", &bytes).expect("validate");
+    let m = wnjr_core::Module::new("eh", &bytes).expect("validate");
     let engine = Engine::new(Config::new()).expect("engine");
     let mut world = RuntimeWorld::new();
     let id = world.instantiate(&engine, m, &[]).expect("instantiate");
@@ -528,7 +528,7 @@ fn engine_rethrows_an_unmatched_throw_across_a_call() {
     );
 }
 
-fn catch_from_callee_other_tag(nops: &str) -> Result<Vec<Value>, crate::WasmError> {
+fn catch_from_callee_other_tag(nops: &str) -> Result<Vec<Value>, wnjr_core::WasmError> {
     let src = std::format!(
         r#"(module (tag $a) (tag $b)
           (func $thr (param i32) (result i32) {nops} (throw $b))
@@ -565,7 +565,7 @@ fn catch_payload_reaches_a_handler_that_binds_a_plain_local() {
         local.get $p))"#,
     )
     .expect("caught");
-    assert_eq!(r, vec![crate::Value::I32(8)]);
+    assert_eq!(r, vec![wnjr_core::Value::I32(8)]);
 }
 
 /// A `catch_ref` clause around a real call gets a non-null exnref for the
@@ -592,7 +592,7 @@ fn catch_ref_across_a_real_call_yields_a_non_null_exnref() {
           (else (i32.add (local.get $p) (i32.const 100))))))"#,
     )
     .expect("caught");
-    assert_eq!(r, vec![crate::Value::I32(108)]);
+    assert_eq!(r, vec![wnjr_core::Value::I32(108)]);
 }
 
 /// A statically caught `catch_ref` clause gets a real exnref for the exception
@@ -617,13 +617,13 @@ fn static_catch_ref_yields_a_non_null_exnref() {
           (else (i32.add (local.get $p) (i32.const 100))))))"#,
     )
     .expect("caught");
-    assert_eq!(r, vec![crate::Value::I32(109)]);
+    assert_eq!(r, vec![wnjr_core::Value::I32(109)]);
 }
 
 /// Run a whole wat module's export "f".
-fn invoke_wat(src: &str) -> Result<Vec<Value>, crate::WasmError> {
+fn invoke_wat(src: &str) -> Result<Vec<Value>, wnjr_core::WasmError> {
     let bytes = wat::parse_str(src).expect("parse wat");
-    let m = crate::Module::new("probe", &bytes).expect("validate");
+    let m = wnjr_core::Module::new("probe", &bytes).expect("validate");
     let engine = Engine::new(Config::new()).expect("engine");
     let mut world = RuntimeWorld::new();
     let id = world.instantiate(&engine, m, &[]).expect("instantiate");

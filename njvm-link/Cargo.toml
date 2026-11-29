@@ -1,0 +1,20 @@
+[package]
+name = "njvm-link"
+version.workspace = true
+edition = "2021"
+rust-version = "1.94"
+description = "NJVM-IR passes and wasm encoding: lower a module and write it out, with no execution engine"
+license = "Apache-2.0"
+
+[dependencies]
+tracked_alloc = { package = "njvm-tracked-alloc", version = "0.7.0", path = "../tools/tracked-alloc" }
+wasm-encoder = { version = "0.246.2", default-features = false }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+
+[dev-dependencies]
+# The lower_* modules run their output on the engine, so a test build of this
+# crate depends on the crate that depends on it. That is allowed for a
+# dev-dependency and keeps the two halves tested together.
+wnjr-core = { path = "../wnjr-core" }
+wasmparser = "0.246.2"
+wat = "1.246.2"

@@ -4,11 +4,11 @@
 
 use super::{max_depth, stackify, Node, StackifyError};
 use crate::collections::{vec, Vec};
-use crate::njvm::computed_goto::lower_function as lower_cg;
-use crate::njvm::encode::encode;
-use crate::njvm::module::{Function, MemoryType, Module};
-use crate::njvm::{verify_module, BinaryOp, ConstVal, Expr, ModuleBuilder, Op, Type};
-use crate::{Config, Engine, RuntimeWorld, Value};
+use crate::computed_goto::lower_function as lower_cg;
+use crate::encode::encode;
+use crate::module::{Function, MemoryType, Module};
+use crate::{verify_module, BinaryOp, ConstVal, Expr, ModuleBuilder, Op, Type};
+use wnjr_core::{Config, Engine, RuntimeWorld, Value};
 use alloc::boxed::Box;
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -38,7 +38,7 @@ fn lset(idx: u32, val: Expr) -> Op {
 /// Encode a module and execute export `name` with the given args.
 fn run_module(m: &Module, name: &str, args: &[Value]) -> Vec<Value> {
     let bytes = encode(m).expect("encode");
-    let module = crate::Module::new("n6", &bytes).expect("WNJR parse + validate");
+    let module = wnjr_core::Module::new("n6", &bytes).expect("WNJR parse + validate");
     let engine = Engine::new(Config::new()).expect("engine");
     let mut world = RuntimeWorld::new();
     let id = world

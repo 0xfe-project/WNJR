@@ -22,7 +22,6 @@ mod config;
 pub(crate) mod constants;
 mod error;
 pub(crate) mod module;
-pub mod njvm;
 pub(crate) mod op_decoder;
 pub(crate) mod opcodes;
 pub(crate) mod utils;
@@ -31,6 +30,12 @@ pub mod value_type;
 pub(crate) mod vm;
 
 // Public re-exports for ergonomic API
+//
+// The IR and its passes live in njvm-link, which is the half of this crate that
+// runs no code: a machine that only converts a module does not need the engine.
+// They stay reachable from here under the old path, because every reader of this
+// crate that only wants the IR should not have to know it moved.
+pub use njvm_link as njvm;
 pub use config::{Config, ConfigError};
 pub use constants::WASM_PAGE_SIZE;
 pub use error::WasmError;

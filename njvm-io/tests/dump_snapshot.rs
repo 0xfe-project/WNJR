@@ -74,7 +74,7 @@ fn njvm_dump_exit_codes() {
     let mut m = common::add();
     m.functions[0]
         .body
-        .push(wnjr_core::njvm::Op::Jmp { target: 9 });
+        .push(njvm_link::Op::Jmp { target: 9 });
     let invalid = dir.join("invalid.msgpack");
     std::fs::write(&invalid, write_module(&m)).unwrap();
     let st = Command::new(env!("CARGO_BIN_EXE_njvm-dump"))

@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::collections::{vec, Vec};
-use crate::njvm::encode::{encode, EncodeError};
-use crate::njvm::module::{FunctionType, Global, GlobalType, InitExpr, MemoryType, TableType, Tag};
-use crate::njvm::{ElementSegment, ModuleBuilder, SegmentMode};
-use crate::{Config, Engine, RuntimeWorld, Value};
+use crate::encode::{encode, EncodeError};
+use crate::module::{FunctionType, Global, GlobalType, InitExpr, MemoryType, TableType, Tag};
+use crate::{ElementSegment, ModuleBuilder, SegmentMode};
+use wnjr_core::{Config, Engine, RuntimeWorld, Value};
 use alloc::boxed::Box;
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -59,7 +59,7 @@ fn ret0_void() -> Op {
 /// Encode `m`, validate it with WNJR, instantiate, and call export `name`.
 fn run_module(m: &Module, name: &str, args: &[Value]) -> Vec<Value> {
     let bytes = encode(m).expect("encode");
-    let module = crate::Module::new("n5", &bytes).expect("WNJR parse + validate");
+    let module = wnjr_core::Module::new("n5", &bytes).expect("WNJR parse + validate");
     let engine = Engine::new(Config::new()).expect("engine");
     let mut world = RuntimeWorld::new();
     let id = world
@@ -1078,7 +1078,7 @@ fn falls_off_end_traps_and_unreachable_traps() {
     // validates, and calling it traps.
     let m = one_fn(vec![], vec![Type::I32], vec![], vec![Op::Nop]);
     let bytes = encode(&m).unwrap();
-    let module = crate::Module::new("n5", &bytes).expect("validates");
+    let module = wnjr_core::Module::new("n5", &bytes).expect("validates");
     let engine = Engine::new(Config::new()).unwrap();
     let mut world = RuntimeWorld::new();
     let id = world.instantiate(&engine, module, &[]).unwrap();
@@ -1089,7 +1089,7 @@ fn falls_off_end_traps_and_unreachable_traps() {
 
     let m = one_fn(vec![], vec![], vec![], vec![Op::Unreachable]);
     let bytes = encode(&m).unwrap();
-    let module = crate::Module::new("n5", &bytes).expect("validates");
+    let module = wnjr_core::Module::new("n5", &bytes).expect("validates");
     let id = world.instantiate(&engine, module, &[]).unwrap();
     assert!(world.invoke(id, "f", &[]).is_err(), "unreachable must trap");
 }
@@ -1109,7 +1109,7 @@ fn throw_is_lowered() {
         params: vec![Type::I32],
     });
     let bytes = encode(&m).unwrap();
-    let module = crate::Module::new("n5", &bytes).expect("validates");
+    let module = wnjr_core::Module::new("n5", &bytes).expect("validates");
     let engine = Engine::new(Config::new()).unwrap();
     let mut world = RuntimeWorld::new();
     let id = world.instantiate(&engine, module, &[]).unwrap();
@@ -1158,7 +1158,7 @@ fn flat_cfg_now_lowers_via_stackify() {
     );
     assert_eq!(
         lower(&m).unwrap_err().kind,
-        EraseErrorKind::Stackify(crate::njvm::StackifyError::NestedJump)
+        EraseErrorKind::Stackify(crate::StackifyError::NestedJump)
     );
 
     // A top-level BrTable lowers through stackify.
@@ -1188,7 +1188,7 @@ fn flat_cfg_now_lowers_via_stackify() {
 
 #[test]
 fn verifier_rejects_illegal_ops_before_n5() {
-    use crate::njvm::{verify_module, OpName, VerifyErrorKind};
+    use crate::{verify_module, OpName, VerifyErrorKind};
     let m = one_fn(
         vec![],
         vec![Type::I32],

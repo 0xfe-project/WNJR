@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::collections::{vec, Vec};
-use crate::njvm::builder::FunctionBuilder;
-use crate::njvm::module::{DataLabelFixup, DataSegment, SegmentMode};
+use crate::builder::FunctionBuilder;
+use crate::module::{DataLabelFixup, DataSegment, SegmentMode};
 use alloc::collections::BTreeSet;
 
 fn c32(n: i32) -> Expr {

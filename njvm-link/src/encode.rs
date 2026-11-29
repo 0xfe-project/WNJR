@@ -476,11 +476,23 @@ fn to_const_expr(init: &InitExpr) -> ConstExpr {
 mod tests {
     use super::*;
     use crate::collections::vec;
-    use crate::njvm::{
+    use crate::{
         DataSegment, ElementSegment, Function, FunctionType, InitExpr, ModuleBuilder, SegmentMode,
         TableType, Tag,
     };
     use wasmparser::{Payload, ValidPayload, Validator};
+
+    /// How many functions the encoded module defines. The total in the index
+    /// space is this plus the imported ones, which the import section counts.
+    fn defined_functions(bytes: &[u8]) -> usize {
+        let mut n = 0;
+        for payload in wasmparser::Parser::new(0).parse_all(bytes) {
+            if let Payload::FunctionSection(reader) = payload.expect("parse payload") {
+                n = reader.count() as usize;
+            }
+        }
+        n
+    }
 
     /// (a) A minimal module with one defined function.
     #[test]
@@ -490,8 +502,8 @@ mod tests {
         let module = mb.build();
         let bytes = encode(&module).expect("encode");
         // The bytes must parse and validate.
-        let rt_module = crate::Module::new("minimal", &bytes).expect("parse and validate");
-        assert_eq!(rt_module.functions.len(), 1);
+        wnjr_core::Module::new("minimal", &bytes).expect("parse and validate");
+        assert_eq!(defined_functions(&bytes), 1);
     }
 
     /// A module that defines a memory and exports nothing else still comes out
@@ -500,7 +512,7 @@ mod tests {
     #[test]
     fn encode_synthesizes_memory_export() {
         let mut mb = ModuleBuilder::new();
-        mb.add_memory(crate::njvm::MemoryType {
+        mb.add_memory(crate::MemoryType {
             min: 1,
             max: None,
             shared: false,
@@ -510,7 +522,7 @@ mod tests {
         assert!(module.exports.is_empty(), "producer exported nothing");
 
         let bytes = encode(&module).expect("encode");
-        crate::Module::new("synthesized", &bytes).expect("parse and validate");
+        wnjr_core::Module::new("synthesized", &bytes).expect("parse and validate");
 
         // (name is "memory", kind is memory, index) per export, in order.
         let mut found: Option<(bool, bool, u32)> = None;
@@ -592,9 +604,7 @@ mod tests {
         let bytes = encode(&module).expect("encode");
 
         // Parse and validate with WNJR runtime.
-        let rt_module = crate::Module::new("comprehensive", &bytes).expect("parse and validate");
-        // Total functions: 1 import + 2 defined = 3.
-        assert_eq!(rt_module.functions.len(), 3);
+        wnjr_core::Module::new("comprehensive", &bytes).expect("parse and validate");
 
         // Parse with wasmparser and assert section counts.
         let mut validator = Validator::new();

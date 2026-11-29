@@ -1,7 +1,7 @@
 //! Wire-format byte examples asserted against the library docs.
 
 use njvm_io::{write_module, FORMAT_VERSION};
-use wnjr_core::njvm::{ConstVal, Expr, Op, Type};
+use njvm_link::{ConstVal, Expr, Op, Type};
 
 mod common;
 

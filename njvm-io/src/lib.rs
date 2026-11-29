@@ -1,6 +1,6 @@
 //! NJVM-IR MessagePack interchange format.
 //!
-//! The NJVM-IR `wnjr_core::njvm::Module` is the contract between the
+//! The NJVM-IR `njvm_link::Module` is the contract between the
 //! language frontends (the C compiler `njvm-cc`, the JS compiler `porffor`)
 //! and the Rust transform path. A frontend emits a module as a MessagePack
 //! file; the Rust side reads it back with [`read_module`], which runs the N3
@@ -68,8 +68,8 @@
 //! | `Type::I32` | `a3 49 33 32` |
 //! | `Op::Nop` | `a3 4e 6f 70` |
 //! | `Op::Unreachable` | `ab 55 6e 72 65 61 63 68 61 62 6c 65` |
-//! | [`Expr::LocalGet(1)`](wnjr_core::njvm::Expr::LocalGet) | `81 a8 4c 6f 63 61 6c 47 65 74 01` |
-//! | [`Op::Jmp { target: 3 }`](wnjr_core::njvm::Op::Jmp) | `81 a3 4a 6d 70 81 a6 74 61 72 67 65 74 03` |
+//! | [`Expr::LocalGet(1)`](njvm_link::Expr::LocalGet) | `81 a8 4c 6f 63 61 6c 47 65 74 01` |
+//! | [`Op::Jmp { target: 3 }`](njvm_link::Op::Jmp) | `81 a3 4a 6d 70 81 a6 74 61 72 67 65 74 03` |
 //!
 //! | `Expr::Const { ty: F64, val: ConstVal::F64(1.0f64.to_bits()) }` | `81 a5 43 6f 6e 73 74 82 a2 74 79 a3 46 36 34 a3 76 61 6c 81 a3 46 36 34 cf 3f f0 00 00 00 00 00 00` |
 //!
@@ -83,7 +83,7 @@
 
 use std::fmt;
 
-use wnjr_core::njvm::{verify_module, Module, VerifyError};
+use njvm_link::{verify_module, Module, VerifyError};
 
 use serde::{Deserialize, Serialize};
 

@@ -23,7 +23,7 @@
 
 use std::fmt::Write;
 
-use wnjr_core::njvm::{
+use njvm_link::{
     AtomicOp, BinaryOp, ConstVal, Expr, Function, ImportKind, InitExpr, MemType, Module, Op,
     SegmentMode, Type, UnaryOp,
 };

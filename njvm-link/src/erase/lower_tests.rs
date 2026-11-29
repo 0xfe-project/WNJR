@@ -4,10 +4,10 @@
 
 use super::*;
 use crate::collections::{vec, Vec};
-use crate::njvm::encode::encode;
-use crate::njvm::module::{FunctionType, MemoryType, TableType};
-use crate::njvm::{verify_module, ElementSegment, InitExpr, ModuleBuilder, SegmentMode};
-use crate::{Config, Engine, RuntimeWorld, Value};
+use crate::encode::encode;
+use crate::module::{FunctionType, MemoryType, TableType};
+use crate::{verify_module, ElementSegment, InitExpr, ModuleBuilder, SegmentMode};
+use wnjr_core::{Config, Engine, RuntimeWorld, Value};
 use alloc::boxed::Box;
 
 fn c(ty: Type, v: i32) -> Expr {
@@ -38,7 +38,7 @@ fn lset(idx: u32, v: i32) -> Op {
 /// Instantiate `m` and call `name` once per argument list; Err = trap.
 fn run_many(m: &Module, name: &str, calls: &[Vec<Value>]) -> Vec<Result<Vec<Value>, ()>> {
     let bytes = encode(m).expect("encode");
-    let module = crate::Module::new("n7", &bytes).expect("WNJR parse + validate");
+    let module = wnjr_core::Module::new("n7", &bytes).expect("WNJR parse + validate");
     let engine = Engine::new(Config::new()).expect("engine");
     let mut world = RuntimeWorld::new();
     let id = world

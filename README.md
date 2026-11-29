@@ -66,13 +66,26 @@ own `Makefile`, based on [chibicc](https://github.com/rui314/chibicc) (MIT).
 
 ```bash
 make -C njvm-cc
-njvm-cc/wcc -o prog.njvm prog.c   # IR as MessagePack
-./target/debug/njvm-cli prog.njvm main             # read, lower, run on WNJR
+njvm-cc/wcc prog.c                                # prog.mp: the module as MessagePack
+cargo run -p njvm-io --bin njvm -- prog.mp prog.wasm   # lower, erase, stackify, encode
+./target/debug/njvm-cli prog.mp _start            # or read and run the IR on WNJR
 make -C njvm-cc test                              # -E and --dump-ast vs chibicc
+njvm-cc/test/cache.sh                             # the unit cache reuses only an exact key
 njvm-cc/test/e2e.sh                               # C -> IR -> WNJR vs the host cc
 njvm-cc/test/bootstrap.sh                         # wcc builds itself, on WNJR
 njvm-cc/test/bootstrap-emit.sh                     # and agrees with the native one, case by case
 njvm-cc/test/init-large.sh                         # a 20000 element initializer inside a 256 KB stack
+```
+
+Both ends of that path build for `wasm32-wasip1`: `wcc.wasm` is the compiler
+with its libc inside the module, and `njvm.wasm` is the lowering and the
+encoder. Neither needs a tree beside it, and neither runs a JIT, so a directory
+holding only the two of them and a C file is enough:
+
+```bash
+wasmtime run --dir . wcc.wasm prog.c        # prog.mp
+wasmtime run --dir . njvm.wasm prog.mp prog.wasm
+wasmtime run --dir . prog.wasm
 ```
 
 **It compiles itself.** `test/bootstrap.sh` compiles the compiler's own
@@ -97,7 +110,7 @@ prologue sets `fp = sp - frame_size`, `sp = fp`; each `return` restores it), so
 taking the address of anything needs no special case, and the function body is
 a flat CFG of labels and jumps — the shape the IR verifier wants. `goto *p`
 and `&&label` go in as `Op::GotoIndirect` / `Expr::LabelAddr` and are lowered
-by `njvm/computed_goto.rs`. The interchange format is documented in
+by `njvm-link/src/computed_goto.rs`. The interchange format is documented in
 `njvm-io/src/lib.rs`; the C writer produces byte-identical output.
 
 Implemented today: integer and floating-point arithmetic, comparisons,

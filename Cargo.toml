@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "wnjr-core",
+    "njvm-link",
     "njvm-io",
     "njvm-cli",
     "njvm-e2e",

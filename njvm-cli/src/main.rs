@@ -69,7 +69,7 @@ fn emit(args: &[String]) -> Result<ExitCode, String> {
     };
     let bytes = std::fs::read(input).map_err(|e| format!("{input}: {e}"))?;
     let module = njvm_io::decode_module(&bytes).map_err(|e| format!("{input}: {e}"))?;
-    let wasm = compile(&module, &[])?;
+    let wasm = njvm_link::emit(&module)?;
     std::fs::write(output, &wasm).map_err(|e| format!("{output}: {e}"))?;
     Ok(ExitCode::SUCCESS)
 }

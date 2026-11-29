@@ -3,7 +3,7 @@
 mod common;
 
 use njvm_io::{read_module, write_module, Error, FORMAT_VERSION};
-use wnjr_core::njvm::{Function, ModuleBuilder, Op, VerifyErrorKind};
+use njvm_link::{Function, ModuleBuilder, Op, VerifyErrorKind};
 
 /// The envelope begins `82 a7 "version" <fixint>`; the version byte is at 9.
 const VERSION_BYTE: usize = 9;

@@ -2,7 +2,7 @@
 //! kind and the exact op position, not just `is_err`.
 
 use crate::collections::{vec, Vec};
-use crate::njvm::{
+use crate::{
     lower_function, verify_module, BinaryOp, Catch, ConstVal, DataLabelFixup, DataSegment, Expr,
     Function, FunctionBuilder, FunctionType, Global, GlobalType, InitExpr, LabelId, MemType,
     Module, ModuleBuilder, Op, OpName, SegmentMode, TableType, Tag, Type, UnaryOp, VerifyError,
@@ -898,6 +898,6 @@ fn data_label_fixup_is_an_unlowered_marker() {
     assert_eq!(e.kind, VerifyErrorKind::UnloweredComputedGoto);
     assert_eq!(e.at, vec![]);
     // Lowering empties the list, and then the same module verifies.
-    let lowered = crate::njvm::computed_goto::lower_module(&m).unwrap();
+    let lowered = crate::computed_goto::lower_module(&m).unwrap();
     assert!(lowered.data_label_fixups.is_empty());
 }

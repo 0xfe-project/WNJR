@@ -222,6 +222,7 @@ version = "0.1.0"
 dependencies = [
  "njvm-e2e",
  "njvm-io",
+ "njvm-link",
  "wnjr-core",
  "wnjr-wasi",
 ]
@@ -247,8 +248,20 @@ dependencies = [
 name = "njvm-io"
 version = "0.7.0"
 dependencies = [
+ "njvm-link",
  "rmp-serde",
  "serde",
+]
+
+[[package]]
+name = "njvm-link"
+version = "0.7.0"
+dependencies = [
+ "njvm-tracked-alloc",
+ "serde",
+ "wasm-encoder",
+ "wasmparser",
+ "wat",
  "wnjr-core",
 ]
 
@@ -681,6 +694,7 @@ dependencies = [
 name = "wnjr-core"
 version = "0.7.0"
 dependencies = [
+ "njvm-link",
  "njvm-tracked-alloc",
  "parking_lot",
  "serde",
