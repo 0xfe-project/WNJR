@@ -49,17 +49,12 @@ static void add_default_include_paths(char *argv0) {
   // (stddef.h, and the stubs chibicc's suite expects to shadow the libc's).
   strarray_push(&include_paths, format("%s/include", dir));
 
-  // The libc, in the order its own build reads it: private before public,
-  // musl before cloudlibc. A directory that is not there is skipped, so an
-  // installed compiler with no libc beside it still works.
-  static const char *libc_dirs[] = {
-    "libc-top-half/musl/src/include", "libc-top-half/musl/src/internal",
-    "libc-top-half/musl/arch/wasm32", "libc-top-half/musl/arch/generic",
-    "libc-top-half/musl/include", "libc-top-half/headers/private",
-    "libc-bottom-half/headers/public", "libc-bottom-half/headers/private",
-    "libc-bottom-half/cloudlibc/src", "libc-bottom-half/cloudlibc/src/include",
-    "generated/include", "dlmalloc/include", "include",
-  };
+  // The libc, in the order its own build reads it. include/musl-src holds the
+  // headers musl's own sources see first: they wrap the public ones in
+  // include/ and reach them by a relative path, so they must come first. A
+  // directory that is not there is skipped, so an installed compiler with no
+  // libc beside it still works.
+  static const char *libc_dirs[] = {"include/musl-src", "include"};
   for (unsigned i = 0; i < sizeof(libc_dirs) / sizeof(*libc_dirs); i++) {
     char *path = format("%s/../njvm-cc-libc/%s", dir, libc_dirs[i]);
     if (file_exists(path))

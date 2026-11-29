@@ -2,7 +2,7 @@
 
 njvm-cc 的 C 库源码, 从 wasi-libc 0d0f85213673682fbfe077c8b9b98a4f549eb1c3 裁出, 只保留 chibicc 测试(`vendor/chibicc/test/*.c` 与 `test/common`)需要的闭包。目标只有 wasm32-wasip1-threads 这一套。
 
-**状态: 只搬运, 没有适配, 没有编译。** 上游文件逐字节原样(`include/setjmp.h` 与 `generated/` 除外)。树里的代码目前不能被 chibicc 编译, 原因和清单见 MANIFEST.md 第 7 节。
+**状态: 只搬运, 没有适配, 没有编译。** 上游文件逐字节原样(`misc/setjmp.h.njvm`、`include/bits/alltypes.h`、`include/wasi/version.h` 除外)。树里的代码目前不能被 chibicc 编译, 原因和清单见 MANIFEST.md 第 7 节。
 
 - 符号 → 源文件 → 是否搬、没搬的原因、LP64 布局表、L2 工作量估计: 见 MANIFEST.md。
 - 不用预编译的 wasi-libc: chibicc 是 LP64(指针 8 字节, gc 指针高 32 位放 tag), wasi-libc 是 ILP32, FILE / iovec / pthread 等布局对不上。
@@ -10,14 +10,26 @@ njvm-cc 的 C 库源码, 从 wasi-libc 0d0f85213673682fbfe077c8b9b98a4f549eb1c3 
 
 ## 目录
 
-路径保持 wasi-libc 的相对结构, 因为 musl 的 `src/include/*.h` 用 `#include "../../include/x.h"`。
+顶层是 `include/`、`src/`、`misc/` 三棵子树, 加上几份许可证。wasi-libc 的 `libc-top-half/` /
+`libc-bottom-half/` 中间层没有了: 上游按编译目标分层, 这里只有一个目标, 分层只剩下路径长度。
+MANIFEST.md 里的路径是 wasi-libc 的上游出处, 不是树内路径。
 
-- `libc-top-half/musl/{src,include,arch}`: musl 的源与头。
-- `libc-bottom-half/{sources,cloudlibc,crt,headers}`: WASI 主机调用层。
-- `dlmalloc/{src,include}`
-- `include/setjmp.h`: 改写版, 见下。
-- `generated/include/{bits/alltypes.h,wasi/version.h}`: wasi-libc 的 CMake 在构建时生成的两个头, 在 wasm32-wasip1-threads 上生成后原样放入。
-- `LICENSE*`(wasi-libc 的 Apache-2.0 WITH LLVM-exception / Apache-2.0 / MIT 三份与总说明)、`libc-top-half/musl/COPYRIGHT`(musl, MIT)、`libc-bottom-half/cloudlibc/LICENSE`(cloudlibc, BSD-2-Clause)。dlmalloc 的 CC0 声明在 `dlmalloc/src/malloc.c` 文件头里。
+- `include/`(323 个头): 原来 `njvm-cc` 用 13 条 `-I` 叠出来的结果, 逐条按优先级铺平成一棵树,
+  同名头只留先命中的那个。头文件查找因此只剩两级。
+- `include/musl-src/`(10 个头): musl 自己的源文件先看到的那批包装头, 内容仍是
+  `#include "../../include/x.h"`。放在这一层深度上 `../../` 正好落在库根, 指向 `include/x.h`,
+  所以内容一个字没改。
+- `src/`(265 个 `.c` 加 12 个头): 源文件平铺。那 12 个是被同目录 `.c` 用裸名 include 的头
+  (`dirent_impl.h`、`stat_impl.h`、`putc.h`、`__strerror.h` 等), 必须留在源文件旁边。
+- `misc/`: 既不是头也不是源的 6 个文件 —— `alltypes.h.in`、`alltypes-arch.h.in`、
+  `version.h.in`(上游 CMake 生成头用的模板)、`wasi_thread_start.s`(wcc 走 C stub, 不编它)、
+  `musl-COPYRIGHT`、`cloudlibc-LICENSE`。
+- `include/bits/alltypes.h`、`include/wasi/version.h`: 上游在构建期生成的两个头,
+  在 wasm32-wasip1-threads 上生成后原样放入。
+- `misc/setjmp.h.njvm`: 改写版 setjmp.h 的原件, 见下。它不参与编译: 查找顺序里 musl 的那份
+  (`include/setjmp.h`, 无 wasm EH 时 `#error`)在前, 改写版在扁平化之前就已经被遮住。
+- `LICENSE*`(wasi-libc 的 Apache-2.0 WITH LLVM-exception / Apache-2.0 / MIT 三份与总说明)。
+  dlmalloc 的 CC0 声明在 `src/malloc.c` 文件头里。
 
 ## setjmp / longjmp
 
@@ -25,7 +37,7 @@ njvm-cc 的 C 库源码, 从 wasi-libc 0d0f85213673682fbfe077c8b9b98a4f549eb1c3 
 
 ### builtin 约定
 
-`include/setjmp.h` 声明:
+`misc/setjmp.h.njvm` 声明(见上, 查找顺序里 musl 的那份在前):
 
 ```c
 typedef int jmp_buf[1];

@@ -2,6 +2,10 @@
 
 来源: wasi-libc 0d0f85213673682fbfe077c8b9b98a4f549eb1c3, 目标 wasm32-wasip1-threads。
 
+> 树内实际布局是 `include/` + `src/` + `misc/`(见 README.md 的「目录」)。下文所有形如
+> `libc-top-half/...`、`libc-bottom-half/...`、`dlmalloc/...`、`generated/...` 的路径都是这些
+> 文件在 wasi-libc 0d0f85 里的出处, 不是本树内的位置。
+
 ## 方法
 
 1. 扫描 `vendor/chibicc/test/*.c`(41 个)、`test/common`、`test/test.h`: 去掉注释和字符串后取所有 `ident(`, 减去测试自己定义的函数和宏。剩下的 libc 符号见第 1 节。

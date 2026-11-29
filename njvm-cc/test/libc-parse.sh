@@ -28,9 +28,9 @@ make -C "$root/njvm-cc" >/dev/null || { echo "FAIL: cannot build wcc"; exit 1; }
 # compiled must never quietly leave the denominator.
 skip_reason() {
   case "$1" in
-    libc-top-half/musl/src/env/__init_tls.c)
+    src/__init_tls.c)
       echo "single-threaded runtime: the TLS block is a link-time constant and is never copied, so there is nothing to initialise; and the file reaches that conclusion through inline asm (global.get __stack_pointer, local.set %0), which this frontend does not implement";;
-    libc-top-half/musl/src/thread/wasi-threads/pthread_create.c)
+    src/pthread_create.c)
       echo "wasi-threads build only: no _REENTRANT in a single-threaded libc, and __thread_list_lock is defined in a file that is not in this tree";;
     *) return 1;;
   esac

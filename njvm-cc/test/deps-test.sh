@@ -72,13 +72,14 @@ if deps "$work/stdio.c"; then
   head -1 "$work/out" | grep -qx "$(real_of "$work/stdio.c")" \
     && ok "unit first" || bad "unit first" "$(head -1 "$work/out")"
 
-  # Two different files carry the name stdio.h: musl's public one, and the
-  # wrapper in src/include whose whole body is "#include_next <stdio.h>". Both
-  # are real dependencies; each must appear once, under one resolved path.
-  n=$(grep -c 'musl/include/stdio\.h$' "$work/out")
+  # Two different files carry the name stdio.h: the public one in include/, and
+  # the wrapper in include/musl-src whose whole body is "#include_next
+  # <stdio.h>". Both are real dependencies; each must appear once, under one
+  # resolved path.
+  n=$(grep -c '/include/stdio\.h$' "$work/out")
   [ "$n" = 1 ] && ok "stdio.h once, not once per spelling" || bad "stdio.h once" "$n entries"
-  n=$(grep -c 'musl/src/include/stdio\.h$' "$work/out")
-  [ "$n" = 1 ] && ok "the src/include wrapper once" || bad "the src/include wrapper once" "$n entries"
+  n=$(grep -c '/include/musl-src/stdio\.h$' "$work/out")
+  [ "$n" = 1 ] && ok "the musl-src wrapper once" || bad "the musl-src wrapper once" "$n entries"
 
   grep -q 'stdlib\.h$' "$work/out" \
     && bad "stdlib.h absent (stdio.h does not reach it)" "$(cat "$work/out")" \
