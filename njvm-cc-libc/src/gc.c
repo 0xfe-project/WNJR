@@ -6,7 +6,15 @@
 #include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
+/* pthread is optional; single-threaded mode uses no-op stubs. */
+#ifdef _REENTRANT
 #include <pthread.h>
+#else
+typedef int pthread_mutex_t;
+#define PTHREAD_MUTEX_INITIALIZER 0
+#define pthread_mutex_lock(x) ((void)(x))
+#define pthread_mutex_unlock(x) ((void)(x))
+#endif
 #include <__macro_PAGESIZE.h>
 
 /* Linked allocation and STW synchronization will use wasm atomic wait32/notify. */

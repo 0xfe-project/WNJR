@@ -1394,20 +1394,43 @@ static const char libc_files_text_131[] = "#ifndef _FTW_H\n#define\t_FTW_H\n\n#i
 static const char libc_files_text_132[] = "#ifndef _INTERNAL_FUTEX_H\n#define _INTERNAL_FUTEX_H\n\n#define FUTEX_WAIT\t\t0\n#define FUTEX_WAKE\t\t1\n#define FUTEX_FD\t\t2\n#define FUTEX_REQUEUE\t\t3\n#define FUTEX_CMP_REQUEUE\t4\n#define FUTEX_WAKE_OP\t\t5\n#defi"
     "ne FUTEX_LOCK_PI\t\t6\n#define FUTEX_UNLOCK_PI\t\t7\n#define FUTEX_TRYLOCK_PI\t8\n#define FUTEX_WAIT_BITSET\t9\n\n#define FUTEX_PRIVATE 128\n\n#define FUTEX_CLOCK_REALTIME 256\n\n#endif\n";
 
+// include/gc.h
+static const char libc_files_text_133[] = "#ifndef GC_H\n#define GC_H\n\n#include <stddef.h>\n#include <stdint.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/* Conservative garbage collector for C, Boehm subset.\n *\n * Pointer model: 32-bit addresses"
+    " in an 8-byte slot (LP64).\n * Scanning: GC_malloc blocks' bodies are scanned conservatively for\n *   pointer-like values (8-byte words whose low 32 bits fall in GC heap\n *   range + 8-aligned); GC_mal"
+    "loc_atomic blocks are NOT scanned.\n * Interior pointers: &arr[i], &obj->field keep the whole block alive.\n * Roots: globals, TLS, all thread stacks, dlmalloc heap \303\242\302\200\302\224 scanned conservatively.\n * Mul"
+    "tithreading: wasi-threads via pthread; safepoints at GC entry points.\n * Finalizers: run with object alive (can resurrect); freed next cycle if still dead.\n * Disappearing links: cleared before finali"
+    "zers run when object is reclaimed.\n */\n\ntypedef uintptr_t GC_word;\ntypedef void (*GC_finalization_proc)(void *obj, void *client_data);\n\n/* Initialize the collector. Idempotent; safe to call multiple t"
+    "imes.\n * Called automatically on first allocation if not called explicitly. */\nvoid GC_init(void);\n\n/* Allocate size bytes, cleared to zero. Body scanned for pointers. */\nvoid *GC_malloc(size_t size);"
+    "\n\n/* Allocate size bytes, NOT cleared. Body NOT scanned (for strings, arrays of\n * non-pointer data). Use when you know the block contains no pointers. */\nvoid *GC_malloc_atomic(size_t size);\n\n/* Allo"
+    "cate size bytes (cleared, scanned), but never automatically collected.\n * Must be freed via GC_free. Use for objects with known lifetime. */\nvoid *GC_malloc_uncollectable(size_t size);\n\n/* Resize allo"
+    "cation. Contents up to min(old_size, new_size) preserved.\n * If ptr is NULL, equivalent to GC_malloc(size).\n * Atomic/uncollectable kind is preserved from ptr's block. */\nvoid *GC_realloc(void *ptr, s"
+    "ize_t size);\n\n/* Explicitly free a block. Safe to call on any GC_malloc'd pointer or NULL.\n * Not required for normal GC_malloc/atomic; useful for large uncollectable. */\nvoid GC_free(void *ptr);\n\n/* "
+    "Force a full garbage collection (stop-the-world mark + sweep). */\nvoid GC_gcollect(void);\n\n/* Temporarily disable automatic collections. Nesting count. */\nvoid GC_disable(void);\n/* Re-enable automatic"
+    " collections. */\nvoid GC_enable(void);\n\n/* Query current heap statistics. */\nsize_t GC_get_heap_size(void);    /* Total bytes in GC heap chunks */\nsize_t GC_get_free_bytes(void);   /* Bytes in free li"
+    "sts */\n\n/* Register a finalizer for obj. When obj becomes unreachable, fn is called\n * with (obj, client_data) in the collecting thread after sweep, with the object\n * still alive. If obj is reachable"
+    " again after fn returns, it survives; else\n * freed next collection.\n * ofn/ocd: if non-NULL, receive the previously registered finalizer (if any).\n * To unregister: call with fn=NULL. */\nvoid GC_regi"
+    "ster_finalizer(\n    void *obj,\n    GC_finalization_proc fn, void *client_data,\n    GC_finalization_proc *ofn, void **ocd);\n\n/* Register a disappearing link: when obj is about to be reclaimed, *link is"
+    "\n * set to NULL (happens before any finalizer for obj runs).\n * link must point to a location that itself is reachable (stack/global/heap).\n * Returns 0 on success, non-zero on failure (e.g., link or "
+    "obj outside valid range).\n * To unregister: call GC_unregister_disappearing_link(link). */\nint GC_general_register_disappearing_link(void **link, const void *obj);\n\n/* Unregister a disappearing link p"
+    "reviously registered for link.\n * Returns 1 if found and removed, 0 if not registered. */\nint GC_unregister_disappearing_link(void **link);\n\n/* Safepoint macro for long-running non-allocating loops in"
+    " multithreaded programs.\n * Expands to a call that checks for pending GC and cooperates if needed.\n * Without periodic safepoints, a thread that never allocates will block collection. */\n#define GC_SA"
+    "FEPOINT() GC_noop1(0)\nvoid GC_noop1(int);\n\n/* Test/debug API: live bytes (reachable blocks' total size). */\n#ifdef GC_TEST\nsize_t GC_get_live_bytes(void);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /"
+    "* GC_H */\n";
+
 // include/getopt.h
-static const char libc_files_text_133[] = "#ifndef _GETOPT_H\n#define _GETOPT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nint getopt(int, char * const [], const char *);\nextern char *optarg;\nextern int optind, opterr, optopt, optreset;\n\nstruct o"
+static const char libc_files_text_134[] = "#ifndef _GETOPT_H\n#define _GETOPT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nint getopt(int, char * const [], const char *);\nextern char *optarg;\nextern int optind, opterr, optopt, optreset;\n\nstruct o"
     "ption {\n\tconst char *name;\n\tint has_arg;\n\tint *flag;\n\tint val;\n};\n\nint getopt_long(int, char *const *, const char *, const struct option *, int *);\nint getopt_long_only(int, char *const *, const char "
     "*, const struct option *, int *);\n\n#define no_argument        0\n#define required_argument  1\n#define optional_argument  2\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/glob.h
-static const char libc_files_text_134[] = "#ifndef\t_GLOB_H\n#define\t_GLOB_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\ntypedef struct {\n\tsize_t gl_pathc;\n\tchar **gl_pathv;\n"
+static const char libc_files_text_135[] = "#ifndef\t_GLOB_H\n#define\t_GLOB_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\ntypedef struct {\n\tsize_t gl_pathc;\n\tchar **gl_pathv;\n"
     "\tsize_t gl_offs;\n\tint __dummy1;\n\tvoid *__dummy2[5];\n} glob_t;\n\nint  glob(const char *__restrict, int, int (*)(const char *, int), glob_t *__restrict);\nvoid globfree(glob_t *);\n\n#define GLOB_ERR      0"
     "x01\n#define GLOB_MARK     0x02\n#define GLOB_NOSORT   0x04\n#define GLOB_DOOFFS   0x08\n#define GLOB_NOCHECK  0x10\n#define GLOB_APPEND   0x20\n#define GLOB_NOESCAPE 0x40\n#define\tGLOB_PERIOD   0x80\n\n#ifdef"
     " __wasilibc_unmodified_upstream // WASI has no usernames\n#define GLOB_TILDE       0x1000\n#define GLOB_TILDE_CHECK 0x4000\n#endif\n\n#define GLOB_NOSPACE 1\n#define GLOB_ABORTED 2\n#define GLOB_NOMATCH 3\n#d"
     "efine GLOB_NOSYS   4\n\n#if defined(_LARGEFILE64_SOURCE) || defined(_GNU_SOURCE)\n#define glob64 glob\n#define globfree64 globfree\n#define glob64_t glob_t\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/grp.h
-static const char libc_files_text_135[] = "#ifndef\t_GRP_H\n#define\t_GRP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_gid_t\n\n#ifdef _GNU_SOURCE\n#define __NEED_FILE\n#endif\n\n#include <bits/"
+static const char libc_files_text_136[] = "#ifndef\t_GRP_H\n#define\t_GRP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_gid_t\n\n#ifdef _GNU_SOURCE\n#define __NEED_FILE\n#endif\n\n#include <bits/"
     "alltypes.h>\n\nstruct group {\n\tchar *gr_name;\n\tchar *gr_passwd;\n\tgid_t gr_gid;\n\tchar **gr_mem;\n};\n\nstruct group  *getgrgid(gid_t);\nstruct group  *getgrnam(const char *);\n\nint getgrgid_r(gid_t, struct gr"
     "oup *, char *, size_t, struct group **);\nint getgrnam_r(const char *, struct group *, char *, size_t, struct group **);\n\n#if defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\nstru"
     "ct group  *getgrent(void);\nvoid           endgrent(void);\nvoid           setgrent(void);\n#endif\n\n#ifdef _GNU_SOURCE\nstruct group  *fgetgrent(FILE *);\nint putgrent(const struct group *, FILE *);\n#endif"
@@ -1415,19 +1438,19 @@ static const char libc_files_text_135[] = "#ifndef\t_GRP_H\n#define\t_GRP_H\n\n#
     "lusplus\n}\n#endif\n\n#endif\n";
 
 // include/iconv.h
-static const char libc_files_text_136[] = "#ifndef _ICONV_H\n#define _ICONV_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\ntypedef void *iconv_t;\n\niconv_t iconv_open(const ch"
+static const char libc_files_text_137[] = "#ifndef _ICONV_H\n#define _ICONV_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\ntypedef void *iconv_t;\n\niconv_t iconv_open(const ch"
     "ar *, const char *);\nsize_t iconv(iconv_t, char **__restrict, size_t *__restrict, char **__restrict, size_t *__restrict);\nint iconv_close(iconv_t);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/ifaddrs.h
-static const char libc_files_text_137[] = "#ifndef _IFADDRS_H\n#define _IFADDRS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <netinet/in.h>\n#include <sys/socket.h>\n\nstruct ifaddrs {\n\tstruct ifaddrs *ifa_next;\n\tchar "
+static const char libc_files_text_138[] = "#ifndef _IFADDRS_H\n#define _IFADDRS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <netinet/in.h>\n#include <sys/socket.h>\n\nstruct ifaddrs {\n\tstruct ifaddrs *ifa_next;\n\tchar "
     "*ifa_name;\n\tunsigned ifa_flags;\n\tstruct sockaddr *ifa_addr;\n\tstruct sockaddr *ifa_netmask;\n\tunion {\n\t\tstruct sockaddr *ifu_broadaddr;\n\t\tstruct sockaddr *ifu_dstaddr;\n\t} ifa_ifu;\n\tvoid *ifa_data;\n};\n#d"
     "efine ifa_broadaddr ifa_ifu.ifu_broadaddr\n#define ifa_dstaddr ifa_ifu.ifu_dstaddr\n\nvoid freeifaddrs(struct ifaddrs *);\nint getifaddrs(struct ifaddrs **);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n\n";
 
 // include/intscan.h
-static const char libc_files_text_138[] = "#ifndef INTSCAN_H\n#define INTSCAN_H\n\n#include <stdio.h>\n\nhidden unsigned long long __intscan(FILE *, unsigned, int, unsigned long long);\n\n#endif\n";
+static const char libc_files_text_139[] = "#ifndef INTSCAN_H\n#define INTSCAN_H\n\n#include <stdio.h>\n\nhidden unsigned long long __intscan(FILE *, unsigned, int, unsigned long long);\n\n#endif\n";
 
 // include/inttypes.h
-static const char libc_files_text_139[] = "#ifndef _INTTYPES_H\n#define _INTTYPES_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <stdint.h>\n\n"
+static const char libc_files_text_140[] = "#ifndef _INTTYPES_H\n#define _INTTYPES_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <stdint.h>\n\n"
     "#define __NEED_wchar_t\n#include <bits/alltypes.h>\n\ntypedef struct { intmax_t quot, rem; } imaxdiv_t;\n\nintmax_t imaxabs(intmax_t);\nimaxdiv_t imaxdiv(intmax_t, intmax_t);\n\nintmax_t strtoimax(const char "
     "*__restrict, char **__restrict, int);\nuintmax_t strtoumax(const char *__restrict, char **__restrict, int);\n\nintmax_t wcstoimax(const wchar_t *__restrict, wchar_t **__restrict, int);\nuintmax_t wcstouma"
     "x(const wchar_t *__restrict, wchar_t **__restrict, int);\n\n#if UINTPTR_MAX == UINT64_MAX\n#define __PRI64  \"l\"\n#define __PRIPTR \"l\"\n#else\n#define __PRI64  \"ll\"\n#define __PRIPTR \"\"\n#endif\n\n#define PRId8 "
@@ -1453,11 +1476,11 @@ static const char libc_files_text_139[] = "#ifndef _INTTYPES_H\n#define _INTTYPE
     "oPTR __PRIPTR \"o\"\n#define SCNuPTR __PRIPTR \"u\"\n#define SCNxPTR __PRIPTR \"x\"\n\n#ifdef __cplusplus\n}\n#endif\n#else\n#include <__header_inttypes.h>\n#endif\n\n#endif\n\n";
 
 // include/iso646.h
-static const char libc_files_text_140[] = "#ifndef _ISO646_H\n#define _ISO646_H\n\n#ifndef __cplusplus\n\n#define and    &&\n#define and_eq &=\n#define bitand &\n#define bitor  |\n#define compl  ~\n#define not    !\n#define not_eq !=\n#define or     ||\n#d"
+static const char libc_files_text_141[] = "#ifndef _ISO646_H\n#define _ISO646_H\n\n#ifndef __cplusplus\n\n#define and    &&\n#define and_eq &=\n#define bitand &\n#define bitor  |\n#define compl  ~\n#define not    !\n#define not_eq !=\n#define or     ||\n#d"
     "efine or_eq  |=\n#define xor    ^\n#define xor_eq ^=\n\n#endif\n\n#endif\n";
 
 // include/langinfo.h
-static const char libc_files_text_141[] = "#ifndef _LANGINFO_H\n#define _LANGINFO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <nl_types.h>\n\n#define __NEED_locale_t\n\n#include <bits/alltypes.h>\n\n#define ABDAY_1 0x200"
+static const char libc_files_text_142[] = "#ifndef _LANGINFO_H\n#define _LANGINFO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <nl_types.h>\n\n#define __NEED_locale_t\n\n#include <bits/alltypes.h>\n\n#define ABDAY_1 0x200"
     "00\n#define ABDAY_2 0x20001\n#define ABDAY_3 0x20002\n#define ABDAY_4 0x20003\n#define ABDAY_5 0x20004\n#define ABDAY_6 0x20005\n#define ABDAY_7 0x20006\n\n#define DAY_1 0x20007\n#define DAY_2 0x20008\n#define "
     "DAY_3 0x20009\n#define DAY_4 0x2000A\n#define DAY_5 0x2000B\n#define DAY_6 0x2000C\n#define DAY_7 0x2000D\n\n#define ABMON_1 0x2000E\n#define ABMON_2 0x2000F\n#define ABMON_3 0x20010\n#define ABMON_4 0x20011\n#"
     "define ABMON_5 0x20012\n#define ABMON_6 0x20013\n#define ABMON_7 0x20014\n#define ABMON_8 0x20015\n#define ABMON_9 0x20016\n#define ABMON_10 0x20017\n#define ABMON_11 0x20018\n#define ABMON_12 0x20019\n\n#defi"
@@ -1469,10 +1492,10 @@ static const char libc_files_text_141[] = "#ifndef _LANGINFO_H\n#define _LANGINF
     "us\n}\n#endif\n\n#endif\n";
 
 // include/lastlog.h
-static const char libc_files_text_142[] = "#include <utmp.h>\n";
+static const char libc_files_text_143[] = "#include <utmp.h>\n";
 
 // include/libc.h
-static const char libc_files_text_143[] = "#ifndef LIBC_H\n#define LIBC_H\n\n#include <stdlib.h>\n#include <stdio.h>\n#include <limits.h>\n\nstruct __locale_map;\n\nstruct __locale_struct {\n\tconst struct __locale_map *cat[6];\n};\n\nstruct tls_module {\n\ts"
+static const char libc_files_text_144[] = "#ifndef LIBC_H\n#define LIBC_H\n\n#include <stdlib.h>\n#include <stdio.h>\n#include <limits.h>\n\nstruct __locale_map;\n\nstruct __locale_struct {\n\tconst struct __locale_map *cat[6];\n};\n\nstruct tls_module {\n\ts"
     "truct tls_module *next;\n\tvoid *image;\n\tsize_t len, size, align, offset;\n};\n\nstruct __libc {\n#ifdef __wasilibc_unmodified_upstream\n\tchar can_do_threads;\n#endif\n\tchar threaded;\n#ifdef __wasilibc_unmodif"
     "ied_upstream // WASI doesn't currently use any code that needs \"secure\" mode\n\tchar secure;\n#endif\n\tvolatile signed char need_locks;\n\tint threads_minus_1;\n#ifdef __wasilibc_unmodified_upstream // WASI "
     "has no auxv\n\tsize_t *auxv;\n#endif\n#ifdef __wasilibc_unmodified_upstream // WASI use different TLS implement\n\tstruct tls_module *tls_head;\n\tsize_t tls_size, tls_align, tls_cnt;\n#endif\n#ifdef __wasilibc"
@@ -1483,17 +1506,17 @@ static const char libc_files_text_143[] = "#ifndef LIBC_H\n#define LIBC_H\n\n#in
     "version[];\n\nhidden void __synccall(void (*)(void *), void *);\nhidden int __setxid(int, int, int, int);\n\n#endif\n";
 
 // include/libgen.h
-static const char libc_files_text_144[] = "#ifndef _LIBGEN_H\n#define _LIBGEN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nchar *dirname(char *);\nchar *basename(char *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+static const char libc_files_text_145[] = "#ifndef _LIBGEN_H\n#define _LIBGEN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nchar *dirname(char *);\nchar *basename(char *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/libintl.h
-static const char libc_files_text_145[] = "#ifndef _LIBINTL_H\n#define _LIBINTL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __USE_GNU_GETTEXT 1\n#define __GNU_GETTEXT_SUPPORTED_REVISION(major) ((major) == 0 ? 1 : -1)\n\n#if __GNUC__ >= 3\n#d"
+static const char libc_files_text_146[] = "#ifndef _LIBINTL_H\n#define _LIBINTL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __USE_GNU_GETTEXT 1\n#define __GNU_GETTEXT_SUPPORTED_REVISION(major) ((major) == 0 ? 1 : -1)\n\n#if __GNUC__ >= 3\n#d"
     "efine __fa(n) __attribute__ ((__format_arg__ (n)))\n#else\n#define __fa(n)\n#endif\n\nchar *gettext(const char *) __fa(1);\nchar *dgettext(const char *, const char *) __fa(2);\nchar *dcgettext(const char *, "
     "const char *, int) __fa(2);\nchar *ngettext(const char *, const char *, unsigned long) __fa(1) __fa(2);\nchar *dngettext(const char *, const char *, const char *, unsigned long) __fa(2) __fa(3);\nchar *d"
     "cngettext(const char *, const char *, const char *, unsigned long, int) __fa(2) __fa(3);\nchar *textdomain(const char *);\nchar *bindtextdomain (const char *, const char *);\nchar *bind_textdomain_codese"
     "t(const char *, const char *);\n\n#undef __fa\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/libm.h
-static const char libc_files_text_146[] = "#ifndef _LIBM_H\n#define _LIBM_H\n\n#include <stdint.h>\n#include <float.h>\n#include <math.h>\n#include <endian.h>\n#include \"fp_arch.h\"\n\n#if LDBL_MANT_DIG == 53 && LDBL_MAX_EXP == 1024\n#elif LDBL_MANT_DIG "
+static const char libc_files_text_147[] = "#ifndef _LIBM_H\n#define _LIBM_H\n\n#include <stdint.h>\n#include <float.h>\n#include <math.h>\n#include <endian.h>\n#include \"fp_arch.h\"\n\n#if LDBL_MANT_DIG == 53 && LDBL_MAX_EXP == 1024\n#elif LDBL_MANT_DIG "
     "== 64 && LDBL_MAX_EXP == 16384 && __BYTE_ORDER == __LITTLE_ENDIAN\nunion ldshape {\n\tlong double f;\n\tstruct {\n\t\tuint64_t m;\n\t\tuint16_t se;\n\t} i;\n};\n#elif LDBL_MANT_DIG == 64 && LDBL_MAX_EXP == 16384 && "
     "__BYTE_ORDER == __BIG_ENDIAN\n/* This is the m68k variant of 80-bit long double, and this definition only works\n * on archs where the alignment requirement of uint64_t is <= 4. */\nunion ldshape {\n\tlong"
     " double f;\n\tstruct {\n\t\tuint16_t se;\n\t\tuint16_t pad;\n\t\tuint64_t m;\n\t} i;\n};\n#elif LDBL_MANT_DIG == 113 && LDBL_MAX_EXP == 16384 && __BYTE_ORDER == __LITTLE_ENDIAN\nunion ldshape {\n\tlong double f;\n\tstruc"
@@ -1536,7 +1559,7 @@ static const char libc_files_text_146[] = "#ifndef _LIBM_H\n#define _LIBM_H\n\n#
     "\nhidden long double __math_invalidl(long double);\n#endif\n\n#endif\n";
 
 // include/limits.h
-static const char libc_files_text_147[] = "#ifndef _LIMITS_H\n#define _LIMITS_H\n\n#include <features.h>\n\n#include <bits/alltypes.h> /* __LONG_MAX */\n\n/* Support signed or unsigned plain-char */\n\n#if '\\xff' > 0\n#define CHAR_MIN 0\n#define CHAR_MAX"
+static const char libc_files_text_148[] = "#ifndef _LIMITS_H\n#define _LIMITS_H\n\n#include <features.h>\n\n#include <bits/alltypes.h> /* __LONG_MAX */\n\n/* Support signed or unsigned plain-char */\n\n#if '\\xff' > 0\n#define CHAR_MIN 0\n#define CHAR_MAX"
     " 255\n#else\n#define CHAR_MIN (-128)\n#define CHAR_MAX 127\n#endif\n\n#define CHAR_BIT 8\n#define SCHAR_MIN (-128)\n#define SCHAR_MAX 127\n#define UCHAR_MAX 255\n#define SHRT_MIN  (-1-0x7fff)\n#define SHRT_MAX  "
     "0x7fff\n#define USHRT_MAX 0xffff\n#define INT_MIN  (-1-0x7fffffff)\n#define INT_MAX  0x7fffffff\n#define UINT_MAX 0xffffffffU\n#define LONG_MIN (-LONG_MAX-1)\n#define LONG_MAX __LONG_MAX\n#define ULONG_MAX ("
     "2UL*LONG_MAX+1)\n#define LLONG_MIN (-LLONG_MAX-1)\n#define LLONG_MAX  0x7fffffffffffffffLL\n#define ULLONG_MAX (2ULL*LLONG_MAX+1)\n\n#define MB_LEN_MAX 4\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOU"
@@ -1561,14 +1584,14 @@ static const char libc_files_text_147[] = "#ifndef _LIMITS_H\n#define _LIMITS_H\
     " _XOPEN_NAME_MAX         255\n#define _XOPEN_PATH_MAX         1024\n\n#endif\n";
 
 // include/link.h
-static const char libc_files_text_148[] = "#ifndef _LINK_H\n#define _LINK_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <elf.h>\n#define __NEED_size_t\n#define __NEED_uint32_t\n#include <bits/alltypes.h>\n\n#if UINTPTR_MAX > 0xffffffff\n#define"
+static const char libc_files_text_149[] = "#ifndef _LINK_H\n#define _LINK_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <elf.h>\n#define __NEED_size_t\n#define __NEED_uint32_t\n#include <bits/alltypes.h>\n\n#if UINTPTR_MAX > 0xffffffff\n#define"
     " ElfW(type) Elf64_ ## type\n#else\n#define ElfW(type) Elf32_ ## type\n#endif\n\n#include <bits/link.h>\n\nstruct dl_phdr_info {\n\tElfW(Addr) dlpi_addr;\n\tconst char *dlpi_name;\n\tconst ElfW(Phdr) *dlpi_phdr;\n\tE"
     "lfW(Half) dlpi_phnum;\n\tunsigned long long int dlpi_adds;\n\tunsigned long long int dlpi_subs;\n\tsize_t dlpi_tls_modid;\n\tvoid *dlpi_tls_data;\n};\n\nstruct link_map {\n\tElfW(Addr) l_addr;\n\tchar *l_name;\n\tElfW"
     "(Dyn) *l_ld;\n\tstruct link_map *l_next, *l_prev;\n};\n\nstruct r_debug {\n\tint r_version;\n\tstruct link_map *r_map;\n\tElfW(Addr) r_brk;\n\tenum { RT_CONSISTENT, RT_ADD, RT_DELETE } r_state;\n\tElfW(Addr) r_ldbas"
     "e;\n};\n\nint dl_iterate_phdr(int (*)(struct dl_phdr_info *, size_t, void *), void *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/locale.h
-static const char libc_files_text_149[] = "#ifndef\t_LOCALE_H\n#define\t_LOCALE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >="
+static const char libc_files_text_150[] = "#ifndef\t_LOCALE_H\n#define\t_LOCALE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >="
     " 201103L\n#define NULL nullptr\n#elif defined(__cplusplus)\n#define NULL 0L\n#else\n#define NULL ((void*)0)\n#endif\n#else\n#define __need_NULL\n#include <stddef.h>\n#endif\n\n#define LC_CTYPE    0\n#define LC_NUM"
     "ERIC  1\n#define LC_TIME     2\n#define LC_COLLATE  3\n#define LC_MONETARY 4\n#define LC_MESSAGES 5\n#define LC_ALL      6\n\nstruct lconv {\n\tchar *decimal_point;\n\tchar *thousands_sep;\n\tchar *grouping;\n\n\tcha"
     "r *int_curr_symbol;\n\tchar *currency_symbol;\n\tchar *mon_decimal_point;\n\tchar *mon_thousands_sep;\n\tchar *mon_grouping;\n\tchar *positive_sign;\n\tchar *negative_sign;\n\tchar int_frac_digits;\n\tchar frac_digit"
@@ -1580,7 +1603,7 @@ static const char libc_files_text_149[] = "#ifndef\t_LOCALE_H\n#define\t_LOCALE_
     "f\n\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/locale_impl.h
-static const char libc_files_text_150[] = "#ifndef _LOCALE_IMPL_H\n#define _LOCALE_IMPL_H\n\n#include <locale.h>\n#include <stdlib.h>\n#include \"libc.h\"\n#include \"lock.h\"\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n#include \""
+static const char libc_files_text_151[] = "#ifndef _LOCALE_IMPL_H\n#define _LOCALE_IMPL_H\n\n#include <locale.h>\n#include <stdlib.h>\n#include \"libc.h\"\n#include \"lock.h\"\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n#include \""
     "pthread_impl.h\"\n#endif\n\n#define LOCALE_NAME_MAX 23\n\nstruct __locale_map {\n\tconst void *map;\n\tsize_t map_size;\n\tchar name[LOCALE_NAME_MAX+1];\n\tconst struct __locale_map *next;\n};\n\nDECLARE_WEAK_LOCK(__l"
     "ocale_lock, extern hidden);\n\nextern hidden const struct __locale_map __c_dot_utf8;\nextern hidden const struct __locale_struct __c_locale;\nextern hidden const struct __locale_struct __c_dot_utf8_locale"
     ";\n\nhidden const struct __locale_map *__get_locale(int, const char *);\nhidden const char *__mo_lookup(const void *, size_t, const char *);\nhidden const char *__lctrans(const char *, const struct __loca"
@@ -1594,7 +1617,7 @@ static const char libc_files_text_150[] = "#ifndef _LOCALE_IMPL_H\n#define _LOCA
     " : 1)\n\n#endif\n";
 
 // include/lock.h
-static const char libc_files_text_151[] = "#ifndef LOCK_H\n#define LOCK_H\n\n#include <features.h>\n#include <wasi/version.h>\n\n// Defines internal locking primitives. The main elements defined here are:\n// - __lock_t: the type of a lock variable\n/"
+static const char libc_files_text_152[] = "#ifndef LOCK_H\n#define LOCK_H\n\n#include <features.h>\n#include <wasi/version.h>\n\n// Defines internal locking primitives. The main elements defined here are:\n// - __lock_t: the type of a lock variable\n/"
     "/ - __lock_ptr_t: the type of a pointer to a lock variable\n// - STRONG_LOCK/STRONG_UNLOCK: functions to acquire/release a lock for a critical section that contains\n//                              pote"
     "ntial context switch points, and thus must be executed even in cooperative threading mode.\n// - WEAK_LOCK/WEAK_UNLOCK: functions to acquire/release a lock for a critical section that does not contain "
     "any context switch points,\n//                            and thus can be no-ops in cooperative threading mode.\n\n\n#ifdef _REENTRANT\nhidden void __lock(volatile int *lock);\nhidden void __unlock(volatile"
@@ -1608,13 +1631,13 @@ static const char libc_files_text_151[] = "#ifndef LOCK_H\n#define LOCK_H\n\n#in
     "\n\n#endif\n";
 
 // include/malloc.h
-static const char libc_files_text_152[] = "#ifndef _MALLOC_H\n#define _MALLOC_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__functions_malloc.h>\n#endif\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#d"
+static const char libc_files_text_153[] = "#ifndef _MALLOC_H\n#define _MALLOC_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__functions_malloc.h>\n#endif\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#d"
     "efine __NEED_size_t\n\n#include <bits/alltypes.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\nvoid *malloc (size_t);\nvoid *calloc (size_t, size_t);\nvoid *realloc (void *"
     ", size_t);\nvoid free (void *);\n#endif\n#ifdef __wasilibc_unmodified_upstream /* WASI libc doesn't build the legacy functions */\nvoid *valloc (size_t);\nvoid *memalign(size_t, size_t);\n#endif\n\nsize_t mal"
     "loc_usable_size(void *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/math.h
-static const char libc_files_text_153[] = "#ifndef _MATH_H\n#define _MATH_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_float_t\n#define __NEED_double_t\n#include <bits/alltypes.h>\n\n#if 100*__GNUC__+__GNUC_MINOR"
+static const char libc_files_text_154[] = "#ifndef _MATH_H\n#define _MATH_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_float_t\n#define __NEED_double_t\n#include <bits/alltypes.h>\n\n#if 100*__GNUC__+__GNUC_MINOR"
     "__ >= 303\n#define NAN       __builtin_nanf(\"\")\n#define INFINITY  __builtin_inff()\n#else\n#define NAN       (0.0f/0.0f)\n#define INFINITY  1e5000f\n#endif\n\n#define HUGE_VALF INFINITY\n#define HUGE_VAL  ((d"
     "ouble)INFINITY)\n#define HUGE_VALL ((long double)INFINITY)\n\n#define MATH_ERRNO  1\n#define MATH_ERREXCEPT 2\n#define math_errhandling 2\n\n#define FP_ILOGBNAN (-1-0x7fffffff)\n#define FP_ILOGB0 FP_ILOGBNAN\n"
     "\n#define FP_NAN       0\n#define FP_INFINITE  1\n#define FP_ZERO      2\n#define FP_SUBNORMAL 3\n#define FP_NORMAL    4\n\n#ifdef __FP_FAST_FMA\n#define FP_FAST_FMA 1\n#endif\n\n#ifdef __FP_FAST_FMAF\n#define FP"
@@ -1679,21 +1702,21 @@ static const char libc_files_text_153[] = "#ifndef _MATH_H\n#define _MATH_H\n\n#
     "\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/memory.h
-static const char libc_files_text_154[] = "#include <string.h>\n";
+static const char libc_files_text_155[] = "#include <string.h>\n";
 
 // include/mntent.h
-static const char libc_files_text_155[] = "#ifndef _MNTENT_H\n#define _MNTENT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_FILE\n#include <bits/alltypes.h>\n\n#define MOUNTED \"/etc/mtab\"\n\n#define MNTTYPE_IGNORE\t\"ignore\"\n#define MNTTYP"
+static const char libc_files_text_156[] = "#ifndef _MNTENT_H\n#define _MNTENT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_FILE\n#include <bits/alltypes.h>\n\n#define MOUNTED \"/etc/mtab\"\n\n#define MNTTYPE_IGNORE\t\"ignore\"\n#define MNTTYP"
     "E_NFS\t\"nfs\"\n#define MNTTYPE_SWAP\t\"swap\"\n#define MNTOPT_DEFAULTS\t\"defaults\"\n#define MNTOPT_RO\t\"ro\"\n#define MNTOPT_RW\t\"rw\"\n#define MNTOPT_SUID\t\"suid\"\n#define MNTOPT_NOSUID\t\"nosuid\"\n#define MNTOPT_NOAUTO"
     "\t\"noauto\"\n\nstruct mntent {\n\tchar *mnt_fsname;\n\tchar *mnt_dir;\n\tchar *mnt_type;\n\tchar *mnt_opts;\n\tint mnt_freq;\n\tint mnt_passno;\n};\n\nFILE *setmntent(const char *, const char *);\nint endmntent(FILE *);\n"
     "struct mntent *getmntent(FILE *);\nstruct mntent *getmntent_r(FILE *, struct mntent *, char *, int);\nint addmntent(FILE *, const struct mntent *);\nchar *hasmntopt(const struct mntent *, const char *);\n"
     "\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/monetary.h
-static const char libc_files_text_156[] = "#ifndef _MONETARY_H\n#define _MONETARY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_ssize_t\n#define __NEED_size_t\n#define __NEED_locale_t\n\n#include <bits/alltypes.h>"
+static const char libc_files_text_157[] = "#ifndef _MONETARY_H\n#define _MONETARY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_ssize_t\n#define __NEED_size_t\n#define __NEED_locale_t\n\n#include <bits/alltypes.h>"
     "\n\nssize_t strfmon(char *__restrict, size_t, const char *__restrict, ...);\nssize_t strfmon_l(char *__restrict, size_t, locale_t, const char *__restrict, ...);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/mqueue.h
-static const char libc_files_text_157[] = "#ifndef _MQUEUE_H\n#define _MQUEUE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_ssize_t\n#define __NEED_pthread_attr_t\n#define __NEED_time_t\n#def"
+static const char libc_files_text_158[] = "#ifndef _MQUEUE_H\n#define _MQUEUE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_ssize_t\n#define __NEED_pthread_attr_t\n#define __NEED_time_t\n#def"
     "ine __NEED_struct_timespec\n#include <bits/alltypes.h>\n\ntypedef int mqd_t;\nstruct mq_attr {\n\tlong mq_flags, mq_maxmsg, mq_msgsize, mq_curmsgs, __unused[4];\n};\nstruct sigevent;\n\nint mq_close(mqd_t);\nint"
     " mq_getattr(mqd_t, struct mq_attr *);\nint mq_notify(mqd_t, const struct sigevent *);\nmqd_t mq_open(const char *, int, ...);\nssize_t mq_receive(mqd_t, char *, size_t, unsigned *);\nint mq_send(mqd_t, co"
     "nst char *, size_t, unsigned);\nint mq_setattr(mqd_t, const struct mq_attr *__restrict, struct mq_attr *__restrict);\nssize_t mq_timedreceive(mqd_t, char *__restrict, size_t, unsigned *__restrict, const"
@@ -1701,15 +1724,15 @@ static const char libc_files_text_157[] = "#ifndef _MQUEUE_H\n#define _MQUEUE_H\
     "ive_time64);\n__REDIR(mq_timedsend, __mq_timedsend_time64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/musl-src/errno.h
-static const char libc_files_text_158[] = "#ifndef ERRNO_H\n#define ERRNO_H\n\n#include \"../../include/errno.h\"\n\n#ifdef __wasilibc_unmodified_upstream // Use alternate WASI libc headers\n#ifdef __GNUC__\n__attribute__((const))\n#endif\nhidden int *__"
+static const char libc_files_text_159[] = "#ifndef ERRNO_H\n#define ERRNO_H\n\n#include \"../../include/errno.h\"\n\n#ifdef __wasilibc_unmodified_upstream // Use alternate WASI libc headers\n#ifdef __GNUC__\n__attribute__((const))\n#endif\nhidden int *__"
     "_errno_location(void);\n\n#undef errno\n#define errno (*___errno_location())\n#else\n// Use the WASI libc errno.\n#endif\n\n#endif\n";
 
 // include/musl-src/features.h
-static const char libc_files_text_159[] = "#ifndef FEATURES_H\n#define FEATURES_H\n\n#include \"../../include/features.h\"\n\n#define weak __attribute__((__weak__))\n#define hidden __attribute__((__visibility__(\"hidden\")))\n#define weak_alias(old, new)"
+static const char libc_files_text_160[] = "#ifndef FEATURES_H\n#define FEATURES_H\n\n#include \"../../include/features.h\"\n\n#define weak __attribute__((__weak__))\n#define hidden __attribute__((__visibility__(\"hidden\")))\n#define weak_alias(old, new)"
     " \\\n\textern __typeof(old) new __attribute__((__weak__, __alias__(#old)))\n\n#endif\n";
 
 // include/musl-src/pthread.h
-static const char libc_files_text_160[] = "#ifndef PTHREAD_H\n#define PTHREAD_H\n\n#include \"../../include/pthread.h\"\n\nhidden int __pthread_once(pthread_once_t *, void (*)(void));\nhidden void __pthread_testcancel(void);\nhidden int __pthread_setca"
+static const char libc_files_text_161[] = "#ifndef PTHREAD_H\n#define PTHREAD_H\n\n#include \"../../include/pthread.h\"\n\nhidden int __pthread_once(pthread_once_t *, void (*)(void));\nhidden void __pthread_testcancel(void);\nhidden int __pthread_setca"
     "ncelstate(int, int *);\nhidden int __pthread_create(pthread_t *restrict, const pthread_attr_t *restrict, void *(*)(void *), void *restrict);\n#ifdef __wasilibc_unmodified_upstream\nhidden _Noreturn void "
     "__pthread_exit(void *);\n#endif\nhidden int __pthread_join(pthread_t, void **);\nhidden int __pthread_mutex_lock(pthread_mutex_t *);\nhidden int __pthread_mutex_trylock(pthread_mutex_t *);\nhidden int __pt"
     "hread_mutex_trylock_owner(pthread_mutex_t *);\nhidden int __pthread_mutex_timedlock(pthread_mutex_t *restrict, const struct timespec *restrict);\nhidden int __pthread_mutex_unlock(pthread_mutex_t *);\nhi"
@@ -1719,39 +1742,39 @@ static const char libc_files_text_160[] = "#ifndef PTHREAD_H\n#define PTHREAD_H\
     "rywrlock(pthread_rwlock_t *);\nhidden int __pthread_rwlock_timedwrlock(pthread_rwlock_t *__restrict, const struct timespec *__restrict);\nhidden int __pthread_rwlock_unlock(pthread_rwlock_t *);\n\n#endif\n";
 
 // include/musl-src/stdio.h
-static const char libc_files_text_161[] = "#ifndef STDIO_H\n#define STDIO_H\n\n#ifdef __wasilibc_unmodified_upstream /* WASI doesn't need to define FILE as a complete type */\n#define __DEFINED_struct__IO_FILE\n#endif\n\n#include \"../../include/stdio"
+static const char libc_files_text_162[] = "#ifndef STDIO_H\n#define STDIO_H\n\n#ifdef __wasilibc_unmodified_upstream /* WASI doesn't need to define FILE as a complete type */\n#define __DEFINED_struct__IO_FILE\n#endif\n\n#include \"../../include/stdio"
     ".h\"\n\n#undef stdin\n#undef stdout\n#undef stderr\n\nextern hidden FILE __stdin_FILE;\nextern hidden FILE __stdout_FILE;\nextern hidden FILE __stderr_FILE;\n\n#define stdin (&__stdin_FILE)\n#define stdout (&__st"
     "dout_FILE)\n#define stderr (&__stderr_FILE)\n\n#endif\n";
 
 // include/musl-src/stdlib.h
-static const char libc_files_text_162[] = "#ifndef STDLIB_H\n#define STDLIB_H\n\n#include \"../../include/stdlib.h\"\n\nhidden int __putenv(char *, size_t, char *);\nhidden void __env_rm_add(char *, char *);\nhidden int __mkostemps(char *, int, int);\nh"
+static const char libc_files_text_163[] = "#ifndef STDLIB_H\n#define STDLIB_H\n\n#include \"../../include/stdlib.h\"\n\nhidden int __putenv(char *, size_t, char *);\nhidden void __env_rm_add(char *, char *);\nhidden int __mkostemps(char *, int, int);\nh"
     "idden int __ptsname_r(int, char *, size_t);\nhidden char *__randname(char *);\nhidden void __qsort_r (void *, size_t, size_t, int (*)(const void *, const void *, void *), void *);\n\nhidden void *__libc_m"
     "alloc(size_t);\nhidden void *__libc_malloc_impl(size_t);\nhidden void *__libc_calloc(size_t, size_t);\nhidden void *__libc_realloc(void *, size_t);\nhidden void __libc_free(void *);\n\n#endif\n";
 
 // include/musl-src/string.h
-static const char libc_files_text_163[] = "#ifndef STRING_H\n#define STRING_H\n\n#include \"../../include/string.h\"\n\nhidden void *__memrchr(const void *, int, size_t);\nhidden char *__stpcpy(char *, const char *);\nhidden char *__stpncpy(char *, con"
+static const char libc_files_text_164[] = "#ifndef STRING_H\n#define STRING_H\n\n#include \"../../include/string.h\"\n\nhidden void *__memrchr(const void *, int, size_t);\nhidden char *__stpcpy(char *, const char *);\nhidden char *__stpncpy(char *, con"
     "st char *, size_t);\nhidden char *__strchrnul(const char *, int);\n\n#endif\n";
 
 // include/musl-src/sys/time.h
-static const char libc_files_text_164[] = "#ifndef SYS_TIME_H\n#define SYS_TIME_H\n\n#include \"../../../include/sys/time.h\"\n\nhidden int __futimesat(int, const char *, const struct timeval [2]);\n\n#endif\n";
+static const char libc_files_text_165[] = "#ifndef SYS_TIME_H\n#define SYS_TIME_H\n\n#include \"../../../include/sys/time.h\"\n\nhidden int __futimesat(int, const char *, const struct timeval [2]);\n\n#endif\n";
 
 // include/musl-src/time.h
-static const char libc_files_text_165[] = "#ifndef TIME_H\n#define TIME_H\n\n#include \"../../include/time.h\"\n\nhidden int __clock_gettime(clockid_t, struct timespec *);\nhidden int __clock_nanosleep(clockid_t, int, const struct timespec *, struct t"
+static const char libc_files_text_166[] = "#ifndef TIME_H\n#define TIME_H\n\n#include \"../../include/time.h\"\n\nhidden int __clock_gettime(clockid_t, struct timespec *);\nhidden int __clock_nanosleep(clockid_t, int, const struct timespec *, struct t"
     "imespec *);\n\nhidden char *__asctime_r(const struct tm *, char *);\nhidden struct tm *__gmtime_r(const time_t *restrict, struct tm *restrict);\nhidden struct tm *__localtime_r(const time_t *restrict, str"
     "uct tm *restrict);\n\nhidden size_t __strftime_l(char *restrict, size_t, const char *restrict, const struct tm *restrict, locale_t);\n\n#endif\n";
 
 // include/musl-src/unistd.h
-static const char libc_files_text_166[] = "#ifndef UNISTD_H\n#define UNISTD_H\n\n#include \"../../include/unistd.h\"\n\n#ifdef __wasilibc_unmodified_upstream // Lazy environment variable init.\nextern char **__environ;\n#else\n// To support lazy initial"
+static const char libc_files_text_167[] = "#ifndef UNISTD_H\n#define UNISTD_H\n\n#include \"../../include/unistd.h\"\n\n#ifdef __wasilibc_unmodified_upstream // Lazy environment variable init.\nextern char **__environ;\n#else\n// To support lazy initial"
     "ization of environment variables, `__environ` is\n// omitted, and a lazy `__wasilibc_environ` is used instead. Use\n// \"wasi/libc-environ-compat.h\" in functions that use `__environ`.\n#include \"wasi/libc"
     "-environ.h\"\n#endif\n\nhidden int __dup3(int, int, int);\nhidden int __mkostemps(char *, int, int);\nhidden int __execvpe(const char *, char *const *, char *const *);\nhidden off_t __lseek(int, off_t, int);"
     "\n\n#endif\n";
 
 // include/musl-src/wchar.h
-static const char libc_files_text_167[] = "#ifndef WCHAR_H\n#define WCHAR_H\n\n#ifdef __wasilibc_unmodified_upstream /* WASI doesn't need to define FILE as a complete type */\n#define __DEFINED_struct__IO_FILE\n#endif\n\n#include \"../../include/wchar"
+static const char libc_files_text_168[] = "#ifndef WCHAR_H\n#define WCHAR_H\n\n#ifdef __wasilibc_unmodified_upstream /* WASI doesn't need to define FILE as a complete type */\n#define __DEFINED_struct__IO_FILE\n#endif\n\n#include \"../../include/wchar"
     ".h\"\n\n#endif\n\n";
 
 // include/net/ethernet.h
-static const char libc_files_text_168[] = "#ifndef _NET_ETHERNET_H\n#define _NET_ETHERNET_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <sys/types.h>\n#include <netinet/if_ether.h>\n\nstruct ether_addr {\n\tuint8_t ether_ad"
+static const char libc_files_text_169[] = "#ifndef _NET_ETHERNET_H\n#define _NET_ETHERNET_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <sys/types.h>\n#include <netinet/if_ether.h>\n\nstruct ether_addr {\n\tuint8_t ether_ad"
     "dr_octet[ETH_ALEN];\n};\n\nstruct ether_header {\n\tuint8_t  ether_dhost[ETH_ALEN];\n\tuint8_t  ether_shost[ETH_ALEN];\n\tuint16_t ether_type;\n};\n\n#define\tETHERTYPE_PUP\t\t0x0200\n#define ETHERTYPE_SPRITE\t0x0500\n"
     "#define\tETHERTYPE_IP\t\t0x0800\n#define\tETHERTYPE_ARP\t\t0x0806\n#define\tETHERTYPE_REVARP\t0x8035\n#define ETHERTYPE_AT\t\t0x809B\n#define ETHERTYPE_AARP\t\t0x80F3\n#define\tETHERTYPE_VLAN\t\t0x8100\n#define ETHERTYPE_"
     "IPX\t\t0x8137\n#define\tETHERTYPE_IPV6\t\t0x86dd\n#define ETHERTYPE_LOOPBACK\t0x9000\n\n\n#define\tETHER_ADDR_LEN\tETH_ALEN\n#define\tETHER_TYPE_LEN\t2\n#define\tETHER_CRC_LEN\t4\n#define\tETHER_HDR_LEN\tETH_HLEN\n#define\tE"
@@ -1759,7 +1782,7 @@ static const char libc_files_text_168[] = "#ifndef _NET_ETHERNET_H\n#define _NET
     "TRAIL\t\t0x1000\n#define\tETHERTYPE_NTRAILER\t16\n\n#define\tETHERMTU\tETH_DATA_LEN\n#define\tETHERMIN\t(ETHER_MIN_LEN - ETHER_HDR_LEN - ETHER_CRC_LEN)\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/net/if.h
-static const char libc_files_text_169[] = "#ifndef _NET_IF_H\n#define _NET_IF_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define IF_NAMESIZE 16\n\nstruct if_nameindex {\n\tunsigned int if_index;\n\tchar *if_name;\n};\n\nunsigned i"
+static const char libc_files_text_170[] = "#ifndef _NET_IF_H\n#define _NET_IF_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define IF_NAMESIZE 16\n\nstruct if_nameindex {\n\tunsigned int if_index;\n\tchar *if_name;\n};\n\nunsigned i"
     "nt if_nametoindex (const char *);\nchar *if_indextoname (unsigned int, char *);\nstruct if_nameindex *if_nameindex (void);\nvoid if_freenameindex (struct if_nameindex *);\n\n\n\n\n#if defined(_GNU_SOURCE) || "
     "defined(_BSD_SOURCE)\n\n#include <sys/socket.h>\n\n#define IFF_UP\t0x1\n#define IFF_BROADCAST 0x2\n#define IFF_DEBUG 0x4\n#define IFF_LOOPBACK 0x8\n#define IFF_POINTOPOINT 0x10\n#define IFF_NOTRAILERS 0x20\n#def"
     "ine IFF_RUNNING 0x40\n#define IFF_NOARP 0x80\n#define IFF_PROMISC 0x100\n#define IFF_ALLMULTI 0x200\n#define IFF_MASTER 0x400\n#define IFF_SLAVE 0x800\n#define IFF_MULTICAST 0x1000\n#define IFF_PORTSEL 0x200"
@@ -1779,7 +1802,7 @@ static const char libc_files_text_169[] = "#ifndef _NET_IF_H\n#define _NET_IF_H\
     "ET_DEVICE_FLAGS_LOWER_UP_DORMANT_ECHO    0\n\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/net/if_arp.h
-static const char libc_files_text_170[] = "/* Nonstandard header */\n#ifndef _NET_IF_ARP_H\n#define _NET_IF_ARP_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <inttypes.h>\n#include <sys/types.h>\n#include <sys/socket.h>\n\n#define MAX_ADDR_LEN\t"
+static const char libc_files_text_171[] = "/* Nonstandard header */\n#ifndef _NET_IF_ARP_H\n#define _NET_IF_ARP_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <inttypes.h>\n#include <sys/types.h>\n#include <sys/socket.h>\n\n#define MAX_ADDR_LEN\t"
     "7\n\n#define\tARPOP_REQUEST\t1\n#define\tARPOP_REPLY\t2\n#define\tARPOP_RREQUEST\t3\n#define\tARPOP_RREPLY\t4\n#define\tARPOP_InREQUEST\t8\n#define\tARPOP_InREPLY\t9\n#define\tARPOP_NAK\t10\n\nstruct arphdr {\n\tuint16_t ar_hr"
     "d;\n\tuint16_t ar_pro;\n\tuint8_t ar_hln;\n\tuint8_t ar_pln;\n\tuint16_t ar_op;\n};\n\n\n#define ARPHRD_NETROM\t0\n#define ARPHRD_ETHER \t1\n#define\tARPHRD_EETHER\t2\n#define\tARPHRD_AX25\t3\n#define\tARPHRD_PRONET\t4\n#defi"
     "ne\tARPHRD_CHAOS\t5\n#define\tARPHRD_IEEE802\t6\n#define\tARPHRD_ARCNET\t7\n#define\tARPHRD_APPLETLK\t8\n#define\tARPHRD_DLCI\t15\n#define\tARPHRD_ATM\t19\n#define\tARPHRD_METRICOM\t23\n#define ARPHRD_IEEE1394\t24\n#define "
@@ -1796,7 +1819,7 @@ static const char libc_files_text_170[] = "/* Nonstandard header */\n#ifndef _NE
     "ev;\n\tunsigned long stamp;\n\tunsigned long updated;\n\tunsigned char ha[MAX_ADDR_LEN];\n};\n\n\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/net/route.h
-static const char libc_files_text_171[] = "#ifndef _NET_ROUTE_H\n#define _NET_ROUTE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <sys/socket.h>\n#include <sys/types.h>\n#include <netinet/in.h>\n\n\nstruct rtentry {\n\tunsign"
+static const char libc_files_text_172[] = "#ifndef _NET_ROUTE_H\n#define _NET_ROUTE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <sys/socket.h>\n#include <sys/types.h>\n#include <netinet/in.h>\n\n\nstruct rtentry {\n\tunsign"
     "ed long int rt_pad1;\n\tstruct sockaddr rt_dst;\n\tstruct sockaddr rt_gateway;\n\tstruct sockaddr rt_genmask;\n\tunsigned short int rt_flags;\n\tshort int rt_pad2;\n\tunsigned long int rt_pad3;\n\tunsigned char rt_"
     "tos;\n\tunsigned char rt_class;\n\tshort int rt_pad4[sizeof(long)/2-1];\n\tshort int rt_metric;\n\tchar *rt_dev;\n\tunsigned long int rt_mtu;\n\tunsigned long int rt_window;\n\tunsigned short int rt_irtt;\n};\n\n#defi"
     "ne rt_mss\trt_mtu\n\n\nstruct in6_rtmsg {\n\tstruct in6_addr rtmsg_dst;\n\tstruct in6_addr rtmsg_src;\n\tstruct in6_addr rtmsg_gateway;\n\tuint32_t rtmsg_type;\n\tuint16_t rtmsg_dst_len;\n\tuint16_t rtmsg_src_len;\n\tu"
@@ -1812,7 +1835,7 @@ static const char libc_files_text_171[] = "#ifndef _NET_ROUTE_H\n#define _NET_RO
     "_cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netdb.h
-static const char libc_files_text_172[] = "#ifndef\t_NETDB_H\n#define\t_NETDB_H\n\n#include <wasi/version.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <netinet/in.h>\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#d"
+static const char libc_files_text_173[] = "#ifndef\t_NETDB_H\n#define\t_NETDB_H\n\n#include <wasi/version.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <netinet/in.h>\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#d"
     "efine __NEED_size_t\n#include <bits/alltypes.h>\n#endif\n\nstruct addrinfo {\n\tint ai_flags;\n\tint ai_family;\n\tint ai_socktype;\n\tint ai_protocol;\n\tsocklen_t ai_addrlen;\n\tstruct sockaddr *ai_addr;\n\tchar *ai_"
     "canonname;\n\tstruct addrinfo *ai_next;\n};\n\n#define AI_PASSIVE      0x01\n#define AI_CANONNAME    0x02\n#define AI_NUMERICHOST  0x04\n#define AI_V4MAPPED     0x08\n#define AI_ALL          0x10\n#define AI_AD"
     "DRCONFIG   0x20\n#define AI_NUMERICSERV  0x400\n\n\n#define NI_NUMERICHOST  0x01\n#define NI_NUMERICSERV  0x02\n#define NI_NOFQDN       0x04\n#define NI_NAMEREQD     0x08\n#define NI_DGRAM        0x10\n#define"
@@ -1836,12 +1859,12 @@ static const char libc_files_text_172[] = "#ifndef\t_NETDB_H\n#define\t_NETDB_H\
     "us\n}\n#endif\n\n#endif\n";
 
 // include/netinet/ether.h
-static const char libc_files_text_173[] = "#ifndef _NETINET_ETHER_H\n#define _NETINET_ETHER_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <netinet/if_ether.h>\n\nchar *ether_ntoa (const struct ether_addr *);\nstruct ether_addr *ether_aton (c"
+static const char libc_files_text_174[] = "#ifndef _NETINET_ETHER_H\n#define _NETINET_ETHER_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <netinet/if_ether.h>\n\nchar *ether_ntoa (const struct ether_addr *);\nstruct ether_addr *ether_aton (c"
     "onst char *);\nchar *ether_ntoa_r (const struct ether_addr *, char *);\nstruct ether_addr *ether_aton_r (const char *, struct ether_addr *);\nint ether_line(const char *, struct ether_addr *, char *);\nin"
     "t ether_ntohost(char *, const struct ether_addr *);\nint ether_hostton(const char *, struct ether_addr *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netinet/icmp6.h
-static const char libc_files_text_174[] = "#ifndef _NETINET_ICMP6_H\n#define _NETINET_ICMP6_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <string.h>\n#include <sys/types.h>\n#include <netinet/in.h>\n\n#define ICMP6_FILTER "
+static const char libc_files_text_175[] = "#ifndef _NETINET_ICMP6_H\n#define _NETINET_ICMP6_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <string.h>\n#include <sys/types.h>\n#include <netinet/in.h>\n\n#define ICMP6_FILTER "
     "1\n\n#define ICMP6_FILTER_BLOCK\t\t1\n#define ICMP6_FILTER_PASS\t\t2\n#define ICMP6_FILTER_BLOCKOTHERS\t3\n#define ICMP6_FILTER_PASSONLY\t\t4\n\nstruct icmp6_filter {\n\tuint32_t icmp6_filt[8];\n};\n\nstruct icmp6_hdr {"
     "\n\tuint8_t     icmp6_type;\n\tuint8_t     icmp6_code;\n\tuint16_t    icmp6_cksum;\n\tunion {\n\t\tuint32_t  icmp6_un_data32[1];\n\t\tuint16_t  icmp6_un_data16[2];\n\t\tuint8_t   icmp6_un_data8[4];\n\t} icmp6_dataun;\n};"
     "\n\n#define icmp6_data32    icmp6_dataun.icmp6_un_data32\n#define icmp6_data16    icmp6_dataun.icmp6_un_data16\n#define icmp6_data8     icmp6_dataun.icmp6_un_data8\n#define icmp6_pptr      icmp6_data32[0]\n"
@@ -1887,7 +1910,7 @@ static const char libc_files_text_174[] = "#ifndef _NETINET_ICMP6_H\n#define _NE
     "ef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netinet/if_ether.h
-static const char libc_files_text_175[] = "#ifndef _NETINET_IF_ETHER_H\n#define _NETINET_IF_ETHER_H\n\n#include <stdint.h>\n#include <sys/types.h>\n\n#define ETH_ALEN\t6\n#define ETH_TLEN\t2\n#define ETH_HLEN\t14\n#define ETH_ZLEN\t60\n#define ETH_DATA_LEN\t"
+static const char libc_files_text_176[] = "#ifndef _NETINET_IF_ETHER_H\n#define _NETINET_IF_ETHER_H\n\n#include <stdint.h>\n#include <sys/types.h>\n\n#define ETH_ALEN\t6\n#define ETH_TLEN\t2\n#define ETH_HLEN\t14\n#define ETH_ZLEN\t60\n#define ETH_DATA_LEN\t"
     "1500\n#define ETH_FRAME_LEN\t1514\n#define ETH_FCS_LEN\t4\n#define ETH_MIN_MTU\t68\n#define ETH_MAX_MTU\t0xFFFFU\n\n#define ETH_P_LOOP\t0x0060\n#define ETH_P_PUP\t0x0200\n#define ETH_P_PUPAT\t0x0201\n#define ETH_P_TS"
     "N\t0x22F0\n#define ETH_P_ERSPAN2\t0x22EB\n#define ETH_P_IP\t0x0800\n#define ETH_P_X25\t0x0805\n#define ETH_P_ARP\t0x0806\n#define\tETH_P_BPQ\t0x08FF\n#define ETH_P_IEEEPUP\t0x0a00\n#define ETH_P_IEEEPUPAT\t0x0a01\n#de"
     "fine ETH_P_BATMAN\t0x4305\n#define ETH_P_DEC       0x6000\n#define ETH_P_DNA_DL    0x6001\n#define ETH_P_DNA_RC    0x6002\n#define ETH_P_DNA_RT    0x6003\n#define ETH_P_LAT       0x6004\n#define ETH_P_DIAG  "
@@ -1908,7 +1931,7 @@ static const char libc_files_text_175[] = "#ifndef _NETINET_IF_ETHER_H\n#define 
     "t8_t *)ipaddr)[3]; \\\n} while(0)\n\n#define __UAPI_DEF_ETHHDR       0\n\n#endif\n";
 
 // include/netinet/igmp.h
-static const char libc_files_text_176[] = "#ifndef _NETINET_IGMP_H\n#define _NETINET_IGMP_H\n\n#include <stdint.h>\n#include <netinet/in.h>\n\nstruct igmp {\n\tuint8_t igmp_type;\n\tuint8_t igmp_code;\n\tuint16_t igmp_cksum;\n\tstruct in_addr igmp_group;\n};"
+static const char libc_files_text_177[] = "#ifndef _NETINET_IGMP_H\n#define _NETINET_IGMP_H\n\n#include <stdint.h>\n#include <netinet/in.h>\n\nstruct igmp {\n\tuint8_t igmp_type;\n\tuint8_t igmp_code;\n\tuint16_t igmp_cksum;\n\tstruct in_addr igmp_group;\n};"
     "\n\n#define IGMP_MINLEN\t\t\t8\n\n#define IGMP_MEMBERSHIP_QUERY   \t0x11\n#define IGMP_V1_MEMBERSHIP_REPORT\t0x12\n#define IGMP_V2_MEMBERSHIP_REPORT\t0x16\n#define IGMP_V2_LEAVE_GROUP\t\t0x17\n\n#define IGMP_DVMRP\t\t\t0"
     "x13\n#define IGMP_PIM\t\t\t0x14\n#define IGMP_TRACE\t\t\t0x15\n\n#define IGMP_MTRACE_RESP\t\t0x1e\n#define IGMP_MTRACE\t\t\t0x1f\n\n#define IGMP_MAX_HOST_REPORT_DELAY\t10\n#define IGMP_TIMER_SCALE\t\t10\n\n#define IGMP_DELAY"
     "ING_MEMBER\t1\n#define IGMP_IDLE_MEMBER\t2\n#define IGMP_LAZY_MEMBER\t3\n#define IGMP_SLEEPING_MEMBER\t4\n#define IGMP_AWAKENING_MEMBER\t5\n\n#define IGMP_v1_ROUTER\t\t1\n#define IGMP_v2_ROUTER\t\t2\n\n#define IGMP_HOS"
@@ -1916,7 +1939,7 @@ static const char libc_files_text_176[] = "#ifndef _NETINET_IGMP_H\n#define _NET
     "\t\tIGMP_V2_LEAVE_GROUP\n\n#endif\n";
 
 // include/netinet/in.h
-static const char libc_files_text_177[] = "#ifndef\t_NETINET_IN_H\n#define\t_NETINET_IN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <inttypes.h>\n#include <sys/socket.h>\n#ifdef __wasilibc_unmodified_upstream /* Use al"
+static const char libc_files_text_178[] = "#ifndef\t_NETINET_IN_H\n#define\t_NETINET_IN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <inttypes.h>\n#include <sys/socket.h>\n#ifdef __wasilibc_unmodified_upstream /* Use al"
     "ternate WASI libc headers */\n#else\n#include <__header_netinet_in.h>\n#endif\n\ntypedef uint16_t in_port_t;\ntypedef uint32_t in_addr_t;\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc hea"
     "ders */\nstruct in_addr { in_addr_t s_addr; };\n#endif\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\nstruct sockaddr_in {\n\tsa_family_t sin_family;\n\tin_port_t sin_port;\n\tst"
     "ruct in_addr sin_addr;\n\tuint8_t sin_zero[8];\n};\n#endif\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\nstruct in6_addr {\n\tunion {\n\t\tuint8_t __s6_addr[16];\n\t\tuint16_t __s6_"
@@ -1983,10 +2006,10 @@ static const char libc_files_text_177[] = "#ifndef\t_NETINET_IN_H\n#define\t_NET
     "O  0\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netinet/in_systm.h
-static const char libc_files_text_178[] = "#ifndef _NETINET_IN_SYSTM_H\n#define _NETINET_IN_SYSTM_H\n\n#include <stdint.h>\n\ntypedef uint16_t n_short;\ntypedef uint32_t n_long, n_time;\n\n#endif\n";
+static const char libc_files_text_179[] = "#ifndef _NETINET_IN_SYSTM_H\n#define _NETINET_IN_SYSTM_H\n\n#include <stdint.h>\n\ntypedef uint16_t n_short;\ntypedef uint32_t n_long, n_time;\n\n#endif\n";
 
 // include/netinet/ip.h
-static const char libc_files_text_179[] = "#ifndef _NETINET_IP_H\n#define _NETINET_IP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <netinet/in.h>\n\nstruct timestamp {\n\tuint8_t len;\n\tuint8_t ptr;\n#if __BYTE_ORDER == __L"
+static const char libc_files_text_180[] = "#ifndef _NETINET_IP_H\n#define _NETINET_IP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <netinet/in.h>\n\nstruct timestamp {\n\tuint8_t len;\n\tuint8_t ptr;\n#if __BYTE_ORDER == __L"
     "ITTLE_ENDIAN\n\tunsigned int flags:4;\n\tunsigned int overflow:4;\n#else\n\tunsigned int overflow:4;\n\tunsigned int flags:4;\n#endif\n\tuint32_t data[9];\n  };\n\nstruct iphdr {\n#if __BYTE_ORDER == __LITTLE_ENDIAN\n"
     "\tunsigned int ihl:4;\n\tunsigned int version:4;\n#else\n\tunsigned int version:4;\n\tunsigned int ihl:4;\n#endif\n\tuint8_t tos;\n\tuint16_t tot_len;\n\tuint16_t id;\n\tuint16_t frag_off;\n\tuint8_t ttl;\n\tuint8_t proto"
     "col;\n\tuint16_t check;\n\tuint32_t saddr;\n\tuint32_t daddr;\n};\n\nstruct ip {\n#if __BYTE_ORDER == __LITTLE_ENDIAN\n\tunsigned int ip_hl:4;\n\tunsigned int ip_v:4;\n#else\n\tunsigned int ip_v:4;\n\tunsigned int ip_hl"
@@ -2010,7 +2033,7 @@ static const char libc_files_text_179[] = "#ifndef _NETINET_IP_H\n#define _NETIN
     "ne\tMAXTTL\t\t255\n#define\tIPDEFTTL\t64\n#define\tIPFRAGTTL\t60\n#define\tIPTTLDEC\t1\n\n#define\tIP_MSS\t\t576\n\n#define __UAPI_DEF_IPHDR\t0\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netinet/ip6.h
-static const char libc_files_text_180[] = "#ifndef _NETINET_IP6_H\n#define _NETINET_IP6_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <netinet/in.h>\n\nstruct ip6_hdr {\n\tunion {\n\t\tstruct ip6_hdrctl {\n\t\t\tuint32_t ip6_un1_"
+static const char libc_files_text_181[] = "#ifndef _NETINET_IP6_H\n#define _NETINET_IP6_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <netinet/in.h>\n\nstruct ip6_hdr {\n\tunion {\n\t\tstruct ip6_hdrctl {\n\t\t\tuint32_t ip6_un1_"
     "flow;\n\t\t\tuint16_t ip6_un1_plen;\n\t\t\tuint8_t  ip6_un1_nxt;\n\t\t\tuint8_t  ip6_un1_hlim;\n\t\t} ip6_un1;\n\t\tuint8_t ip6_un2_vfc;\n\t} ip6_ctlun;\n\tstruct in6_addr ip6_src;\n\tstruct in6_addr ip6_dst;\n};\n\n#define ip6"
     "_vfc   ip6_ctlun.ip6_un2_vfc\n#define ip6_flow  ip6_ctlun.ip6_un1.ip6_un1_flow\n#define ip6_plen  ip6_ctlun.ip6_un1.ip6_un1_plen\n#define ip6_nxt   ip6_ctlun.ip6_un1.ip6_un1_nxt\n#define ip6_hlim  ip6_ctl"
     "un.ip6_un1.ip6_un1_hlim\n#define ip6_hops  ip6_ctlun.ip6_un1.ip6_un1_hlim\n\nstruct ip6_ext {\n\tuint8_t  ip6e_nxt;\n\tuint8_t  ip6e_len;\n};\n\nstruct ip6_hbh {\n\tuint8_t  ip6h_nxt;\n\tuint8_t  ip6h_len;\n};\n\nstru"
@@ -2026,7 +2049,7 @@ static const char libc_files_text_180[] = "#ifndef _NETINET_IP6_H\n#define _NETI
     "0\n#define IP6_ALERT_AN\t0x0200\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netinet/ip_icmp.h
-static const char libc_files_text_181[] = "#ifndef _NETINET_IP_ICMP_H\n#define _NETINET_IP_ICMP_H\n\n#include <stdint.h>\n#include <netinet/in.h>\n#include <netinet/ip.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nstruct icmphdr {\n\tuint8_t type;\n\tuin"
+static const char libc_files_text_182[] = "#ifndef _NETINET_IP_ICMP_H\n#define _NETINET_IP_ICMP_H\n\n#include <stdint.h>\n#include <netinet/in.h>\n#include <netinet/ip.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nstruct icmphdr {\n\tuint8_t type;\n\tuin"
     "t8_t code;\n\tuint16_t checksum;\n\tunion {\n\t\tstruct {\n\t\t\tuint16_t id;\n\t\t\tuint16_t sequence;\n\t\t} echo;\n\t\tuint32_t gateway;\n\t\tstruct {\n\t\t\tuint16_t __unused;\n\t\t\tuint16_t mtu;\n\t\t} frag;\n\t\tuint8_t reserved[4]"
     ";\n\t} un;\n};\n\n#define ICMP_ECHOREPLY\t\t0\n#define ICMP_DEST_UNREACH\t3\n#define ICMP_SOURCE_QUENCH\t4\n#define ICMP_REDIRECT\t\t5\n#define ICMP_ECHO\t\t8\n#define ICMP_TIME_EXCEEDED\t11\n#define ICMP_PARAMETERPROB\t1"
     "2\n#define ICMP_TIMESTAMP\t\t13\n#define ICMP_TIMESTAMPREPLY\t14\n#define ICMP_INFO_REQUEST\t15\n#define ICMP_INFO_REPLY\t\t16\n#define ICMP_ADDRESS\t\t17\n#define ICMP_ADDRESSREPLY\t18\n#define NR_ICMP_TYPES\t\t18\n\n\n#"
@@ -2052,7 +2075,7 @@ static const char libc_files_text_181[] = "#ifndef _NETINET_IP_ICMP_H\n#define _
     "pe) == ICMP_MASKREPLY)\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netinet/tcp.h
-static const char libc_files_text_182[] = "#ifndef _NETINET_TCP_H\n#define _NETINET_TCP_H\n\n#include <features.h>\n\n#define TCP_NODELAY 1\n#define TCP_MAXSEG\t 2\n#define TCP_CORK\t 3\n#define TCP_KEEPIDLE\t 4\n#define TCP_KEEPINTVL\t 5\n#define TCP_KEEPC"
+static const char libc_files_text_183[] = "#ifndef _NETINET_TCP_H\n#define _NETINET_TCP_H\n\n#include <features.h>\n\n#define TCP_NODELAY 1\n#define TCP_MAXSEG\t 2\n#define TCP_CORK\t 3\n#define TCP_KEEPIDLE\t 4\n#define TCP_KEEPINTVL\t 5\n#define TCP_KEEPC"
     "NT\t 6\n#define TCP_SYNCNT\t 7\n#define TCP_LINGER2\t 8\n#define TCP_DEFER_ACCEPT 9\n#define TCP_WINDOW_CLAMP 10\n#define TCP_INFO\t 11\n#define\tTCP_QUICKACK\t 12\n#define TCP_CONGESTION\t 13\n#define TCP_MD5SIG\t 1"
     "4\n#define TCP_THIN_LINEAR_TIMEOUTS 16\n#define TCP_THIN_DUPACK  17\n#define TCP_USER_TIMEOUT 18\n#define TCP_REPAIR       19\n#define TCP_REPAIR_QUEUE 20\n#define TCP_QUEUE_SEQ    21\n#define TCP_REPAIR_OPT"
     "IONS 22\n#define TCP_FASTOPEN     23\n#define TCP_TIMESTAMP    24\n#define TCP_NOTSENT_LOWAT 25\n#define TCP_CC_INFO      26\n#define TCP_SAVE_SYN     27\n#define TCP_SAVED_SYN    28\n#define TCP_REPAIR_WIND"
@@ -2087,13 +2110,13 @@ static const char libc_files_text_182[] = "#ifndef _NETINET_TCP_H\n#define _NETI
     "uint32_t reserved;\n};\n\n#endif\n\n#endif\n";
 
 // include/netinet/udp.h
-static const char libc_files_text_183[] = "#ifndef _NETINET_UDP_H\n#define _NETINET_UDP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <stdint.h>\n\n#ifdef _GNU_SOURCE\n#define uh_sport source\n#define uh_dport dest\n#defi"
+static const char libc_files_text_184[] = "#ifndef _NETINET_UDP_H\n#define _NETINET_UDP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <stdint.h>\n\n#ifdef _GNU_SOURCE\n#define uh_sport source\n#define uh_dport dest\n#defi"
     "ne uh_ulen len\n#define uh_sum check\n#endif\n\nstruct udphdr {\n\tuint16_t uh_sport;\n\tuint16_t uh_dport;\n\tuint16_t uh_ulen;\n\tuint16_t uh_sum;\n};\n\n#define UDP_CORK\t1\n#define UDP_ENCAP\t100\n#define UDP_NO_CHE"
     "CK6_TX 101\n#define UDP_NO_CHECK6_RX 102\n#define UDP_SEGMENT\t103\n#define UDP_GRO\t\t104\n\n#define UDP_ENCAP_ESPINUDP_NON_IKE 1\n#define UDP_ENCAP_ESPINUDP\t2\n#define UDP_ENCAP_L2TPINUDP\t3\n#define UDP_ENCAP_"
     "GTP0\t\t4\n#define UDP_ENCAP_GTP1U\t\t5\n#define UDP_ENCAP_RXRPC\t\t6\n#define TCP_ENCAP_ESPINTCP\t7\n\n#define SOL_UDP            17\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/netpacket/packet.h
-static const char libc_files_text_184[] = "#ifndef _NETPACKET_PACKET_H\n#define _NETPACKET_PACKET_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nstruct sockaddr_ll {\n\tunsigned short sll_family, sll_protocol;\n\tint sll_ifindex;\n\tunsigned short sll_ha"
+static const char libc_files_text_185[] = "#ifndef _NETPACKET_PACKET_H\n#define _NETPACKET_PACKET_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nstruct sockaddr_ll {\n\tunsigned short sll_family, sll_protocol;\n\tint sll_ifindex;\n\tunsigned short sll_ha"
     "type;\n\tunsigned char sll_pkttype, sll_halen;\n\tunsigned char sll_addr[8];\n};\n\nstruct packet_mreq {\n\tint mr_ifindex;\n\tunsigned short int mr_type,  mr_alen;\n\tunsigned char mr_address[8];\n};\n\n#define PACK"
     "ET_HOST\t\t0\n#define PACKET_BROADCAST\t1\n#define PACKET_MULTICAST\t2\n#define PACKET_OTHERHOST\t3\n#define PACKET_OUTGOING\t\t4\n#define PACKET_LOOPBACK\t\t5\n#define PACKET_FASTROUTE\t6\n\n#define PACKET_ADD_MEMBERS"
     "HIP\t\t1\n#define PACKET_DROP_MEMBERSHIP\t\t2\n#define\tPACKET_RECV_OUTPUT\t\t3\n#define\tPACKET_RX_RING\t\t\t5\n#define\tPACKET_STATISTICS\t\t6\n#define PACKET_COPY_THRESH\t\t7\n#define PACKET_AUXDATA\t\t\t8\n#define PACKET_O"
@@ -2102,18 +2125,18 @@ static const char libc_files_text_184[] = "#ifndef _NETPACKET_PACKET_H\n#define 
     "ACKET_IGNORE_OUTGOING\t\t23\n\n#define PACKET_MR_MULTICAST\t0\n#define PACKET_MR_PROMISC\t1\n#define PACKET_MR_ALLMULTI\t2\n#define PACKET_MR_UNICAST\t3\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/nl_types.h
-static const char libc_files_text_185[] = "#ifndef _NL_TYPES_H\n#define _NL_TYPES_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define NL_SETD 1\n#define NL_CAT_LOCALE 1\n\ntypedef int nl_item;\ntypedef void *nl_catd;\n\nnl_catd catopen (const char *, "
+static const char libc_files_text_186[] = "#ifndef _NL_TYPES_H\n#define _NL_TYPES_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define NL_SETD 1\n#define NL_CAT_LOCALE 1\n\ntypedef int nl_item;\ntypedef void *nl_catd;\n\nnl_catd catopen (const char *, "
     "int);\nchar *catgets (nl_catd, int, int, const char *);\nint catclose (nl_catd);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/paths.h
-static const char libc_files_text_186[] = "#ifndef _PATHS_H\n#define _PATHS_H\n\n#define\t_PATH_DEFPATH \"/usr/local/bin:/bin:/usr/bin\"\n#define\t_PATH_STDPATH \"/bin:/usr/bin:/sbin:/usr/sbin\"\n\n#define\t_PATH_BSHELL\t\"/bin/sh\"\n#define\t_PATH_CONSOLE\t\"/de"
+static const char libc_files_text_187[] = "#ifndef _PATHS_H\n#define _PATHS_H\n\n#define\t_PATH_DEFPATH \"/usr/local/bin:/bin:/usr/bin\"\n#define\t_PATH_STDPATH \"/bin:/usr/bin:/sbin:/usr/sbin\"\n\n#define\t_PATH_BSHELL\t\"/bin/sh\"\n#define\t_PATH_CONSOLE\t\"/de"
     "v/console\"\n#define\t_PATH_DEVNULL\t\"/dev/null\"\n#define\t_PATH_KLOG\t\"/proc/kmsg\"\n#define\t_PATH_LASTLOG\t\"/var/log/lastlog\"\n#define\t_PATH_MAILDIR\t\"/var/mail\"\n#define\t_PATH_MAN\t\"/usr/share/man\"\n#define\t_PATH"
     "_MNTTAB\t\"/etc/fstab\"\n#define\t_PATH_MOUNTED\t\"/etc/mtab\"\n#define\t_PATH_NOLOGIN\t\"/etc/nologin\"\n#define\t_PATH_SENDMAIL\t\"/usr/sbin/sendmail\"\n#define\t_PATH_SHADOW\t\"/etc/shadow\"\n#define\t_PATH_SHELLS\t\"/etc/sh"
     "ells\"\n#define\t_PATH_TTY\t\"/dev/tty\"\n#define _PATH_UTMP\t\"/dev/null/utmp\"\n#define\t_PATH_VI\t\"/usr/bin/vi\"\n#define _PATH_WTMP\t\"/dev/null/wtmp\"\n\n#define\t_PATH_DEV\t\"/dev/\"\n#define\t_PATH_TMP\t\"/tmp/\"\n#define\t_"
     "PATH_VARDB\t\"/var/lib/misc/\"\n#define\t_PATH_VARRUN\t\"/var/run/\"\n#define\t_PATH_VARTMP\t\"/var/tmp/\"\n\n#endif\n";
 
 // include/poll.h
-static const char libc_files_text_187[] = "#ifndef\t_POLL_H\n#define\t_POLL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <bits/poll.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#def"
+static const char libc_files_text_188[] = "#ifndef\t_POLL_H\n#define\t_POLL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <bits/poll.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#def"
     "ine POLLIN     0x001\n#define POLLPRI    0x002\n#define POLLOUT    0x004\n#define POLLERR    0x008\n#define POLLHUP    0x010\n#define POLLNVAL   0x020\n#define POLLRDNORM 0x040\n#define POLLRDBAND 0x080\n#ifn"
     "def POLLWRNORM\n#define POLLWRNORM 0x100\n#define POLLWRBAND 0x200\n#endif\n#ifndef POLLMSG\n#define POLLMSG    0x400\n#define POLLRDHUP  0x2000\n#endif\n#else\n#include <__header_poll.h>\n#endif\n\n#ifdef __wasi"
     "libc_unmodified_upstream /* Use alternate WASI libc headers */\ntypedef unsigned long nfds_t;\n#else\n#include <__typedef_nfds_t.h>\n#endif\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI lib"
@@ -2122,7 +2145,7 @@ static const char libc_files_text_187[] = "#ifndef\t_POLL_H\n#define\t_POLL_H\n\
     " _REDIR_TIME64\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n__REDIR(ppoll, __ppoll_time64);\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/printscan.h
-static const char libc_files_text_188[] = "#if defined(__wasilibc_printscan_no_floating_point)\n\n#include <stdio.h>\n\n__attribute__((__cold__, __noreturn__))\nstatic void floating_point_not_supported(void) {\n    void abort(void) __attribute__((__"
+static const char libc_files_text_189[] = "#if defined(__wasilibc_printscan_no_floating_point)\n\n#include <stdio.h>\n\n__attribute__((__cold__, __noreturn__))\nstatic void floating_point_not_supported(void) {\n    void abort(void) __attribute__((__"
     "noreturn__));\n    fputs(\"Support for floating-point formatting is currently disabled.\\n\"\n          \"To enable it, \" __wasilibc_printscan_floating_point_support_option \".\\n\", stderr);\n    abort();\n}\n\n#"
     "elif defined(__wasilibc_printscan_no_long_double)\n\n#include <stdio.h>\n\ntypedef double long_double;\n#undef LDBL_TRUE_MIN\n#define LDBL_TRUE_MIN DBL_DENORM_MIN\n#undef LDBL_MIN\n#define LDBL_MIN DBL_MIN\n#u"
     "ndef LDBL_MAX\n#define LDBL_MAX DBL_MAX\n#undef LDBL_EPSILON\n#define LDBL_EPSILON DBL_EPSILON\n#undef LDBL_MANT_DIG\n#define LDBL_MANT_DIG DBL_MANT_DIG\n#undef LDBL_MIN_EXP\n#define LDBL_MIN_EXP DBL_MIN_EXP"
@@ -2133,7 +2156,7 @@ static const char libc_files_text_188[] = "#if defined(__wasilibc_printscan_no_f
     "g double long_double;\n\n#endif\n";
 
 // include/pthread.h
-static const char libc_files_text_189[] = "#ifndef _PTHREAD_H\n#define _PTHREAD_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n#define __NEED_clockid_t\n#define __NEED_struct_timespec\n#define __NEED_sigset"
+static const char libc_files_text_190[] = "#ifndef _PTHREAD_H\n#define _PTHREAD_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n#define __NEED_clockid_t\n#define __NEED_struct_timespec\n#define __NEED_sigset"
     "_t\n#define __NEED_pthread_t\n#define __NEED_pthread_attr_t\n#define __NEED_pthread_mutexattr_t\n#define __NEED_pthread_condattr_t\n#define __NEED_pthread_rwlockattr_t\n#define __NEED_pthread_barrierattr_t\n"
     "#define __NEED_pthread_mutex_t\n#define __NEED_pthread_cond_t\n#define __NEED_pthread_rwlock_t\n#define __NEED_pthread_barrier_t\n#define __NEED_pthread_spinlock_t\n#define __NEED_pthread_key_t\n#define __N"
     "EED_pthread_once_t\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\n#include <sched.h>\n#include <time.h>\n\n#define PTHREAD_CREATE_JOINABLE 0\n#define PTHREAD_CREATE_DETACHED 1\n\n#define PTHREAD_MUTEX_N"
@@ -2192,10 +2215,10 @@ static const char libc_files_text_189[] = "#ifndef _PTHREAD_H\n#define _PTHREAD_
     "wlock_timedwrlock_time64);\n#ifdef _GNU_SOURCE\n__REDIR(pthread_timedjoin_np, __pthread_timedjoin_np_time64);\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/pthread_arch.h
-static const char libc_files_text_190[] = "extern _Thread_local struct __pthread __wasilibc_pthread_self;\n\nstatic inline uintptr_t __get_tp() {\n  return (uintptr_t)&__wasilibc_pthread_self;\n}\n";
+static const char libc_files_text_191[] = "extern _Thread_local struct __pthread __wasilibc_pthread_self;\n\nstatic inline uintptr_t __get_tp() {\n  return (uintptr_t)&__wasilibc_pthread_self;\n}\n";
 
 // include/pthread_impl.h
-static const char libc_files_text_191[] = "#ifndef _PTHREAD_IMPL_H\n#define _PTHREAD_IMPL_H\n\n#include <pthread.h>\n#ifdef __wasilibc_unmodified_upstream\n#include <signal.h>\n#endif\n#include <errno.h>\n#include <limits.h>\n#ifdef __wasilibc_unmodifi"
+static const char libc_files_text_192[] = "#ifndef _PTHREAD_IMPL_H\n#define _PTHREAD_IMPL_H\n\n#include <pthread.h>\n#ifdef __wasilibc_unmodified_upstream\n#include <signal.h>\n#endif\n#include <errno.h>\n#include <limits.h>\n#ifdef __wasilibc_unmodifi"
     "ed_upstream\n#include <sys/mman.h>\n#endif\n#include \"libc.h\"\n#ifdef __wasilibc_unmodified_upstream\n#include \"syscall.h\"\n#endif\n#include \"atomic.h\"\n#include \"futex.h\"\n\n#include \"pthread_arch.h\"\n#include "
     "\"lock.h\"\n#include <wasi/api.h>\n\n#define pthread __pthread\n\nstruct pthread {\n\t/* Part 1 -- these fields may be external or\n\t * internal (accessed via asm) ABI. Do not change. */\n\tstruct pthread *self;\n"
     "#ifdef __wasilibc_unmodified_upstream\n#ifndef TLS_ABOVE_TP\n\tuintptr_t *dtv;\n#endif\n#endif\n\tstruct pthread *prev, *next; /* non-ABI */\n\tuintptr_t sysinfo;\n#ifndef TLS_ABOVE_TP\n#ifdef CANARY_PAD\n\tuintpt"
@@ -2232,18 +2255,18 @@ static const char libc_files_text_191[] = "#ifndef _PTHREAD_IMPL_H\n#define _PTH
     ". */\n#define DEFAULT_GUARD_SIZE 0\n#endif\n\n#define DEFAULT_STACK_MAX (8<<20)\n#define DEFAULT_GUARD_MAX (1<<20)\n\n#define __ATTRP_C11_THREAD ((void*)(uintptr_t)-1)\n\n#endif\n";
 
 // include/pty.h
-static const char libc_files_text_192[] = "#ifndef\t_PTY_H\n#define\t_PTY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <termios.h>\n#include <sys/ioctl.h>\n\nint openpty(int *, int *, char *, const struct termios *, const struct winsize *);\ni"
+static const char libc_files_text_193[] = "#ifndef\t_PTY_H\n#define\t_PTY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <termios.h>\n#include <sys/ioctl.h>\n\nint openpty(int *, int *, char *, const struct termios *, const struct winsize *);\ni"
     "nt forkpty(int *, char *, const struct termios *, const struct winsize *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/pwd.h
-static const char libc_files_text_193[] = "#ifndef _PWD_H\n#define _PWD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_uid_t\n#define __NEED_gid_t\n\n#ifdef _GNU_SOURCE\n#define __NEED_FILE\n#e"
+static const char libc_files_text_194[] = "#ifndef _PWD_H\n#define _PWD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_uid_t\n#define __NEED_gid_t\n\n#ifdef _GNU_SOURCE\n#define __NEED_FILE\n#e"
     "ndif\n\n#include <bits/alltypes.h>\n\nstruct passwd {\n\tchar *pw_name;\n\tchar *pw_passwd;\n\tuid_t pw_uid;\n\tgid_t pw_gid;\n\tchar *pw_gecos;\n\tchar *pw_dir;\n\tchar *pw_shell;\n};\n\n#if defined(_XOPEN_SOURCE) || def"
     "ined(_GNU_SOURCE) || defined(_BSD_SOURCE)\nvoid setpwent (void);\nvoid endpwent (void);\nstruct passwd *getpwent (void);\n#endif\n\nstruct passwd *getpwuid (uid_t);\nstruct passwd *getpwnam (const char *);\ni"
     "nt getpwuid_r (uid_t, struct passwd *, char *, size_t, struct passwd **);\nint getpwnam_r (const char *, struct passwd *, char *, size_t, struct passwd **);\n\n#ifdef _GNU_SOURCE\nstruct passwd *fgetpwent"
     "(FILE *);\nint putpwent(const struct passwd *, FILE *);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/regex.h
-static const char libc_files_text_194[] = "#ifndef _REGEX_H\n#define _REGEX_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_regoff_t\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\ntypedef struct re_pattern_b"
+static const char libc_files_text_195[] = "#ifndef _REGEX_H\n#define _REGEX_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_regoff_t\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\ntypedef struct re_pattern_b"
     "uffer {\n\tsize_t re_nsub;\n\tvoid *__opaque, *__padding[4];\n\tsize_t __nsub2;\n\tchar __padding2;\n} regex_t;\n\ntypedef struct {\n\tregoff_t rm_so;\n\tregoff_t rm_eo;\n} regmatch_t;\n\n#define REG_EXTENDED    1\n#def"
     "ine REG_ICASE       2\n#define REG_NEWLINE     4\n#define REG_NOSUB       8\n\n#define REG_NOTBOL      1\n#define REG_NOTEOL      2\n\n#define REG_OK          0\n#define REG_NOMATCH     1\n#define REG_BADPAT  "
     "    2\n#define REG_ECOLLATE    3\n#define REG_ECTYPE      4\n#define REG_EESCAPE     5\n#define REG_ESUBREG     6\n#define REG_EBRACK      7\n#define REG_EPAREN      8\n#define REG_EBRACE      9\n#define REG_"
@@ -2252,10 +2275,10 @@ static const char libc_files_text_194[] = "#ifndef _REGEX_H\n#define _REGEX_H\n\
     "cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/reloc.h
-static const char libc_files_text_195[] = "#define LDSO_ARCH \"wasm32\"\n";
+static const char libc_files_text_196[] = "#define LDSO_ARCH \"wasm32\"\n";
 
 // include/resolv.h
-static const char libc_files_text_196[] = "#ifndef _RESOLV_H\n#define _RESOLV_H\n\n#include <stdint.h>\n#include <arpa/nameser.h>\n#include <netinet/in.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define MAXNS\t\t\t3\n#define MAXDFLSRCH\t\t3\n#define MAXD"
+static const char libc_files_text_197[] = "#ifndef _RESOLV_H\n#define _RESOLV_H\n\n#include <stdint.h>\n#include <arpa/nameser.h>\n#include <netinet/in.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define MAXNS\t\t\t3\n#define MAXDFLSRCH\t\t3\n#define MAXD"
     "NSRCH\t\t6\n#define LOCALDOMAINPARTS\t2\n\n#define RES_TIMEOUT\t\t5\n#define MAXRESOLVSORT\t\t10\n#define RES_MAXNDOTS\t\t15\n#define RES_MAXRETRANS\t\t30\n#define RES_MAXRETRY\t\t5\n#define RES_DFLRETRY\t\t2\n#define RES_MA"
     "XTIME\t\t65535\n\n/* unused; purely for broken apps */\ntypedef struct __res_state {\n\tint retrans;\n\tint retry;\n\tunsigned long options;\n\tint nscount;\n\tstruct sockaddr_in nsaddr_list[MAXNS];\n# define nsaddr\t"
     "nsaddr_list[0]\n\tunsigned short id;\n\tchar *dnsrch[MAXDNSRCH+1];\n\tchar defdname[256];\n\tunsigned long pfcode;\n\tunsigned ndots:4;\n\tunsigned nsort:4;\n\tunsigned ipv6_unavail:1;\n\tunsigned unused:23;\n\tstruct "
@@ -2275,7 +2298,7 @@ static const char libc_files_text_196[] = "#ifndef _RESOLV_H\n#define _RESOLV_H\
     "and(const unsigned char *, const unsigned char *, const unsigned char *, char *, int);\nint dn_skipname(const unsigned char *, const unsigned char *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sched.h
-static const char libc_files_text_197[] = "#ifndef _SCHED_H\n#define _SCHED_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_struct_timespec\n#define __NEED_pid_t\n#define __NEED_time_t\n\n#ifdef _GNU_SOURCE\n#define _"
+static const char libc_files_text_198[] = "#ifndef _SCHED_H\n#define _SCHED_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_struct_timespec\n#define __NEED_pid_t\n#define __NEED_time_t\n\n#ifdef _GNU_SOURCE\n#define _"
     "_NEED_size_t\n#endif\n\n#include <bits/alltypes.h>\n\nstruct sched_param {\n\tint sched_priority;\n\tint __reserved1;\n#if _REDIR_TIME64\n\tlong __reserved2[4];\n#else\n\tstruct {\n\t\ttime_t __reserved1;\n\t\tlong __rese"
     "rved2;\n\t} __reserved2[2];\n#endif\n\tint __reserved3;\n};\n\n#ifdef __wasilibc_unmodified_upstream /* WASI has no CPU scheduling support. */\nint    sched_get_priority_max(int);\nint    sched_get_priority_min"
     "(int);\nint    sched_getparam(pid_t, struct sched_param *);\nint    sched_getscheduler(pid_t);\nint    sched_rr_get_interval(pid_t, struct timespec *);\nint    sched_setparam(pid_t, const struct sched_par"
@@ -2300,7 +2323,7 @@ static const char libc_files_text_197[] = "#ifndef _SCHED_H\n#define _SCHED_H\n#
     "f\n\n#if _REDIR_TIME64\n__REDIR(sched_rr_get_interval, __sched_rr_get_interval_time64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/scsi/scsi.h
-static const char libc_files_text_198[] = "#ifndef _SCSI_SCSI_H\n#define _SCSI_SCSI_H\n\n#define TEST_UNIT_READY 0x00\n#define REZERO_UNIT 0x01\n#define REQUEST_SENSE 0x03\n#define FORMAT_UNIT 0x04\n#define READ_BLOCK_LIMITS 0x05\n#define REASSIGN_BLO"
+static const char libc_files_text_199[] = "#ifndef _SCSI_SCSI_H\n#define _SCSI_SCSI_H\n\n#define TEST_UNIT_READY 0x00\n#define REZERO_UNIT 0x01\n#define REQUEST_SENSE 0x03\n#define FORMAT_UNIT 0x04\n#define READ_BLOCK_LIMITS 0x05\n#define REASSIGN_BLO"
     "CKS 0x07\n#define READ_6 0x08\n#define WRITE_6 0x0a\n#define SEEK_6 0x0b\n#define READ_REVERSE 0x0f\n#define WRITE_FILEMARKS 0x10\n#define SPACE 0x11\n#define INQUIRY 0x12\n#define RECOVER_BUFFERED_DATA 0x14\n"
     "#define MODE_SELECT 0x15\n#define RESERVE 0x16\n#define RELEASE 0x17\n#define COPY 0x18\n#define ERASE 0x19\n#define MODE_SENSE 0x1a\n#define START_STOP 0x1b\n#define RECEIVE_DIAGNOSTIC 0x1c\n#define SEND_DIA"
     "GNOSTIC 0x1d\n#define ALLOW_MEDIUM_REMOVAL 0x1e\n#define SET_WINDOW 0x24\n#define READ_CAPACITY 0x25\n#define READ_10 0x28\n#define WRITE_10 0x2a\n#define SEEK_10 0x2b\n#define WRITE_VERIFY 0x2e\n#define VERI"
@@ -2322,11 +2345,11 @@ static const char libc_files_text_198[] = "#ifndef _SCSI_SCSI_H\n#define _SCSI_S
     "igned char block_length_hi;\n\tunsigned char block_length_med;\n\tunsigned char block_length_lo;\n};\n\n#endif\n\n";
 
 // include/scsi/scsi_ioctl.h
-static const char libc_files_text_199[] = "#ifndef _SCSI_IOCTL_H\n#define _SCSI_IOCTL_H\n#define SCSI_IOCTL_SEND_COMMAND 1\n#define SCSI_IOCTL_TEST_UNIT_READY 2\n#define SCSI_IOCTL_BENCHMARK_COMMAND 3\n#define SCSI_IOCTL_SYNC 4\n#define SCSI_IOCTL_S"
+static const char libc_files_text_200[] = "#ifndef _SCSI_IOCTL_H\n#define _SCSI_IOCTL_H\n#define SCSI_IOCTL_SEND_COMMAND 1\n#define SCSI_IOCTL_TEST_UNIT_READY 2\n#define SCSI_IOCTL_BENCHMARK_COMMAND 3\n#define SCSI_IOCTL_SYNC 4\n#define SCSI_IOCTL_S"
     "TART_UNIT 5\n#define SCSI_IOCTL_STOP_UNIT 6\n#define SCSI_IOCTL_DOORLOCK 0x5380\n#define SCSI_IOCTL_DOORUNLOCK 0x5381\n#endif\n";
 
 // include/scsi/sg.h
-static const char libc_files_text_200[] = "#ifndef _SCSI_SG_H\n#define _SCSI_SG_H\n\n#define SG_DXFER_NONE -1\n#define SG_DXFER_TO_DEV -2\n#define SG_DXFER_FROM_DEV -3\n#define SG_DXFER_TO_FROM_DEV -4\n#define SG_FLAG_DIRECT_IO 1\n#define SG_FLAG_LUN_"
+static const char libc_files_text_201[] = "#ifndef _SCSI_SG_H\n#define _SCSI_SG_H\n\n#define SG_DXFER_NONE -1\n#define SG_DXFER_TO_DEV -2\n#define SG_DXFER_FROM_DEV -3\n#define SG_DXFER_TO_FROM_DEV -4\n#define SG_FLAG_DIRECT_IO 1\n#define SG_FLAG_LUN_"
     "INHIBIT 2\n#define SG_FLAG_NO_DXFER 0x10000\n#define SG_INFO_OK_MASK 0x1\n#define SG_INFO_OK 0x0\n#define SG_INFO_CHECK 0x1\n#define SG_INFO_DIRECT_IO_MASK 0x6\n#define SG_INFO_INDIRECT_IO 0x0\n#define SG_IN"
     "FO_DIRECT_IO 0x2\n#define SG_INFO_MIXED_IO 0x4\n#define SG_EMULATED_HOST 0x2203\n#define SG_SET_TRANSFORM 0x2204\n#define SG_GET_TRANSFORM 0x2205\n#define SG_SET_RESERVED_SIZE 0x2275\n#define SG_GET_RESERVE"
     "D_SIZE 0x2272\n#define SG_GET_SCSI_ID 0x2276\n#define SG_SET_FORCE_LOW_DMA 0x2279\n#define SG_GET_LOW_DMA 0x227a\n#define SG_SET_FORCE_PACK_ID 0x227b\n#define SG_GET_PACK_ID 0x227c\n#define SG_GET_NUM_WAITI"
@@ -2344,7 +2367,7 @@ static const char libc_files_text_200[] = "#ifndef _SCSI_SG_H\n#define _SCSI_SG_
     "s:8;\n\tunsigned other_flags:10;\n\tunsigned char sense_buffer[SG_MAX_SENSE];\n};\n\n#endif\n";
 
 // include/search.h
-static const char libc_files_text_201[] = "#ifndef _SEARCH_H\n#define _SEARCH_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#include <bits/alltypes.h>\n\ntypedef enum { FIND, ENTER } ACTION;\ntypedef enum "
+static const char libc_files_text_202[] = "#ifndef _SEARCH_H\n#define _SEARCH_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#include <bits/alltypes.h>\n\ntypedef enum { FIND, ENTER } ACTION;\ntypedef enum "
     "{ preorder, postorder, endorder, leaf } VISIT;\n\ntypedef struct entry {\n\tchar *key;\n\tvoid *data;\n} ENTRY;\n\nint hcreate(size_t);\nvoid hdestroy(void);\nENTRY *hsearch(ENTRY, ACTION);\n\n#ifdef _GNU_SOURCE\ns"
     "truct hsearch_data {\n\tstruct __tab *__tab;\n\tunsigned int __unused1;\n\tunsigned int __unused2;\n};\n\nint hcreate_r(size_t, struct hsearch_data *);\nvoid hdestroy_r(struct hsearch_data *);\nint hsearch_r(ENT"
     "RY, ACTION, ENTRY **, struct hsearch_data *);\n#endif\n\nvoid insque(void *, void *);\nvoid remque(void *);\n\nvoid *lsearch(const void *, void *, size_t *, size_t,\n\tint (*)(const void *, const void *));\nvo"
@@ -2353,14 +2376,14 @@ static const char libc_files_text_201[] = "#ifndef _SEARCH_H\n#define _SEARCH_H\
     "t));\n\n#ifdef _GNU_SOURCE\nstruct qelem {\n\tstruct qelem *q_forw, *q_back;\n\tchar q_data[1];\n};\n\nvoid tdestroy(void *, void (*)(void *));\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/semaphore.h
-static const char libc_files_text_202[] = "#ifndef _SEMAPHORE_H\n#define _SEMAPHORE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n#define __NEED_struct_timespec\n#include <bits/alltypes.h>\n\n#include <fcnt"
+static const char libc_files_text_203[] = "#ifndef _SEMAPHORE_H\n#define _SEMAPHORE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n#define __NEED_struct_timespec\n#include <bits/alltypes.h>\n\n#include <fcnt"
     "l.h>\n\n#define SEM_FAILED ((sem_t *)0)\n\ntypedef struct {\n\tvolatile int __val[4*sizeof(long)/sizeof(int)];\n} sem_t;\n\nint    sem_close(sem_t *);\nint    sem_destroy(sem_t *);\nint    sem_getvalue(sem_t *__"
     "restrict, int *__restrict);\nint    sem_init(sem_t *, int, unsigned);\nsem_t *sem_open(const char *, int, ...);\nint    sem_post(sem_t *);\nint    sem_timedwait(sem_t *__restrict, const struct timespec *_"
     "_restrict);\nint    sem_trywait(sem_t *);\nint    sem_unlink(const char *);\nint    sem_wait(sem_t *);\n\n#if _REDIR_TIME64\n__REDIR(sem_timedwait, __sem_timedwait_time64);\n#endif\n\n#ifdef __cplusplus\n}\n#end"
     "if\n#endif\n";
 
 // include/setjmp.h
-static const char libc_files_text_203[] = "#ifndef\t_SETJMP_H\n#define\t_SETJMP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#ifndef __wasilibc_unmodified_upstream\n/* WASI has no setjmp */\n#if !defined(__wasm_exception_handli"
+static const char libc_files_text_204[] = "#ifndef\t_SETJMP_H\n#define\t_SETJMP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#ifndef __wasilibc_unmodified_upstream\n/* WASI has no setjmp */\n#if !defined(__wasm_exception_handli"
     "ng__)\n#error Setjmp/longjmp support requires Exception handling support, which is [not yet standardized](https://github.com/WebAssembly/proposals?tab=readme-ov-file#phase-3---implementation-phase-cg--"
     "wg). To enable it, compile with `-mllvm -wasm-enable-sjlj` and use an engine that implements the Exception handling proposal.\n#endif\n#endif\n#include <bits/setjmp.h>\n\ntypedef struct __jmp_buf_tag {\n\t__"
     "jmp_buf __jb;\n\tunsigned long __fl;\n\tunsigned long __ss[128/sizeof(long)];\n} jmp_buf[1];\n\n#if __GNUC__ > 4 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 1)\n#define __setjmp_attr __attribute__((__returns_twice"
@@ -2370,13 +2393,13 @@ static const char libc_files_text_203[] = "#ifndef\t_SETJMP_H\n#define\t_SETJMP_
     "usplus\n}\n#endif\n\n#endif\n";
 
 // include/shadow.h
-static const char libc_files_text_204[] = "#ifndef _SHADOW_H\n#define _SHADOW_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define\t__NEED_FILE\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\n#define\tSHADOW \"/etc/shadow\"\n\nstruct spwd {\n\tchar *s"
+static const char libc_files_text_205[] = "#ifndef _SHADOW_H\n#define _SHADOW_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define\t__NEED_FILE\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\n#define\tSHADOW \"/etc/shadow\"\n\nstruct spwd {\n\tchar *s"
     "p_namp;\n\tchar *sp_pwdp;\n\tlong sp_lstchg;\n\tlong sp_min;\n\tlong sp_max;\n\tlong sp_warn;\n\tlong sp_inact;\n\tlong sp_expire;\n\tunsigned long sp_flag;\n};\n\nvoid setspent(void);\nvoid endspent(void);\nstruct spwd *"
     "getspent(void);\nstruct spwd *fgetspent(FILE *);\nint putspent(const struct spwd *, FILE *);\n\nstruct spwd *getspnam(const char *);\nint getspnam_r(const char *, struct spwd *, char *, size_t, struct spwd"
     " **);\n\nint lckpwdf(void);\nint ulckpwdf(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/shgetc.h
-static const char libc_files_text_205[] = "#include \"stdio_impl.h\"\n\n/* Scan helper \"stdio\" functions for use by scanf-family and strto*-family\n * functions. These accept either a valid stdio FILE, or a minimal pseudo\n * FILE whose buffer point"
+static const char libc_files_text_206[] = "#include \"stdio_impl.h\"\n\n/* Scan helper \"stdio\" functions for use by scanf-family and strto*-family\n * functions. These accept either a valid stdio FILE, or a minimal pseudo\n * FILE whose buffer point"
     "ers point into a null-terminated string. In the\n * latter case, the sh_fromstring macro should be used to setup the FILE;\n * the rest of the structure can be left uninitialized.\n *\n * To begin using t"
     "hese functions, shlim must first be called on the FILE\n * to set a field width limit, or 0 for no limit. For string pseudo-FILEs,\n * a nonzero limit is not valid and produces undefined behavior. After"
     " that,\n * shgetc, shunget, and shcnt are valid as long as no other stdio functions\n * are called on the stream.\n *\n * When used with a real FILE object, shunget has only one byte of pushback\n * availa"
@@ -2386,7 +2409,7 @@ static const char libc_files_text_205[] = "#include \"stdio_impl.h\"\n\n/* Scan 
     "hend) ? *(f)->rpos++ : __shgetc(f))\n#define shunget(f) ((f)->shlim>=0 ? (void)(f)->rpos-- : (void)0)\n\n#define sh_fromstring(f, s) \\\n\t((f)->buf = (f)->rpos = (void *)(s), (f)->rend = (void*)-1)\n";
 
 // include/signal.h
-static const char libc_files_text_206[] = "#ifndef _WASI_EMULATED_SIGNAL\n#error \"wasm lacks signal support; to enable minimal signal emulation, \\\ncompile with -D_WASI_EMULATED_SIGNAL and link with -lwasi-emulated-signal\"\n#else\n#ifndef _SIGNAL_"
+static const char libc_files_text_207[] = "#ifndef _WASI_EMULATED_SIGNAL\n#error \"wasm lacks signal support; to enable minimal signal emulation, \\\ncompile with -D_WASI_EMULATED_SIGNAL and link with -lwasi-emulated-signal\"\n#else\n#ifndef _SIGNAL_"
     "H\n#define _SIGNAL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) \\\n || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) \\\n || de"
     "fined(_BSD_SOURCE)\n\n#ifdef __wasilibc_unmodified_upstream /* WASI has no ucontext support */\n#ifdef _GNU_SOURCE\n#define __ucontext ucontext\n#endif\n\n#define __NEED_size_t\n#define __NEED_pid_t\n#define _"
     "_NEED_uid_t\n#define __NEED_struct_timespec\n#define __NEED_pthread_t\n#define __NEED_pthread_attr_t\n#define __NEED_time_t\n#define __NEED_clock_t\n#define __NEED_sigset_t\n\n#include <bits/alltypes.h>\n\n#def"
@@ -2432,7 +2455,7 @@ static const char libc_files_text_206[] = "#ifndef _WASI_EMULATED_SIGNAL\n#error
     "E)\n__REDIR(sigtimedwait, __sigtimedwait_time64);\n#endif\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n#endif\n";
 
 // include/spawn.h
-static const char libc_files_text_207[] = "#ifndef _SPAWN_H\n#define _SPAWN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_mode_t\n#define __NEED_pid_t\n#define __NEED_sigset_t\n\n#include <bits/alltypes.h>\n\nstruct"
+static const char libc_files_text_208[] = "#ifndef _SPAWN_H\n#define _SPAWN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_mode_t\n#define __NEED_pid_t\n#define __NEED_sigset_t\n\n#include <bits/alltypes.h>\n\nstruct"
     " sched_param;\n\n#define POSIX_SPAWN_RESETIDS 1\n#define POSIX_SPAWN_SETPGROUP 2\n#define POSIX_SPAWN_SETSIGDEF 4\n#define POSIX_SPAWN_SETSIGMASK 8\n#define POSIX_SPAWN_SETSCHEDPARAM 16\n#define POSIX_SPAWN_"
     "SETSCHEDULER 32\n#define POSIX_SPAWN_USEVFORK 64\n#define POSIX_SPAWN_SETSID 128\n\ntypedef struct {\n\tint __flags;\n\tpid_t __pgrp;\n\tsigset_t __def, __mask;\n\tint __prio, __pol;\n\tvoid *__fn;\n\tchar __pad[64-s"
     "izeof(void *)];\n} posix_spawnattr_t;\n\ntypedef struct {\n\tint __pad0[2];\n\tvoid *__actions;\n\tint __pad[16];\n} posix_spawn_file_actions_t;\n\nint posix_spawn(pid_t *__restrict, const char *__restrict, const"
@@ -2449,11 +2472,11 @@ static const char libc_files_text_207[] = "#ifndef _SPAWN_H\n#define _SPAWN_H\n\
     "_spawn_file_actions_addfchdir_np(posix_spawn_file_actions_t *, int);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/stdc-predef.h
-static const char libc_files_text_208[] = "#ifndef _STDC_PREDEF_H\n#define _STDC_PREDEF_H\n\n#define __STDC_ISO_10646__ 201206L\n\n#if !defined(__GCC_IEC_559) || __GCC_IEC_559 > 0\n#define __STDC_IEC_559__ 1\n#endif\n\n#if !defined(__STDC_UTF_16__)\n#de"
+static const char libc_files_text_209[] = "#ifndef _STDC_PREDEF_H\n#define _STDC_PREDEF_H\n\n#define __STDC_ISO_10646__ 201206L\n\n#if !defined(__GCC_IEC_559) || __GCC_IEC_559 > 0\n#define __STDC_IEC_559__ 1\n#endif\n\n#if !defined(__STDC_UTF_16__)\n#de"
     "fine __STDC_UTF_16__ 1\n#endif\n\n#if !defined(__STDC_UTF_32__)\n#define __STDC_UTF_32__ 1\n#endif\n\n#endif\n";
 
 // include/stdint.h
-static const char libc_files_text_209[] = "#ifndef _STDINT_H\n#define _STDINT_H\n\n#define __NEED_int8_t\n#define __NEED_int16_t\n#define __NEED_int32_t\n#define __NEED_int64_t\n\n#define __NEED_uint8_t\n#define __NEED_uint16_t\n#define __NEED_uint32_t\n"
+static const char libc_files_text_210[] = "#ifndef _STDINT_H\n#define _STDINT_H\n\n#define __NEED_int8_t\n#define __NEED_int16_t\n#define __NEED_int32_t\n#define __NEED_int64_t\n\n#define __NEED_uint8_t\n#define __NEED_uint16_t\n#define __NEED_uint32_t\n"
     "#define __NEED_uint64_t\n\n#define __NEED_intptr_t\n#define __NEED_uintptr_t\n\n#define __NEED_intmax_t\n#define __NEED_uintmax_t\n\n#include <bits/alltypes.h>\n\ntypedef int8_t int_fast8_t;\ntypedef int64_t int"
     "_fast64_t;\n\ntypedef int8_t  int_least8_t;\ntypedef int16_t int_least16_t;\ntypedef int32_t int_least32_t;\ntypedef int64_t int_least64_t;\n\ntypedef uint8_t uint_fast8_t;\ntypedef uint64_t uint_fast64_t;\n\nt"
     "ypedef uint8_t  uint_least8_t;\ntypedef uint16_t uint_least16_t;\ntypedef uint32_t uint_least32_t;\ntypedef uint64_t uint_least64_t;\n\n#define INT8_MIN   (-1-0x7f)\n#define INT16_MIN  (-1-0x7fff)\n#define I"
@@ -2468,7 +2491,7 @@ static const char libc_files_text_209[] = "#ifndef _STDINT_H\n#define _STDINT_H\
     "C(c)  c ## L\n#define UINTMAX_C(c) c ## UL\n#else\n#define INT64_C(c) c ## LL\n#define UINT64_C(c) c ## ULL\n#define INTMAX_C(c)  c ## LL\n#define UINTMAX_C(c) c ## ULL\n#endif\n\n#endif\n";
 
 // include/stdio.h
-static const char libc_files_text_210[] = "#ifndef _STDIO_H\n#define _STDIO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_FILE\n#define __NEED___isoc_va_list\n#define __NEED_size_t\n\n#ifdef __wasilibc_unmodified_"
+static const char libc_files_text_211[] = "#ifndef _STDIO_H\n#define _STDIO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_FILE\n#define __NEED___isoc_va_list\n#define __NEED_size_t\n\n#ifdef __wasilibc_unmodified_"
     "upstream /* WASI doesn't need to define FILE as a complete type */\n#if __STDC_VERSION__ < 201112L\n#define __NEED_struct__IO_FILE\n#endif\n#endif\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) \\"
     "\n || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) \\\n || defined(_BSD_SOURCE)\n#define __NEED_ssize_t\n#define __NEED_off_t\n#define __NEED_va_list\n#endif\n\n#include <bits/alltypes.h>\n\n#ifdef __wasilibc_"
     "unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >= 201103L\n#define NULL nullptr\n#elif defined(__cplusplus)\n#define NULL 0L\n#else\n#define NULL ((void*)0)\n#endif\n#else\n#d"
@@ -2506,13 +2529,13 @@ static const char libc_files_text_210[] = "#ifndef _STDIO_H\n#define _STDIO_H\n\
     "ftello64 ftello\n#define fgetpos64 fgetpos\n#define fsetpos64 fsetpos\n#define fpos64_t fpos_t\n#define off64_t off_t\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/stdio_ext.h
-static const char libc_files_text_211[] = "#ifndef _STDIO_EXT_H\n#define _STDIO_EXT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdio.h>\n\n#define FSETLOCKING_QUERY 0\n#define FSETLOCKING_INTERNAL 1\n#define FSETLOCKING_BYCALLER 2\n\nvoid _"
+static const char libc_files_text_212[] = "#ifndef _STDIO_EXT_H\n#define _STDIO_EXT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdio.h>\n\n#define FSETLOCKING_QUERY 0\n#define FSETLOCKING_INTERNAL 1\n#define FSETLOCKING_BYCALLER 2\n\nvoid _"
     "flushlbf(void);\nint __fsetlocking(FILE *, int);\nint __fwriting(FILE *);\nint __freading(FILE *);\nint __freadable(FILE *);\nint __fwritable(FILE *);\nint __flbf(FILE *);\nsize_t __fbufsize(FILE *);\nsize_t "
     "__fpending(FILE *);\nint __fpurge(FILE *);\n\nsize_t __freadahead(FILE *);\nconst char *__freadptr(FILE *, size_t *);\nvoid __freadptrinc(FILE *, size_t);\nvoid __fseterr(FILE *);\n\n#ifdef __cplusplus\n}\n#end"
     "if\n\n#endif\n";
 
 // include/stdio_impl.h
-static const char libc_files_text_212[] = "#ifndef _STDIO_IMPL_H\n#define _STDIO_IMPL_H\n\n#include <stdio.h>\n#if defined(__wasilibc_unmodified_upstream)\n#include \"syscall.h\"\n#endif\n\n#define UNGET 8\n\n#include \"lock.h\"\n\n#define FFINALLOCK(f) ((f)-"
+static const char libc_files_text_213[] = "#ifndef _STDIO_IMPL_H\n#define _STDIO_IMPL_H\n\n#include <stdio.h>\n#if defined(__wasilibc_unmodified_upstream)\n#include \"syscall.h\"\n#endif\n\n#define UNGET 8\n\n#include \"lock.h\"\n\n#define FFINALLOCK(f) ((f)-"
     ">lock>=0 ? __lockfile((f)) : 0)\n#define FLOCK(f) int __need_unlock = ((f)->lock>=0 ? __lockfile((f)) : 0)\n#define FUNLOCK(f) do { if (__need_unlock) __unlockfile((f)); } while (0)\n#define __STDIO_LOCK"
     "_INIT -1\n#define __STDIO_LOCK_RESET(lock) do { (lock) = -1; } while (0)\n\n#define F_PERM 1\n#define F_NORD 4\n#define F_NOWR 8\n#define F_EOF 16\n#define F_ERR 32\n#define F_SVB 64\n#define F_APP 128\n\nstruct"
     " _IO_FILE {\n\tunsigned flags;\n\tunsigned char *rpos, *rend;\n\tint (*close)(FILE *);\n\tunsigned char *wend, *wpos;\n#ifdef __wasilibc_unmodified_upstream // WASI doesn't need backwards-compatibility fields."
@@ -2532,7 +2555,7 @@ static const char libc_files_text_212[] = "#ifndef _STDIO_IMPL_H\n#define _STDIO
     "-allocated FILE * operations */\nhidden FILE *__fopen_rb_ca(const char *, FILE *, unsigned char *, size_t);\nhidden int __fclose_ca(FILE *);\n\n#endif\n";
 
 // include/stdlib.h
-static const char libc_files_text_213[] = "#ifndef _STDLIB_H\n#define _STDLIB_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__functions_malloc.h>\n#include <__header_stdlib.h>\n#endif\n#ifdef __cplu"
+static const char libc_files_text_214[] = "#ifndef _STDLIB_H\n#define _STDLIB_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__functions_malloc.h>\n#include <__header_stdlib.h>\n#endif\n#ifdef __cplu"
     "splus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >= 201103L\n#define NULL nullptr\n#elif defined(__cplu"
     "splus)\n#define NULL 0L\n#else\n#define NULL ((void*)0)\n#endif\n#else\n#define __need_NULL\n#include <stddef.h>\n#endif\n\n#define __NEED_size_t\n#define __NEED_wchar_t\n\n#include <bits/alltypes.h>\n\nint atoi (co"
     "nst char *);\nlong atol (const char *);\nlong long atoll (const char *);\ndouble atof (const char *);\n\nfloat strtof (const char *__restrict, char **__restrict);\ndouble strtod (const char *__restrict, cha"
@@ -2565,7 +2588,7 @@ static const char libc_files_text_213[] = "#ifndef _STDLIB_H\n#define _STDLIB_H\
     "random(void);\nvoid arc4random_buf(void *, size_t);\nuint32_t arc4random_uniform(uint32_t);\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/string.h
-static const char libc_files_text_214[] = "#ifndef\t_STRING_H\n#define\t_STRING_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__header_string.h>\n#endif\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#incl"
+static const char libc_files_text_215[] = "#ifndef\t_STRING_H\n#define\t_STRING_H\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__header_string.h>\n#endif\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#incl"
     "ude <features.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >= 201103L\n#define NULL nullptr\n#elif defined(__cplusplus)\n#define NULL 0L\n#else\n#de"
     "fine NULL ((void*)0)\n#endif\n#else\n#define __need_NULL\n#include <stddef.h>\n#endif\n\n#define __NEED_size_t\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) \\\n || defined(_XOPEN_SOURCE) || defined(_"
     "GNU_SOURCE) \\\n || defined(_BSD_SOURCE)\n#define __NEED_locale_t\n#endif\n\n#include <bits/alltypes.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\nvoid *memcpy (void *__res"
@@ -2586,14 +2609,14 @@ static const char libc_files_text_214[] = "#ifndef\t_STRING_H\n#define\t_STRING_
     "mpcpy(void *, const void *, size_t);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/strings.h
-static const char libc_files_text_215[] = "#ifndef\t_STRINGS_H\n#define\t_STRINGS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_locale_t\n#include <bits/alltypes.h>\n\n#if defined(_GNU_SOURCE)"
+static const char libc_files_text_216[] = "#ifndef\t_STRINGS_H\n#define\t_STRINGS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_locale_t\n#include <bits/alltypes.h>\n\n#if defined(_GNU_SOURCE)"
     " || defined(_BSD_SOURCE) || defined(_POSIX_SOURCE) \\\n || (defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE+0 < 200809L) \\\n || (defined(_XOPEN_SOURCE) && _XOPEN_SOURCE+0 < 700)\nint bcmp (const void *, const"
     " void *, size_t);\nvoid bcopy (const void *, void *, size_t);\nvoid bzero (void *, size_t);\nchar *index (const char *, int);\nchar *rindex (const char *, int);\n#endif\n\n#if defined(_XOPEN_SOURCE) || defin"
     "ed(_GNU_SOURCE)  || defined(_BSD_SOURCE)\nint ffs (int);\nint ffsl (long);\nint ffsll (long long);\n#endif\n\nint strcasecmp (const char *, const char *);\nint strncasecmp (const char *, const char *, size_t"
     ");\n\nint strcasecmp_l (const char *, const char *, locale_t);\nint strncasecmp_l (const char *, const char *, size_t, locale_t);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/stropts.h
-static const char libc_files_text_216[] = "#ifndef _STROPTS_H\n#define _STROPTS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __SID\t\t('S' << 8)\n\n#define I_NREAD\t\t(__SID | 1)\n#define I_PUSH\t\t(__SID | 2)\n#define I_POP\t\t(__SID | 3)\n#define I_"
+static const char libc_files_text_217[] = "#ifndef _STROPTS_H\n#define _STROPTS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __SID\t\t('S' << 8)\n\n#define I_NREAD\t\t(__SID | 1)\n#define I_PUSH\t\t(__SID | 2)\n#define I_POP\t\t(__SID | 3)\n#define I_"
     "LOOK\t\t(__SID | 4)\n#define I_FLUSH\t\t(__SID | 5)\n#define I_SRDOPT\t(__SID | 6)\n#define I_GRDOPT\t(__SID | 7)\n#define I_STR\t\t(__SID | 8)\n#define I_SETSIG\t(__SID | 9)\n#define I_GETSIG\t(__SID |10)\n#define I_"
     "FIND\t\t(__SID |11)\n#define I_LINK\t\t(__SID |12)\n#define I_UNLINK\t(__SID |13)\n#define I_PEEK\t\t(__SID |15)\n#define I_FDINSERT\t(__SID |16)\n#define I_SENDFD\t(__SID |17)\n#define I_RECVFD\t(__SID |14)\n#define "
     "I_SWROPT\t(__SID |19)\n#define I_GWROPT\t(__SID |20)\n#define I_LIST\t\t(__SID |21)\n#define I_PLINK\t\t(__SID |22)\n#define I_PUNLINK\t(__SID |23)\n#define I_FLUSHBAND\t(__SID |28)\n#define I_CKBAND\t(__SID |29)\n#d"
@@ -2607,7 +2630,7 @@ static const char libc_files_text_216[] = "#ifndef _STROPTS_H\n#define _STROPTS_
     "uct str_mlist {\n\tchar l_name[FMNAMESZ + 1];\n};\n\nstruct str_list {\n\tint sl_nmods;\n\tstruct str_mlist *sl_modlist;\n};\n\nint isastream(int);\nint ioctl(int, int, ...);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/acct.h
-static const char libc_files_text_217[] = "#ifndef _SYS_ACCT_H\n#define _SYS_ACCT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <time.h>\n#include <stdint.h>\n\n#define ACCT_COMM 16\n\ntypedef uint16_t comp_t;\n\nstruct acc"
+static const char libc_files_text_218[] = "#ifndef _SYS_ACCT_H\n#define _SYS_ACCT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <time.h>\n#include <stdint.h>\n\n#define ACCT_COMM 16\n\ntypedef uint16_t comp_t;\n\nstruct acc"
     "t {\n\tchar ac_flag;\n\tuint16_t ac_uid;\n\tuint16_t ac_gid;\n\tuint16_t ac_tty;\n\tuint32_t ac_btime;\n\tcomp_t ac_utime;\n\tcomp_t ac_stime;\n\tcomp_t ac_etime;\n\tcomp_t ac_mem;\n\tcomp_t ac_io;\n\tcomp_t ac_rw;\n\tcomp_t"
     " ac_minflt;\n\tcomp_t ac_majflt;\n\tcomp_t ac_swaps;\n\tuint32_t ac_exitcode;\n\tchar ac_comm[ACCT_COMM+1];\n\tchar ac_pad[10];\n};\n\n\nstruct acct_v3 {\n\tchar ac_flag;\n\tchar ac_version;\n\tuint16_t ac_tty;\n\tuint32_t"
     " ac_exitcode;\n\tuint32_t ac_uid;\n\tuint32_t ac_gid;\n\tuint32_t ac_pid;\n\tuint32_t ac_ppid;\n\tuint32_t ac_btime;\n\tfloat ac_etime;\n\tcomp_t ac_utime;\n\tcomp_t ac_stime;\n\tcomp_t ac_mem;\n\tcomp_t ac_io;\n\tcomp_t a"
@@ -2615,17 +2638,17 @@ static const char libc_files_text_217[] = "#ifndef _SYS_ACCT_H\n#define _SYS_ACC
     "BIG_ENDIAN))\n#define AHZ 100\n\nint acct(const char *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/auxv.h
-static const char libc_files_text_218[] = "#ifndef _SYS_AUXV_H\n#define _SYS_AUXV_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <elf.h>\n#include <bits/hwcap.h>\n\nunsigned long getauxval(unsigned long);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+static const char libc_files_text_219[] = "#ifndef _SYS_AUXV_H\n#define _SYS_AUXV_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <elf.h>\n#include <bits/hwcap.h>\n\nunsigned long getauxval(unsigned long);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/cachectl.h
-static const char libc_files_text_219[] = "#ifndef _SYS_CACHECTL_H\n#define _SYS_CACHECTL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define ICACHE (1<<0)\n#define DCACHE (1<<1)\n#define BCACHE (ICACHE|DCACHE)\n#define CACHEABLE 0\n#define UNCACHEA"
+static const char libc_files_text_220[] = "#ifndef _SYS_CACHECTL_H\n#define _SYS_CACHECTL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define ICACHE (1<<0)\n#define DCACHE (1<<1)\n#define BCACHE (ICACHE|DCACHE)\n#define CACHEABLE 0\n#define UNCACHEA"
     "BLE 1\n \nint cachectl(void *, int, int);\nint cacheflush(void *, int, int);\nint _flush_cache(void *, int, int);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/dir.h
-static const char libc_files_text_220[] = "#include <dirent.h>\n#define direct dirent\n";
+static const char libc_files_text_221[] = "#include <dirent.h>\n#define direct dirent\n";
 
 // include/sys/epoll.h
-static const char libc_files_text_221[] = "#ifndef\t_SYS_EPOLL_H\n#define\t_SYS_EPOLL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <sys/types.h>\n#include <sys/ioctl.h>\n#include <fcntl.h>\n\n#define __NEED_sigset_t\n\n#inclu"
+static const char libc_files_text_222[] = "#ifndef\t_SYS_EPOLL_H\n#define\t_SYS_EPOLL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <sys/types.h>\n#include <sys/ioctl.h>\n#include <fcntl.h>\n\n#define __NEED_sigset_t\n\n#inclu"
     "de <bits/alltypes.h>\n\n#define EPOLL_CLOEXEC O_CLOEXEC\n#define EPOLL_NONBLOCK O_NONBLOCK\n\nenum EPOLL_EVENTS { __EPOLL_DUMMY };\n#define EPOLLIN 0x001\n#define EPOLLPRI 0x002\n#define EPOLLOUT 0x004\n#defin"
     "e EPOLLRDNORM 0x040\n#define EPOLLNVAL 0x020\n#define EPOLLRDBAND 0x080\n#define EPOLLWRNORM 0x100\n#define EPOLLWRBAND 0x200\n#define EPOLLMSG 0x400\n#define EPOLLERR 0x008\n#define EPOLLHUP 0x010\n#define E"
     "POLLRDHUP 0x2000\n#define EPOLLEXCLUSIVE (1U<<28)\n#define EPOLLWAKEUP (1U<<29)\n#define EPOLLONESHOT (1U<<30)\n#define EPOLLET (1U<<31)\n\n#define EPOLL_CTL_ADD 1\n#define EPOLL_CTL_DEL 2\n#define EPOLL_CTL_"
@@ -2635,15 +2658,15 @@ static const char libc_files_text_221[] = "#ifndef\t_SYS_EPOLL_H\n#define\t_SYS_
     "_event *);\nint epoll_wait(int, struct epoll_event *, int, int);\nint epoll_pwait(int, struct epoll_event *, int, int, const sigset_t *);\n\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* sys/epoll.h */\n";
 
 // include/sys/errno.h
-static const char libc_files_text_222[] = "#warning redirecting incorrect #include <sys/errno.h> to <errno.h>\n#include <errno.h>\n";
+static const char libc_files_text_223[] = "#warning redirecting incorrect #include <sys/errno.h> to <errno.h>\n#include <errno.h>\n";
 
 // include/sys/eventfd.h
-static const char libc_files_text_223[] = "#ifndef _SYS_EVENTFD_H\n#define _SYS_EVENTFD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <fcntl.h>\n\ntypedef uint64_t eventfd_t;\n\n#define EFD_SEMAPHORE 1\n#define EFD_CLOEXEC "
+static const char libc_files_text_224[] = "#ifndef _SYS_EVENTFD_H\n#define _SYS_EVENTFD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <fcntl.h>\n\ntypedef uint64_t eventfd_t;\n\n#define EFD_SEMAPHORE 1\n#define EFD_CLOEXEC "
     "O_CLOEXEC\n#define EFD_NONBLOCK O_NONBLOCK\n\nint eventfd(unsigned int, int);\nint eventfd_read(int, eventfd_t *);\nint eventfd_write(int, eventfd_t);\n\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* sys/eventfd.h"
     " */\n";
 
 // include/sys/fanotify.h
-static const char libc_files_text_224[] = "#ifndef _FANOTIFY_H\n#define _FANOTIFY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/statfs.h>\n\nstruct fanotify_event_metadata {\n\tunsigned event_len;\n\tunsigned char vers;\n\tunsigned char rese"
+static const char libc_files_text_225[] = "#ifndef _FANOTIFY_H\n#define _FANOTIFY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/statfs.h>\n\nstruct fanotify_event_metadata {\n\tunsigned event_len;\n\tunsigned char vers;\n\tunsigned char rese"
     "rved;\n\tunsigned short metadata_len;\n\tunsigned long long mask\n#ifdef __GNUC__\n\t__attribute__((__aligned__(8)))\n#endif\n\t;\n\tint fd;\n\tint pid;\n};\n\nstruct fanotify_event_info_header {\n\tunsigned char info_t"
     "ype;\n\tunsigned char pad;\n\tunsigned short len;\n};\n\nstruct fanotify_event_info_fid {\n\tstruct fanotify_event_info_header hdr;\n\tfsid_t fsid;\n\tunsigned char handle[];\n};\n\nstruct fanotify_response {\n\tint fd"
     ";\n\tunsigned response;\n};\n\n#define FAN_ACCESS 0x01\n#define FAN_MODIFY 0x02\n#define FAN_ATTRIB 0x04\n#define FAN_CLOSE_WRITE 0x08\n#define FAN_CLOSE_NOWRITE 0x10\n#define FAN_OPEN 0x20\n#define FAN_MOVED_FR"
@@ -2663,18 +2686,18 @@ static const char libc_files_text_224[] = "#ifndef _FANOTIFY_H\n#define _FANOTIF
     "(unsigned, unsigned);\nint fanotify_mark(int, unsigned, unsigned long long, int, const char *);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/fcntl.h
-static const char libc_files_text_225[] = "#warning redirecting incorrect #include <sys/fcntl.h> to <fcntl.h>\n#include <fcntl.h>\n";
+static const char libc_files_text_226[] = "#warning redirecting incorrect #include <sys/fcntl.h> to <fcntl.h>\n#include <fcntl.h>\n";
 
 // include/sys/file.h
-static const char libc_files_text_226[] = "#ifndef _SYS_FILE_H\n#define _SYS_FILE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define LOCK_SH\t1\n#define LOCK_EX\t2\n#define LOCK_NB\t4\n#define LOCK_UN\t8\n\n#define L_SET 0\n#define L_INCR 1\n#define L_XTND"
+static const char libc_files_text_227[] = "#ifndef _SYS_FILE_H\n#define _SYS_FILE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define LOCK_SH\t1\n#define LOCK_EX\t2\n#define LOCK_NB\t4\n#define LOCK_UN\t8\n\n#define L_SET 0\n#define L_INCR 1\n#define L_XTND"
     " 2\n\nint flock(int, int);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/fsuid.h
-static const char libc_files_text_227[] = "#ifndef _SYS_FSUID_H\n#define _SYS_FSUID_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_uid_t\n#define __NEED_gid_t\n\n#include <bits/alltypes.h>\n\nint setfsuid(uid_t);\nint setfsgid(gid_t);\n\n#if"
+static const char libc_files_text_228[] = "#ifndef _SYS_FSUID_H\n#define _SYS_FSUID_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_uid_t\n#define __NEED_gid_t\n\n#include <bits/alltypes.h>\n\nint setfsuid(uid_t);\nint setfsgid(gid_t);\n\n#if"
     "def __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/inotify.h
-static const char libc_files_text_228[] = "#ifndef _SYS_INOTIFY_H\n#define _SYS_INOTIFY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <fcntl.h>\n\nstruct inotify_event {\n\tint wd;\n\tuint32_t mask, cookie, len;\n\tchar name[]"
+static const char libc_files_text_229[] = "#ifndef _SYS_INOTIFY_H\n#define _SYS_INOTIFY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <fcntl.h>\n\nstruct inotify_event {\n\tint wd;\n\tuint32_t mask, cookie, len;\n\tchar name[]"
     ";\n};\n\n#define IN_CLOEXEC O_CLOEXEC\n#define IN_NONBLOCK O_NONBLOCK\n\n#define IN_ACCESS        0x00000001\n#define IN_MODIFY        0x00000002\n#define IN_ATTRIB        0x00000004\n#define IN_CLOSE_WRITE   "
     "0x00000008\n#define IN_CLOSE_NOWRITE 0x00000010\n#define IN_CLOSE         (IN_CLOSE_WRITE | IN_CLOSE_NOWRITE)\n#define IN_OPEN          0x00000020\n#define IN_MOVED_FROM    0x00000040\n#define IN_MOVED_TO "
     "     0x00000080\n#define IN_MOVE          (IN_MOVED_FROM | IN_MOVED_TO)\n#define IN_CREATE        0x00000100\n#define IN_DELETE        0x00000200\n#define IN_DELETE_SELF   0x00000400\n#define IN_MOVE_SELF "
@@ -2683,11 +2706,11 @@ static const char libc_files_text_228[] = "#ifndef _SYS_INOTIFY_H\n#define _SYS_
     "   0x80000000\n\nint inotify_init(void);\nint inotify_init1(int);\nint inotify_add_watch(int, const char *, uint32_t);\nint inotify_rm_watch(int, int);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/io.h
-static const char libc_files_text_229[] = "#ifndef\t_SYS_IO_H\n#define\t_SYS_IO_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <bits/io.h>\n\nint iopl(int);\nint ioperm(unsigned long, unsigned long, int);\n\n#ifdef __cpluspl"
+static const char libc_files_text_230[] = "#ifndef\t_SYS_IO_H\n#define\t_SYS_IO_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <bits/io.h>\n\nint iopl(int);\nint ioperm(unsigned long, unsigned long, int);\n\n#ifdef __cpluspl"
     "us\n}\n#endif\n#endif\n";
 
 // include/sys/ioctl.h
-static const char libc_files_text_230[] = "#ifndef\t_SYS_IOCTL_H\n#define\t_SYS_IOCTL_H\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_struct_winsize\n\n#include <b"
+static const char libc_files_text_231[] = "#ifndef\t_SYS_IOCTL_H\n#define\t_SYS_IOCTL_H\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_struct_winsize\n\n#include <b"
     "its/alltypes.h>\n#include <bits/ioctl.h>\n\n#define N_TTY           0\n#define N_SLIP          1\n#define N_MOUSE         2\n#define N_PPP           3\n#define N_STRIP         4\n#define N_AX25          5\n#de"
     "fine N_X25           6\n#define N_6PACK         7\n#define N_MASC          8\n#define N_R3964         9\n#define N_PROFIBUS_FDL  10\n#define N_IRDA          11\n#define N_SMSBLOCK      12\n#define N_HDLC    "
     "      13\n#define N_SYNC_PPP      14\n#define N_HCI           15\n#define N_GIGASET_M101  16\n#define N_SLCAN         17\n#define N_PPS           18\n#define N_V253          19\n#define N_CAIF          20\n#d"
@@ -2706,25 +2729,25 @@ static const char libc_files_text_230[] = "#ifndef\t_SYS_IOCTL_H\n#define\t_SYS_
     "dif\n";
 
 // include/sys/ipc.h
-static const char libc_files_text_231[] = "#ifndef _SYS_IPC_H\n#define _SYS_IPC_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_uid_t\n#define __NEED_gid_t\n#define __NEED_mode_t\n#define __NEED_key_t\n\n#include <bit"
+static const char libc_files_text_232[] = "#ifndef _SYS_IPC_H\n#define _SYS_IPC_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_uid_t\n#define __NEED_gid_t\n#define __NEED_mode_t\n#define __NEED_key_t\n\n#include <bit"
     "s/alltypes.h>\n\n#define __ipc_perm_key __key\n#define __ipc_perm_seq __seq\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define __key key\n#define __seq seq\n#endif\n\n#include <bits/ipc.h>\n#include <b"
     "its/ipcstat.h>\n\n#define IPC_CREAT  01000\n#define IPC_EXCL   02000\n#define IPC_NOWAIT 04000\n\n#define IPC_RMID 0\n#define IPC_SET  1\n#define IPC_INFO 3\n\n#define IPC_PRIVATE ((key_t) 0)\n\nkey_t ftok (const"
     " char *, int);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/kd.h
-static const char libc_files_text_232[] = "#include <bits/kd.h>\n";
+static const char libc_files_text_233[] = "#include <bits/kd.h>\n";
 
 // include/sys/klog.h
-static const char libc_files_text_233[] = "#ifndef\t_SYS_KLOG_H\n#define\t_SYS_KLOG_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nint klogctl (int, char *, int);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+static const char libc_files_text_234[] = "#ifndef\t_SYS_KLOG_H\n#define\t_SYS_KLOG_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nint klogctl (int, char *, int);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/membarrier.h
-static const char libc_files_text_234[] = "#ifndef _SYS_MEMBARRIER_H\n#define _SYS_MEMBARRIER_H\n\n#define MEMBARRIER_CMD_QUERY 0\n#define MEMBARRIER_CMD_GLOBAL 1\n#define MEMBARRIER_CMD_GLOBAL_EXPEDITED 2\n#define MEMBARRIER_CMD_REGISTER_GLOBAL_EXP"
+static const char libc_files_text_235[] = "#ifndef _SYS_MEMBARRIER_H\n#define _SYS_MEMBARRIER_H\n\n#define MEMBARRIER_CMD_QUERY 0\n#define MEMBARRIER_CMD_GLOBAL 1\n#define MEMBARRIER_CMD_GLOBAL_EXPEDITED 2\n#define MEMBARRIER_CMD_REGISTER_GLOBAL_EXP"
     "EDITED 4\n#define MEMBARRIER_CMD_PRIVATE_EXPEDITED 8\n#define MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED 16\n#define MEMBARRIER_CMD_PRIVATE_EXPEDITED_SYNC_CORE 32\n#define MEMBARRIER_CMD_REGISTER_PRIVATE_E"
     "XPEDITED_SYNC_CORE 64\n#define MEMBARRIER_CMD_PRIVATE_EXPEDITED_RSEQ 128\n#define MEMBARRIER_CMD_REGISTER_PRIVATE_EXPEDITED_RSEQ 256\n\n#define MEMBARRIER_CMD_SHARED MEMBARRIER_CMD_GLOBAL\n\n#define MEMBARR"
     "IER_CMD_FLAG_CPU 1\n\nint membarrier(int, int);\n\n#endif\n";
 
 // include/sys/mman.h
-static const char libc_files_text_235[] = "#ifndef _WASI_EMULATED_MMAN\n#error \"WASI lacks a true mmap; to enable minimal mmap emulation, \\\ncompile with -D_WASI_EMULATED_MMAN and link with -lwasi-emulated-mman\"\n#else\n#ifndef\t_SYS_MMAN_H\n#define"
+static const char libc_files_text_236[] = "#ifndef _WASI_EMULATED_MMAN\n#error \"WASI lacks a true mmap; to enable minimal mmap emulation, \\\ncompile with -D_WASI_EMULATED_MMAN and link with -lwasi-emulated-mman\"\n#else\n#ifndef\t_SYS_MMAN_H\n#define"
     "\t_SYS_MMAN_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_mode_t\n#define __NEED_size_t\n#define __NEED_off_t\n\n#if defined(_GNU_SOURCE)\n#define __NEED_ssize_t\n#endif\n\n#i"
     "nclude <bits/alltypes.h>\n\n#define MAP_FAILED ((void *) -1)\n\n#define MAP_SHARED     0x01\n#define MAP_PRIVATE    0x02\n#define MAP_SHARED_VALIDATE 0x03\n#define MAP_TYPE       0x0f\n#define MAP_FIXED      "
     "0x10\n#define MAP_ANON       0x20\n#define MAP_ANONYMOUS  MAP_ANON\n#define MAP_NORESERVE  0x4000\n#define MAP_GROWSDOWN  0x0100\n#define MAP_DENYWRITE  0x0800\n#define MAP_EXECUTABLE 0x1000\n#define MAP_LOC"
@@ -2746,7 +2769,7 @@ static const char libc_files_text_235[] = "#ifndef _WASI_EMULATED_MMAN\n#error \
     "ned(_GNU_SOURCE)\n#define mmap64 mmap\n#define off64_t off_t\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n#endif\n";
 
 // include/sys/mount.h
-static const char libc_files_text_236[] = "#ifndef _SYS_MOUNT_H\n#define _SYS_MOUNT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/ioctl.h>\n\n#define BLKROSET   _IO(0x12, 93)\n#define BLKROGET   _IO(0x12, 94)\n#define BLKRRPART  _IO(0x12"
+static const char libc_files_text_237[] = "#ifndef _SYS_MOUNT_H\n#define _SYS_MOUNT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/ioctl.h>\n\n#define BLKROSET   _IO(0x12, 93)\n#define BLKROGET   _IO(0x12, 94)\n#define BLKRRPART  _IO(0x12"
     ", 95)\n#define BLKGETSIZE _IO(0x12, 96)\n#define BLKFLSBUF  _IO(0x12, 97)\n#define BLKRASET   _IO(0x12, 98)\n#define BLKRAGET   _IO(0x12, 99)\n#define BLKFRASET  _IO(0x12,100)\n#define BLKFRAGET  _IO(0x12,1"
     "01)\n#define BLKSECTSET _IO(0x12,102)\n#define BLKSECTGET _IO(0x12,103)\n#define BLKSSZGET  _IO(0x12,104)\n#define BLKBSZGET  _IOR(0x12,112,size_t)\n#define BLKBSZSET  _IOW(0x12,113,size_t)\n#define BLKGETS"
     "IZE64 _IOR(0x12,114,size_t)\n\n#define MS_RDONLY      1\n#define MS_NOSUID      2\n#define MS_NODEV       4\n#define MS_NOEXEC      8\n#define MS_SYNCHRONOUS 16\n#define MS_REMOUNT     32\n#define MS_MANDLOCK"
@@ -2758,14 +2781,14 @@ static const char libc_files_text_236[] = "#ifndef _SYS_MOUNT_H\n#define _SYS_MO
     ", unsigned long, const void *);\nint umount(const char *);\nint umount2(const char *, int);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/msg.h
-static const char libc_files_text_237[] = "#ifndef _SYS_MSG_H\n#define _SYS_MSG_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/ipc.h>\n\n#define __NEED_pid_t\n#define __NEED_key_t\n#define __NEED_time_t\n#define __NEED_size_t\n#define __NEE"
+static const char libc_files_text_238[] = "#ifndef _SYS_MSG_H\n#define _SYS_MSG_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/ipc.h>\n\n#define __NEED_pid_t\n#define __NEED_key_t\n#define __NEED_time_t\n#define __NEED_size_t\n#define __NEE"
     "D_ssize_t\n\n#include <bits/alltypes.h>\n\ntypedef unsigned long msgqnum_t;\ntypedef unsigned long msglen_t;\n\n#include <bits/msg.h>\n\n#define __msg_cbytes msg_cbytes\n\n#define MSG_NOERROR 010000\n#define MSG_"
     "EXCEPT  020000\n\n#define MSG_STAT (11 | (IPC_STAT & 0x100))\n#define MSG_INFO 12\n#define MSG_STAT_ANY (13 | (IPC_STAT & 0x100))\n\nstruct msginfo {\n\tint msgpool, msgmap, msgmax, msgmnb, msgmni, msgssz, ms"
     "gtql;\n\tunsigned short msgseg;\n};\n\nint msgctl (int, int, struct msqid_ds *);\nint msgget (key_t, int);\nssize_t msgrcv (int, void *, size_t, long, int);\nint msgsnd (int, const void *, size_t, int);\n\n#if "
     "defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\nstruct msgbuf {\n\tlong mtype;\n\tchar mtext[1];\n};\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/mtio.h
-static const char libc_files_text_238[] = "#ifndef _SYS_MTIO_H\n#define _SYS_MTIO_H\n\n#include <sys/types.h>\n#include <sys/ioctl.h>\n\nstruct mtop {\n\tshort mt_op;\n\tint mt_count;\n};\n\n#define _IOT_mtop _IOT (_IOTS (short), 1, _IOTS (int), 1, 0, 0)\n#"
+static const char libc_files_text_239[] = "#ifndef _SYS_MTIO_H\n#define _SYS_MTIO_H\n\n#include <sys/types.h>\n#include <sys/ioctl.h>\n\nstruct mtop {\n\tshort mt_op;\n\tint mt_count;\n};\n\n#define _IOT_mtop _IOT (_IOTS (short), 1, _IOTS (int), 1, 0, 0)\n#"
     "define _IOT_mtget _IOT (_IOTS (long), 7, 0, 0, 0, 0)\n#define _IOT_mtpos _IOT_SIMPLE (long)\n#define _IOT_mtconfiginfo _IOT (_IOTS (long), 2, _IOTS (short), 3, _IOTS (long), 1)\n\n\n#define MTRESET 0\n#defi"
     "ne MTFSF\t1\n#define MTBSF\t2\n#define MTFSR\t3\n#define MTBSR\t4\n#define MTWEOF\t5\n#define MTREW\t6\n#define MTOFFL\t7\n#define MTNOP\t8\n#define MTRETEN 9\n#define MTBSFM\t10\n#define MTFSFM  11\n#define MTEOM\t12\n#de"
     "fine MTERASE 13\n#define MTRAS1  14\n#define MTRAS2\t15\n#define MTRAS3  16\n#define MTSETBLK 20\n#define MTSETDENSITY 21\n#define MTSEEK\t22\n#define MTTELL\t23\n#define MTSETDRVBUFFER 24\n#define MTFSS\t25\n#defi"
@@ -2793,14 +2816,14 @@ static const char libc_files_text_238[] = "#ifndef _SYS_MTIO_H\n#define _SYS_MTI
     "SION\t(MT_ST_DEF_OPTIONS | 0x200000)\n#define MT_ST_DEF_DRVBUFFER\t(MT_ST_DEF_OPTIONS | 0x300000)\n#define MT_ST_HPLOADER_OFFSET 10000\n#ifndef DEFTAPE\n# define DEFTAPE\t\"/dev/tape\"\n#endif\n\n#endif\n";
 
 // include/sys/param.h
-static const char libc_files_text_239[] = "#ifndef _SYS_PARAM_H\n#define _SYS_PARAM_H\n\n#define MAXSYMLINKS 20\n#define MAXHOSTNAMELEN 64\n#define MAXNAMLEN 255\n#define MAXPATHLEN 4096\n#define NBBY 8\n#define NGROUPS 32\n#define CANBSIZ 255\n#define "
+static const char libc_files_text_240[] = "#ifndef _SYS_PARAM_H\n#define _SYS_PARAM_H\n\n#define MAXSYMLINKS 20\n#define MAXHOSTNAMELEN 64\n#define MAXNAMLEN 255\n#define MAXPATHLEN 4096\n#define NBBY 8\n#define NGROUPS 32\n#define CANBSIZ 255\n#define "
     "NOFILE 256\n#define NCARGS 131072\n#define DEV_BSIZE 512\n#define NOGROUP (-1)\n\n#undef MIN\n#undef MAX\n#define MIN(a,b) (((a)<(b))?(a):(b))\n#define MAX(a,b) (((a)>(b))?(a):(b))\n\n#define __bitop(x,i,o) ((x"
     ")[(i)/8] o (1<<(i)%8))\n#define setbit(x,i) __bitop(x,i,|=)\n#define clrbit(x,i) __bitop(x,i,&=~)\n#define isset(x,i) __bitop(x,i,&)\n#define isclr(x,i) !isset(x,i)\n\n#define howmany(n,d) (((n)+((d)-1))/(d"
     "))\n#define roundup(n,d) (howmany(n,d)*(d))\n#define powerof2(n) !(((n)-1) & (n))\n\n#if defined(__wasilibc_unmodified_upstream) || defined(_WASI_EMULATED_PROCESS_CLOCKS)\n#include <sys/resource.h>\n#endif\n"
     "#include <endian.h>\n#include <limits.h>\n\n#endif\n";
 
 // include/sys/personality.h
-static const char libc_files_text_240[] = "#ifndef _PERSONALITY_H\n#define _PERSONALITY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define UNAME26            0x0020000\n#define ADDR_NO_RANDOMIZE  0x0040000\n#define FDPIC_FUNCPTRS     0x0080000\n#d"
+static const char libc_files_text_241[] = "#ifndef _PERSONALITY_H\n#define _PERSONALITY_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define UNAME26            0x0020000\n#define ADDR_NO_RANDOMIZE  0x0040000\n#define FDPIC_FUNCPTRS     0x0080000\n#d"
     "efine MMAP_PAGE_ZERO     0x0100000\n#define ADDR_COMPAT_LAYOUT 0x0200000\n#define READ_IMPLIES_EXEC  0x0400000\n#define ADDR_LIMIT_32BIT   0x0800000\n#define SHORT_INODE        0x1000000\n#define WHOLE_SEC"
     "ONDS      0x2000000\n#define STICKY_TIMEOUTS    0x4000000\n#define ADDR_LIMIT_3GB     0x8000000\n\n#define PER_LINUX 0\n#define PER_LINUX_32BIT ADDR_LIMIT_32BIT\n#define PER_LINUX_FDPIC FDPIC_FUNCPTRS\n#defi"
     "ne PER_SVR4 (1 | STICKY_TIMEOUTS | MMAP_PAGE_ZERO)\n#define PER_SVR3 (2 | STICKY_TIMEOUTS | SHORT_INODE)\n#define PER_SCOSVR3 (3 | STICKY_TIMEOUTS | WHOLE_SECONDS | SHORT_INODE)\n#define PER_OSR5 (3 | ST"
@@ -2810,10 +2833,10 @@ static const char libc_files_text_240[] = "#ifndef _PERSONALITY_H\n#define _PERS
     "10\n#define PER_MASK 0xff\n\nint personality(unsigned long);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/poll.h
-static const char libc_files_text_241[] = "#warning redirecting incorrect #include <sys/poll.h> to <poll.h>\n#include <poll.h>\n";
+static const char libc_files_text_242[] = "#warning redirecting incorrect #include <sys/poll.h> to <poll.h>\n#include <poll.h>\n";
 
 // include/sys/prctl.h
-static const char libc_files_text_242[] = "#ifndef _SYS_PRCTL_H\n#define _SYS_PRCTL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n\n#define PR_SET_PDEATHSIG  1\n#define PR_GET_PDEATHSIG  2\n#define PR_GET_DUMPABLE   3\n#define PR_S"
+static const char libc_files_text_243[] = "#ifndef _SYS_PRCTL_H\n#define _SYS_PRCTL_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n\n#define PR_SET_PDEATHSIG  1\n#define PR_GET_PDEATHSIG  2\n#define PR_GET_DUMPABLE   3\n#define PR_S"
     "ET_DUMPABLE   4\n#define PR_GET_UNALIGN   5\n#define PR_SET_UNALIGN   6\n#define PR_UNALIGN_NOPRINT 1\n#define PR_UNALIGN_SIGBUS 2\n#define PR_GET_KEEPCAPS   7\n#define PR_SET_KEEPCAPS   8\n#define PR_GET_FP"
     "EMU  9\n#define PR_SET_FPEMU 10\n#define PR_FPEMU_NOPRINT 1\n#define PR_FPEMU_SIGFPE 2\n#define PR_GET_FPEXC 11\n#define PR_SET_FPEXC 12\n#define PR_FP_EXC_SW_ENABLE 0x80\n#define PR_FP_EXC_DIV  0x010000\n#de"
     "fine PR_FP_EXC_OVF  0x020000\n#define PR_FP_EXC_UND  0x040000\n#define PR_FP_EXC_RES  0x080000\n#define PR_FP_EXC_INV  0x100000\n#define PR_FP_EXC_DISABLED 0\n#define PR_FP_EXC_NONRECOV 1\n#define PR_FP_EXC"
@@ -2840,7 +2863,7 @@ static const char libc_files_text_242[] = "#ifndef _SYS_PRCTL_H\n#define _SYS_PR
     "_PAC_GET_ENABLED_KEYS 61\n\nint prctl (int, ...);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/procfs.h
-static const char libc_files_text_243[] = "#ifndef _SYS_PROCFS_H\n#define _SYS_PROCFS_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/time.h>\n#include <sys/types.h>\n#include <sys/user.h>\n\nstruct elf_siginfo {\n\tint si_signo;\n\tint si_code"
+static const char libc_files_text_244[] = "#ifndef _SYS_PROCFS_H\n#define _SYS_PROCFS_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <sys/time.h>\n#include <sys/types.h>\n#include <sys/user.h>\n\nstruct elf_siginfo {\n\tint si_signo;\n\tint si_code"
     ";\n\tint si_errno;\n};\n\nstruct elf_prstatus {\n\tstruct elf_siginfo pr_info;\n\tshort int pr_cursig;\n\tunsigned long int pr_sigpend;\n\tunsigned long int pr_sighold;\n\tpid_t pr_pid;\n\tpid_t pr_ppid;\n\tpid_t pr_pgr"
     "p;\n\tpid_t pr_sid;\n\tstruct {\n\t\tlong tv_sec, tv_usec;\n\t} pr_utime, pr_stime, pr_cutime, pr_cstime;\n\telf_gregset_t pr_reg;\n\tint pr_fpvalid;\n};\n\n#define ELF_PRARGSZ 80\n\nstruct elf_prpsinfo {\n\tchar pr_stat"
     "e;\n\tchar pr_sname;\n\tchar pr_zomb;\n\tchar pr_nice;\n\tunsigned long int pr_flag;\n#if UINTPTR_MAX == 0xffffffff\n\tunsigned short int pr_uid;\n\tunsigned short int pr_gid;\n#else\n\tunsigned int pr_uid;\n\tunsigned"
@@ -2848,7 +2871,7 @@ static const char libc_files_text_243[] = "#ifndef _SYS_PROCFS_H\n#define _SYS_P
     "egset_t;\ntypedef pid_t lwpid_t;\ntypedef struct elf_prstatus prstatus_t;\ntypedef struct elf_prpsinfo prpsinfo_t;\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/ptrace.h
-static const char libc_files_text_244[] = "#ifndef _SYS_PTRACE_H\n#define _SYS_PTRACE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n\n#define PTRACE_TRACEME 0\n#define PT_TRACE_ME PTRACE_TRACEME\n\n#define PTRACE_PEEKTEXT 1\n#define "
+static const char libc_files_text_245[] = "#ifndef _SYS_PTRACE_H\n#define _SYS_PTRACE_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n\n#define PTRACE_TRACEME 0\n#define PT_TRACE_ME PTRACE_TRACEME\n\n#define PTRACE_PEEKTEXT 1\n#define "
     "PTRACE_PEEKDATA 2\n#define PTRACE_PEEKUSER 3\n#define PTRACE_POKETEXT 4\n#define PTRACE_POKEDATA 5\n#define PTRACE_POKEUSER 6\n#define PTRACE_CONT 7\n#define PTRACE_KILL 8\n#define PTRACE_SINGLESTEP 9\n#defin"
     "e PTRACE_GETREGS 12\n#define PTRACE_SETREGS 13\n#define PTRACE_GETFPREGS 14\n#define PTRACE_SETFPREGS 15\n#define PTRACE_ATTACH 16\n#define PTRACE_DETACH 17\n#define PTRACE_GETFPXREGS 18\n#define PTRACE_SETF"
     "PXREGS 19\n#define PTRACE_SYSCALL 24\n#define PTRACE_SETOPTIONS 0x4200\n#define PTRACE_GETEVENTMSG 0x4201\n#define PTRACE_GETSIGINFO 0x4202\n#define PTRACE_SETSIGINFO 0x4203\n#define PTRACE_GETREGSET 0x4204"
@@ -2869,7 +2892,7 @@ static const char libc_files_text_244[] = "#ifndef _SYS_PTRACE_H\n#define _SYS_P
     "us\n}\n#endif\n#endif\n";
 
 // include/sys/quota.h
-static const char libc_files_text_245[] = "#ifndef _SYS_QUOTA_H\n#define _SYS_QUOTA_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n\n#define _LINUX_QUOTA_VERSION 2\n\n#define dbtob(num) ((num) << 10)\n#define btodb(num) ((num) >> 10"
+static const char libc_files_text_246[] = "#ifndef _SYS_QUOTA_H\n#define _SYS_QUOTA_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n\n#define _LINUX_QUOTA_VERSION 2\n\n#define dbtob(num) ((num) << 10)\n#define btodb(num) ((num) >> 10"
     ")\n#define fs_to_dq_blocks(num, blksize) (((num) * (blksize)) / 1024)\n\n#define MAX_IQ_TIME 604800\n#define MAX_DQ_TIME 604800\n\n#define MAXQUOTAS 2\n#define USRQUOTA  0\n#define GRPQUOTA  1\n\n#define INITQF"
     "NAMES { \"user\", \"group\", \"undefined\" };\n\n#define QUOTAFILENAME \"quota\"\n#define QUOTAGROUP \"staff\"\n\n#define NR_DQHASH 43\n#define NR_DQUOTS 256\n\n#define SUBCMDMASK       0x00ff\n#define SUBCMDSHIFT      "
     "8\n#define QCMD(cmd, type)  (((cmd) << SUBCMDSHIFT) | ((type) & SUBCMDMASK))\n\n#define Q_SYNC     0x800001\n#define Q_QUOTAON  0x800002\n#define Q_QUOTAOFF 0x800003\n#define Q_GETFMT   0x800004\n#define Q_G"
@@ -2883,20 +2906,20 @@ static const char libc_files_text_245[] = "#ifndef _SYS_QUOTA_H\n#define _SYS_QU
     "tactl(int, const char *, int, char *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/random.h
-static const char libc_files_text_246[] = "#ifndef _SYS_RANDOM_H\n#define _SYS_RANDOM_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#ifdef __wasilibc_unmodified_upstream /* WASI has no getrandom, but it does have getentropy */\n#define __NEED_size_t"
+static const char libc_files_text_247[] = "#ifndef _SYS_RANDOM_H\n#define _SYS_RANDOM_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#ifdef __wasilibc_unmodified_upstream /* WASI has no getrandom, but it does have getentropy */\n#define __NEED_size_t"
     "\n#define __NEED_ssize_t\n#include <bits/alltypes.h>\n\n#define GRND_NONBLOCK\t0x0001\n#define GRND_RANDOM\t0x0002\n#define GRND_INSECURE\t0x0004\n\nssize_t getrandom(void *, size_t, unsigned);\n#else\n#define __N"
     "EED_size_t\n#include <bits/alltypes.h>\n\nint getentropy(void *, size_t);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/reboot.h
-static const char libc_files_text_247[] = "#ifndef _SYS_REBOOT_H\n#define _SYS_REBOOT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define RB_AUTOBOOT     0x01234567\n#define RB_HALT_SYSTEM  0xcdef0123\n#define RB_ENABLE_CAD   0x89abcdef\n#define RB_"
+static const char libc_files_text_248[] = "#ifndef _SYS_REBOOT_H\n#define _SYS_REBOOT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define RB_AUTOBOOT     0x01234567\n#define RB_HALT_SYSTEM  0xcdef0123\n#define RB_ENABLE_CAD   0x89abcdef\n#define RB_"
     "DISABLE_CAD  0\n#define RB_POWER_OFF    0x4321fedc\n#define RB_SW_SUSPEND   0xd000fce2\n#define RB_KEXEC        0x45584543\n\nint reboot(int);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/reg.h
-static const char libc_files_text_248[] = "#ifndef _SYS_REG_H\n#define _SYS_REG_H\n\n#include <limits.h>\n#include <unistd.h>\n\n#include <bits/alltypes.h>\n\n#undef __WORDSIZE\n#if __LONG_MAX == 0x7fffffffL\n#define __WORDSIZE 32\n#else\n#define __WORDSI"
+static const char libc_files_text_249[] = "#ifndef _SYS_REG_H\n#define _SYS_REG_H\n\n#include <limits.h>\n#include <unistd.h>\n\n#include <bits/alltypes.h>\n\n#undef __WORDSIZE\n#if __LONG_MAX == 0x7fffffffL\n#define __WORDSIZE 32\n#else\n#define __WORDSI"
     "ZE 64\n#endif\n\n#include <bits/reg.h>\n\n#endif\n";
 
 // include/sys/resource.h
-static const char libc_files_text_249[] = "#ifndef _WASI_EMULATED_PROCESS_CLOCKS\n#error WASI lacks process-associated clocks; to enable emulation of the `getrusage` function using \\\nthe wall clock, which isn't sensitive to whether the program "
+static const char libc_files_text_250[] = "#ifndef _WASI_EMULATED_PROCESS_CLOCKS\n#error WASI lacks process-associated clocks; to enable emulation of the `getrusage` function using \\\nthe wall clock, which isn't sensitive to whether the program "
     "is running or suspended, \\\ncompile with -D_WASI_EMULATED_PROCESS_CLOCKS and link with -lwasi-emulated-process-clocks\n#else\n#ifndef\t_SYS_RESOURCE_H\n#define\t_SYS_RESOURCE_H\n\n#ifdef __cplusplus\nextern \"C"
     "\" {\n#endif\n\n#include <features.h>\n#include <sys/time.h>\n\n#define __NEED_id_t\n\n#ifdef _GNU_SOURCE\n#define __NEED_pid_t\n#endif\n\n#include <bits/alltypes.h>\n#include <bits/resource.h>\n\n#ifdef __wasilibc_u"
     "nmodified_upstream /* Use alternate WASI libc headers */\ntypedef unsigned long long rlim_t;\n\nstruct rlimit {\n\trlim_t rlim_cur;\n\trlim_t rlim_max;\n};\n\nstruct rusage {\n\tstruct timeval ru_utime;\n\tstruct t"
@@ -2912,7 +2935,7 @@ static const char libc_files_text_249[] = "#ifndef _WASI_EMULATED_PROCESS_CLOCKS
     "E64\n__REDIR(getrusage, __getrusage_time64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n#endif\n";
 
 // include/sys/select.h
-static const char libc_files_text_250[] = "#ifndef _SYS_SELECT_H\n#define _SYS_SELECT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_time_t\n#define __NEED_suseconds_t\n#define __NEED_struct_"
+static const char libc_files_text_251[] = "#ifndef _SYS_SELECT_H\n#define _SYS_SELECT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_time_t\n#define __NEED_suseconds_t\n#define __NEED_struct_"
     "timeval\n#define __NEED_struct_timespec\n#define __NEED_sigset_t\n\n#include <bits/alltypes.h>\n\n#define FD_SETSIZE 1024\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\ntypedef"
     " unsigned long fd_mask;\n#endif\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\ntypedef struct {\n\tunsigned long fds_bits[FD_SETSIZE / 8 / sizeof(long)];\n} fd_set;\n\n#define "
     "FD_ZERO(s) do { int __i; unsigned long *__b=(s)->fds_bits; for(__i=sizeof (fd_set)/sizeof (long); __i; __i--) *__b++=0; } while(0)\n#define FD_SET(d, s)   ((s)->fds_bits[(d)/(8*sizeof(long))] |= (1UL<<"
@@ -2923,7 +2946,7 @@ static const char libc_files_text_250[] = "#ifndef _SYS_SELECT_H\n#define _SYS_S
     "f\n#endif\n";
 
 // include/sys/sem.h
-static const char libc_files_text_251[] = "#ifndef _SYS_SEM_H\n#define _SYS_SEM_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_pid_t\n#define __NEED_time_t\n#ifdef _GNU_SOURCE\n#define __NEED_"
+static const char libc_files_text_252[] = "#ifndef _SYS_SEM_H\n#define _SYS_SEM_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_pid_t\n#define __NEED_time_t\n#ifdef _GNU_SOURCE\n#define __NEED_"
     "struct_timespec\n#endif\n#include <bits/alltypes.h>\n\n#include <sys/ipc.h>\n\n#define SEM_UNDO\t0x1000\n#define GETPID\t\t11\n#define GETVAL\t\t12\n#define GETALL\t\t13\n#define GETNCNT\t\t14\n#define GETZCNT\t\t15\n#defin"
     "e SETVAL\t\t16\n#define SETALL\t\t17\n\n#include <bits/sem.h>\n\n#define _SEM_SEMUN_UNDEFINED 1\n\n#define SEM_STAT (18 | (IPC_STAT & 0x100))\n#define SEM_INFO 19\n#define SEM_STAT_ANY (20 | (IPC_STAT & 0x100))\n\ns"
     "truct  seminfo {\n\tint semmap;\n\tint semmni;\n\tint semmns;\n\tint semmnu;\n\tint semmsl;\n\tint semopm;\n\tint semume;\n\tint semusz;\n\tint semvmx;\n\tint semaem;\n};\n\nstruct sembuf {\n\tunsigned short sem_num;\n\tshort s"
@@ -2931,11 +2954,11 @@ static const char libc_files_text_251[] = "#ifndef _SYS_SEM_H\n#define _SYS_SEM_
     "struct timespec *);\n#endif\n\n#if _REDIR_TIME64\n#ifdef _GNU_SOURCE\n__REDIR(semtimedop, __semtimedop_time64);\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/sendfile.h
-static const char libc_files_text_252[] = "#ifndef _SYS_SENDFILE_H\n#define _SYS_SENDFILE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <unistd.h>\n\nssize_t sendfile(int, int, off_t *, size_t);\n\n#if defined(_LARGEFILE"
+static const char libc_files_text_253[] = "#ifndef _SYS_SENDFILE_H\n#define _SYS_SENDFILE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n#include <unistd.h>\n\nssize_t sendfile(int, int, off_t *, size_t);\n\n#if defined(_LARGEFILE"
     "64_SOURCE) || defined(_GNU_SOURCE)\n#define sendfile64 sendfile\n#define off64_t off_t\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/shm.h
-static const char libc_files_text_253[] = "#ifndef _SYS_SHM_H\n#define _SYS_SHM_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n#define __NEED_size_t\n#define __NEED_pid_t\n\n#include <bits/alltypes.h>\n\n#inc"
+static const char libc_files_text_254[] = "#ifndef _SYS_SHM_H\n#define _SYS_SHM_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n#define __NEED_size_t\n#define __NEED_pid_t\n\n#include <bits/alltypes.h>\n\n#inc"
     "lude <sys/ipc.h>\n\n#ifdef _GNU_SOURCE\n#define __used_ids used_ids\n#define __swap_attempts swap_attempts\n#define __swap_successes swap_successes\n#endif\n\n#include <bits/shm.h>\n\n#define SHM_R 0400\n#define"
     " SHM_W 0200\n\n#define SHM_RDONLY 010000\n#define SHM_RND    020000\n#define SHM_REMAP  040000\n#define SHM_EXEC   0100000\n\n#define SHM_LOCK 11\n#define SHM_UNLOCK 12\n#define SHM_STAT (13 | (IPC_STAT & 0x10"
     "0))\n#define SHM_INFO 14\n#define SHM_STAT_ANY (15 | (IPC_STAT & 0x100))\n#define SHM_DEST 01000\n#define SHM_LOCKED 02000\n#define SHM_HUGETLB 04000\n#define SHM_NORESERVE 010000\n\n#define SHM_HUGE_SHIFT 26"
@@ -2945,17 +2968,17 @@ static const char libc_files_text_253[] = "#ifndef _SYS_SHM_H\n#define _SYS_SHM_
     " int);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/signal.h
-static const char libc_files_text_254[] = "#warning redirecting incorrect #include <sys/signal.h> to <signal.h>\n#include <signal.h>\n";
+static const char libc_files_text_255[] = "#warning redirecting incorrect #include <sys/signal.h> to <signal.h>\n#include <signal.h>\n";
 
 // include/sys/signalfd.h
-static const char libc_files_text_255[] = "#ifndef _SYS_SIGNALFD_H\n#define _SYS_SIGNALFD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <fcntl.h>\n\n#define __NEED_sigset_t\n\n#include <bits/alltypes.h>\n\n#define SFD_CLOEXE"
+static const char libc_files_text_256[] = "#ifndef _SYS_SIGNALFD_H\n#define _SYS_SIGNALFD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <fcntl.h>\n\n#define __NEED_sigset_t\n\n#include <bits/alltypes.h>\n\n#define SFD_CLOEXE"
     "C O_CLOEXEC\n#define SFD_NONBLOCK O_NONBLOCK\n\nint signalfd(int, const sigset_t *, int);\n\nstruct signalfd_siginfo {\n\tuint32_t  ssi_signo;\n\tint32_t   ssi_errno;\n\tint32_t   ssi_code;\n\tuint32_t  ssi_pid;\n\t"
     "uint32_t  ssi_uid;\n\tint32_t   ssi_fd;\n\tuint32_t  ssi_tid;\n\tuint32_t  ssi_band;\n\tuint32_t  ssi_overrun;\n\tuint32_t  ssi_trapno;\n\tint32_t   ssi_status;\n\tint32_t   ssi_int;\n\tuint64_t  ssi_ptr;\n\tuint64_t  "
     "ssi_utime;\n\tuint64_t  ssi_stime;\n\tuint64_t  ssi_addr;\n\tuint16_t  ssi_addr_lsb;\n\tuint16_t  __pad2;\n\tint32_t   ssi_syscall;\n\tuint64_t  ssi_call_addr;\n\tuint32_t  ssi_arch;\n\tuint8_t   __pad[128-14*4-5*8-2"
     "*2];\n};\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/socket.h
-static const char libc_files_text_256[] = "#ifndef\t_SYS_SOCKET_H\n#define\t_SYS_SOCKET_H\n\n#include <wasi/version.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__header_sys_socket.h>\n#endif\n#ifdef"
+static const char libc_files_text_257[] = "#ifndef\t_SYS_SOCKET_H\n#define\t_SYS_SOCKET_H\n\n#include <wasi/version.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\n#else\n#include <__header_sys_socket.h>\n#endif\n#ifdef"
     " __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_socklen_t\n#define __NEED_sa_family_t\n#define __NEED_size_t\n#define __NEED_ssize_t\n#define __NEED_uid_t\n#define __NEED_pid_t\n#def"
     "ine __NEED_gid_t\n#define __NEED_struct_iovec\n\n#include <bits/alltypes.h>\n\n#include <bits/socket.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\nstruct msghdr {\n\tvoid *m"
     "sg_name;\n\tsocklen_t msg_namelen;\n\tstruct iovec *msg_iov;\n#if __LONG_MAX > 0x7fffffff && __BYTE_ORDER == __BIG_ENDIAN\n\tint __pad1;\n#endif\n\tint msg_iovlen;\n#if __LONG_MAX > 0x7fffffff && __BYTE_ORDER =="
@@ -3020,10 +3043,10 @@ static const char libc_files_text_256[] = "#ifndef\t_SYS_SOCKET_H\n#define\t_SYS
     "ME64\n#ifdef _GNU_SOURCE\n__REDIR(recvmmsg, __recvmmsg_time64);\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/soundcard.h
-static const char libc_files_text_257[] = "#include <bits/soundcard.h>\n";
+static const char libc_files_text_258[] = "#include <bits/soundcard.h>\n";
 
 // include/sys/stat.h
-static const char libc_files_text_258[] = "#ifndef\t_SYS_STAT_H\n#define\t_SYS_STAT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_dev_t\n#define __NEED_ino_t\n#define __NEED_mode_t\n#define __NEED_nlink_t\n#define __"
+static const char libc_files_text_259[] = "#ifndef\t_SYS_STAT_H\n#define\t_SYS_STAT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_dev_t\n#define __NEED_ino_t\n#define __NEED_mode_t\n#define __NEED_nlink_t\n#define __"
     "NEED_uid_t\n#define __NEED_gid_t\n#define __NEED_off_t\n#define __NEED_time_t\n#define __NEED_blksize_t\n#define __NEED_blkcnt_t\n#define __NEED_struct_timespec\n\n#ifdef _GNU_SOURCE\n#define __NEED_int64_t\n#d"
     "efine __NEED_uint64_t\n#define __NEED_uint32_t\n#define __NEED_uint16_t\n#endif\n\n#include <bits/alltypes.h>\n\n#include <bits/stat.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc heade"
     "rs */\n#define st_atime st_atim.tv_sec\n#define st_mtime st_mtim.tv_sec\n#define st_ctime st_ctim.tv_sec\n\n#define S_IFMT  0170000\n\n#define S_IFDIR 0040000\n#define S_IFCHR 0020000\n#define S_IFBLK 0060000\n"
@@ -3053,12 +3076,12 @@ static const char libc_files_text_258[] = "#ifndef\t_SYS_STAT_H\n#define\t_SYS_S
     "IR(lstat, __lstat_time64);\n__REDIR(fstatat, __fstatat_time64);\n__REDIR(futimens, __futimens_time64);\n__REDIR(utimensat, __utimensat_time64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n\n\n";
 
 // include/sys/statfs.h
-static const char libc_files_text_259[] = "#ifndef\t_SYS_STATFS_H\n#define\t_SYS_STATFS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <sys/statvfs.h>\n\ntypedef struct __fsid_t {\n\tint __val[2];\n} fsid_t;\n\n#include <bits"
+static const char libc_files_text_260[] = "#ifndef\t_SYS_STATFS_H\n#define\t_SYS_STATFS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <sys/statvfs.h>\n\ntypedef struct __fsid_t {\n\tint __val[2];\n} fsid_t;\n\n#include <bits"
     "/statfs.h>\n\nint statfs (const char *, struct statfs *);\nint fstatfs (int, struct statfs *);\n\n#if defined(_LARGEFILE64_SOURCE) || defined(_GNU_SOURCE)\n#define statfs64 statfs\n#define fstatfs64 fstatfs\n"
     "#define fsblkcnt64_t fsblkcnt_t\n#define fsfilcnt64_t fsfilcnt_t\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/statvfs.h
-static const char libc_files_text_260[] = "#ifndef\t_SYS_STATVFS_H\n#define\t_SYS_STATVFS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_fsblkcnt_t\n#define __NEED_fsfilcnt_t\n#include <bits/alltypes.h>\n\nstruct sta"
+static const char libc_files_text_261[] = "#ifndef\t_SYS_STATVFS_H\n#define\t_SYS_STATVFS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_fsblkcnt_t\n#define __NEED_fsfilcnt_t\n#include <bits/alltypes.h>\n\nstruct sta"
     "tvfs {\n\tunsigned long f_bsize, f_frsize;\n\tfsblkcnt_t f_blocks, f_bfree, f_bavail;\n\tfsfilcnt_t f_files, f_ffree, f_favail;\n#if __BYTE_ORDER == __LITTLE_ENDIAN\n\tunsigned long f_fsid;\n\tunsigned :8*(2*siz"
     "eof(int)-sizeof(long));\n#else\n\tunsigned :8*(2*sizeof(int)-sizeof(long));\n\tunsigned long f_fsid;\n#endif\n\tunsigned long f_flag, f_namemax;\n\tunsigned int f_type;\n\tint __reserved[5];\n};\n\nint statvfs (cons"
     "t char *__restrict, struct statvfs *__restrict);\nint fstatvfs (int, struct statvfs *);\n\n#define ST_RDONLY 1\n#define ST_NOSUID 2\n#define ST_NODEV  4\n#define ST_NOEXEC 8\n#define ST_SYNCHRONOUS 16\n#defin"
@@ -3067,34 +3090,34 @@ static const char libc_files_text_260[] = "#ifndef\t_SYS_STATVFS_H\n#define\t_SY
     "ndif\n";
 
 // include/sys/stropts.h
-static const char libc_files_text_261[] = "#include <stropts.h>\n";
+static const char libc_files_text_262[] = "#include <stropts.h>\n";
 
 // include/sys/swap.h
-static const char libc_files_text_262[] = "#ifndef _SYS_SWAP_H\n#define _SYS_SWAP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n\n#define\tSWAP_FLAG_PREFER        0x8000\n#define\tSWAP_FLAG_PRIO_MASK     0x7fff\n#define\tSWAP_FLAG_PRIO_SHIFT    0\n#defin"
+static const char libc_files_text_263[] = "#ifndef _SYS_SWAP_H\n#define _SYS_SWAP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n\n#define\tSWAP_FLAG_PREFER        0x8000\n#define\tSWAP_FLAG_PRIO_MASK     0x7fff\n#define\tSWAP_FLAG_PRIO_SHIFT    0\n#defin"
     "e SWAP_FLAG_DISCARD       0x10000\n\nint swapon (const char *, int);\nint swapoff (const char *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/syscall.h
-static const char libc_files_text_263[] = "#ifndef _SYS_SYSCALL_H\n#define _SYS_SYSCALL_H\n\n#ifdef __wasilibc_unmodified_upstream /* WASI has no syscall */\n#include <bits/syscall.h>\n#else\n/* The generic syscall funtion is not yet implemented. */"
+static const char libc_files_text_264[] = "#ifndef _SYS_SYSCALL_H\n#define _SYS_SYSCALL_H\n\n#ifdef __wasilibc_unmodified_upstream /* WASI has no syscall */\n#include <bits/syscall.h>\n#else\n/* The generic syscall funtion is not yet implemented. */"
     "\n#endif\n\n#endif\n";
 
 // include/sys/sysinfo.h
-static const char libc_files_text_264[] = "#ifndef _SYS_SYSINFO_H\n#define _SYS_SYSINFO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define SI_LOAD_SHIFT 16\n\nstruct sysinfo {\n\tunsigned long uptime;\n\tunsigned long loads[3];\n\tunsigned long totalra"
+static const char libc_files_text_265[] = "#ifndef _SYS_SYSINFO_H\n#define _SYS_SYSINFO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define SI_LOAD_SHIFT 16\n\nstruct sysinfo {\n\tunsigned long uptime;\n\tunsigned long loads[3];\n\tunsigned long totalra"
     "m;\n\tunsigned long freeram;\n\tunsigned long sharedram;\n\tunsigned long bufferram;\n\tunsigned long totalswap;\n\tunsigned long freeswap;\n\tunsigned short procs, pad;\n\tunsigned long totalhigh;\n\tunsigned long f"
     "reehigh;\n\tunsigned mem_unit;\n\tchar __reserved[256];\n};\n\nint sysinfo (struct sysinfo *);\nint get_nprocs_conf (void);\nint get_nprocs (void);\nlong get_phys_pages (void);\nlong get_avphys_pages (void);\n\n#i"
     "fdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/syslog.h
-static const char libc_files_text_265[] = "#include <syslog.h>\n";
+static const char libc_files_text_266[] = "#include <syslog.h>\n";
 
 // include/sys/sysmacros.h
-static const char libc_files_text_266[] = "#ifndef _SYS_SYSMACROS_H\n#define _SYS_SYSMACROS_H\n\n#define major(x) \\\n\t((unsigned)( (((x)>>31>>1) & 0xfffff000) | (((x)>>8) & 0x00000fff) ))\n#define minor(x) \\\n\t((unsigned)( (((x)>>12) & 0xffffff00) |"
+static const char libc_files_text_267[] = "#ifndef _SYS_SYSMACROS_H\n#define _SYS_SYSMACROS_H\n\n#define major(x) \\\n\t((unsigned)( (((x)>>31>>1) & 0xfffff000) | (((x)>>8) & 0x00000fff) ))\n#define minor(x) \\\n\t((unsigned)( (((x)>>12) & 0xffffff00) |"
     " ((x) & 0x000000ff) ))\n\n#define makedev(x,y) ( \\\n        (((x)&0xfffff000ULL) << 32) | \\\n\t(((x)&0x00000fffULL) << 8) | \\\n        (((y)&0xffffff00ULL) << 12) | \\\n\t(((y)&0x000000ffULL)) )\n\n#endif\n";
 
 // include/sys/termios.h
-static const char libc_files_text_267[] = "#warning redirecting incorrect #include <sys/termios.h> to <termios.h>\n#include <termios.h>\n";
+static const char libc_files_text_268[] = "#warning redirecting incorrect #include <sys/termios.h> to <termios.h>\n#include <termios.h>\n";
 
 // include/sys/time.h
-static const char libc_files_text_268[] = "#ifndef _SYS_TIME_H\n#define _SYS_TIME_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <sys/select.h>\n\nint gettimeofday (struct timeval *__restrict, void *__restrict);\n\n#ifdef"
+static const char libc_files_text_269[] = "#ifndef _SYS_TIME_H\n#define _SYS_TIME_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <sys/select.h>\n\nint gettimeofday (struct timeval *__restrict, void *__restrict);\n\n#ifdef"
     " __wasilibc_unmodified_upstream /* WASI has no getitimer */\n#define ITIMER_REAL    0\n#define ITIMER_VIRTUAL 1\n#define ITIMER_PROF    2\n\nstruct itimerval {\n\tstruct timeval it_interval;\n\tstruct timeval "
     "it_value;\n};\n\nint getitimer (int, struct itimerval *);\nint setitimer (int, const struct itimerval *__restrict, struct itimerval *__restrict);\n#endif\nint utimes (const char *, const struct timeval [2])"
     ";\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\nstruct timezone {\n\tint tz_minuteswest;\n\tint tz_dsttime;\n};\n#ifdef __wasilibc_unmodified_upstream /* WASI libc doesn't build the legacy functions */\n"
@@ -3110,22 +3133,22 @@ static const char libc_files_text_268[] = "#ifndef _SYS_TIME_H\n#define _SYS_TIM
     "f\n";
 
 // include/sys/timeb.h
-static const char libc_files_text_269[] = "#ifndef _SYS_TIMEB_H\n#define _SYS_TIMEB_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n\n#include <bits/alltypes.h>\n\nstruct timeb {\n\ttime_t time;\n\tunsigned short"
+static const char libc_files_text_270[] = "#ifndef _SYS_TIMEB_H\n#define _SYS_TIMEB_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n\n#include <bits/alltypes.h>\n\nstruct timeb {\n\ttime_t time;\n\tunsigned short"
     " millitm;\n\tshort timezone, dstflag;\n};\n\nint ftime(struct timeb *);\n\n#if _REDIR_TIME64\n__REDIR(ftime, __ftime64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/timerfd.h
-static const char libc_files_text_270[] = "#ifndef _SYS_TIMERFD_H\n#define _SYS_TIMERFD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <time.h>\n#include <fcntl.h>\n\n#define TFD_NONBLOCK O_NONBLOCK\n#define TFD_CLOEXEC O_CLOEXEC\n\n#define TFD_"
+static const char libc_files_text_271[] = "#ifndef _SYS_TIMERFD_H\n#define _SYS_TIMERFD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <time.h>\n#include <fcntl.h>\n\n#define TFD_NONBLOCK O_NONBLOCK\n#define TFD_CLOEXEC O_CLOEXEC\n\n#define TFD_"
     "TIMER_ABSTIME 1\n#define TFD_TIMER_CANCEL_ON_SET (1 << 1)\n\nstruct itimerspec;\n\nint timerfd_create(int, int);\nint timerfd_settime(int, int, const struct itimerspec *, struct itimerspec *);\nint timerfd_g"
     "ettime(int, struct itimerspec *);\n\n#if _REDIR_TIME64\n__REDIR(timerfd_settime, __timerfd_settime64);\n__REDIR(timerfd_gettime, __timerfd_gettime64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/times.h
-static const char libc_files_text_271[] = "#ifndef _WASI_EMULATED_PROCESS_CLOCKS\n#error WASI lacks process-associated clocks; to enable emulation of the `times` function using \\\nthe wall clock, which isn't sensitive to whether the program is r"
+static const char libc_files_text_272[] = "#ifndef _WASI_EMULATED_PROCESS_CLOCKS\n#error WASI lacks process-associated clocks; to enable emulation of the `times` function using \\\nthe wall clock, which isn't sensitive to whether the program is r"
     "unning or suspended, \\\ncompile with -D_WASI_EMULATED_PROCESS_CLOCKS and link with -lwasi-emulated-process-clocks\n#else\n#ifndef\t_SYS_TIMES_H\n#define\t_SYS_TIMES_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif"
     "\n\n#define __NEED_clock_t\n#include <bits/alltypes.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use alternate WASI libc headers */\nstruct tms {\n\tclock_t tms_utime;\n\tclock_t tms_stime;\n\tclock_t tms_cutim"
     "e;\n\tclock_t tms_cstime;\n};\n#else\n#include <__struct_tms.h>\n#endif\n\nclock_t times (struct tms *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n#endif\n";
 
 // include/sys/timex.h
-static const char libc_files_text_272[] = "#ifndef _SYS_TIMEX_H\n#define _SYS_TIMEX_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_clockid_t\n\n#include <bits/alltypes.h>\n\n#include <sys/time.h>\n\nstruct ntptimeval {\n\tstruct timeval time"
+static const char libc_files_text_273[] = "#ifndef _SYS_TIMEX_H\n#define _SYS_TIMEX_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_clockid_t\n\n#include <bits/alltypes.h>\n\n#include <sys/time.h>\n\nstruct ntptimeval {\n\tstruct timeval time"
     ";\n\tlong maxerror, esterror;\n};\n\nstruct timex {\n\tunsigned modes;\n\tlong offset, freq, maxerror, esterror;\n\tint status;\n\tlong constant, precision, tolerance;\n\tstruct timeval time;\n\tlong tick, ppsfreq, ji"
     "tter;\n\tint shift;\n\tlong stabil, jitcnt, calcnt, errcnt, stbcnt;\n\tint tai;\n\tint __padding[11];\n};\n\n#define ADJ_OFFSET\t\t0x0001\n#define ADJ_FREQUENCY\t\t0x0002\n#define ADJ_MAXERROR\t\t0x0004\n#define ADJ_ESTE"
     "RROR\t\t0x0008\n#define ADJ_STATUS\t\t0x0010\n#define ADJ_TIMECONST\t\t0x0020\n#define ADJ_TAI\t\t\t0x0080\n#define ADJ_SETOFFSET\t\t0x0100\n#define ADJ_MICRO\t\t0x1000\n#define ADJ_NANO\t\t0x2000\n#define ADJ_TICK\t\t0x4000"
@@ -3138,14 +3161,14 @@ static const char libc_files_text_272[] = "#ifndef _SYS_TIMEX_H\n#define _SYS_TI
     "truct timex *);\n\n#if _REDIR_TIME64\n__REDIR(adjtimex, __adjtimex_time64);\n__REDIR(clock_adjtime, __clock_adjtime64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/ttydefaults.h
-static const char libc_files_text_273[] = "#ifndef _SYS_TTYDEFAULTS_H\n#define _SYS_TTYDEFAULTS_H\n\n#define TTYDEF_IFLAG (BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)\n#define TTYDEF_OFLAG (OPOST | ONLCR | XTABS)\n#define TTYDEF_LFLAG (ECHO |"
+static const char libc_files_text_274[] = "#ifndef _SYS_TTYDEFAULTS_H\n#define _SYS_TTYDEFAULTS_H\n\n#define TTYDEF_IFLAG (BRKINT | ISTRIP | ICRNL | IMAXBEL | IXON | IXANY)\n#define TTYDEF_OFLAG (OPOST | ONLCR | XTABS)\n#define TTYDEF_LFLAG (ECHO |"
     " ICANON | ISIG | IEXTEN | ECHOE|ECHOKE|ECHOCTL)\n#define TTYDEF_CFLAG (CREAD | CS7 | PARENB | HUPCL)\n#define TTYDEF_SPEED (B9600)\n#define CTRL(x) ((x)&037)\n#define CEOF CTRL('d')\n\n#define CEOL '\\0'\n#de"
     "fine CSTATUS '\\0'\n\n#define CERASE 0177\n#define CINTR CTRL('c')\n#define CKILL CTRL('u')\n#define CMIN 1\n#define CQUIT 034\n#define CSUSP CTRL('z')\n#define CTIME 0\n#define CDSUSP CTRL('y')\n#define CSTART "
     "CTRL('q')\n#define CSTOP CTRL('s')\n#define CLNEXT CTRL('v')\n#define CDISCARD CTRL('o')\n#define CWERASE CTRL('w')\n#define CREPRINT CTRL('r')\n#define CEOT CEOF\n#define CBRK CEOL\n#define CRPRNT CREPRINT\n#"
     "define CFLUSH CDISCARD\n\n#endif\n";
 
 // include/sys/types.h
-static const char libc_files_text_274[] = "#ifndef\t_SYS_TYPES_H\n#define\t_SYS_TYPES_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_ino_t\n#define __NEED_dev_t\n#define __NEED_uid_t\n#define __NEED_gid_t\n#define __N"
+static const char libc_files_text_275[] = "#ifndef\t_SYS_TYPES_H\n#define\t_SYS_TYPES_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_ino_t\n#define __NEED_dev_t\n#define __NEED_uid_t\n#define __NEED_gid_t\n#define __N"
     "EED_mode_t\n#define __NEED_nlink_t\n#define __NEED_off_t\n#define __NEED_pid_t\n#define __NEED_size_t\n#define __NEED_ssize_t\n#define __NEED_time_t\n#define __NEED_timer_t\n#define __NEED_clockid_t\n\n#define "
     "__NEED_blkcnt_t\n#define __NEED_fsblkcnt_t\n#define __NEED_fsfilcnt_t\n#define __NEED_reclen_t\n\n#define __NEED_id_t\n#define __NEED_key_t\n#define __NEED_clock_t\n#define __NEED_suseconds_t\n#define __NEED_b"
     "lksize_t\n\n#define __NEED_pthread_t\n#define __NEED_pthread_attr_t\n#define __NEED_pthread_mutexattr_t\n#define __NEED_pthread_condattr_t\n#define __NEED_pthread_rwlockattr_t\n#define __NEED_pthread_barrier"
@@ -3157,10 +3180,10 @@ static const char libc_files_text_274[] = "#ifndef\t_SYS_TYPES_H\n#define\t_SYS_
     "4_t fsblkcnt_t\n#define fsfilcnt64_t fsfilcnt_t\n#define ino64_t ino_t\n#define off64_t off_t\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/ucontext.h
-static const char libc_files_text_275[] = "#include <ucontext.h>\n";
+static const char libc_files_text_276[] = "#include <ucontext.h>\n";
 
 // include/sys/uio.h
-static const char libc_files_text_276[] = "#ifndef _SYS_UIO_H\n#define _SYS_UIO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_ssize_t\n#define __NEED_struct_iovec\n\n#if defined(_GNU_SOURCE)"
+static const char libc_files_text_277[] = "#ifndef _SYS_UIO_H\n#define _SYS_UIO_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n#define __NEED_ssize_t\n#define __NEED_struct_iovec\n\n#if defined(_GNU_SOURCE)"
     " || defined(_BSD_SOURCE)\n#define __NEED_off_t\n#endif\n\n#ifdef _GNU_SOURCE\n#define __NEED_pid_t\n#endif\n\n#include <bits/alltypes.h>\n\n#define UIO_MAXIOV 1024\n\nssize_t readv (int, const struct iovec *, int"
     ");\nssize_t writev (int, const struct iovec *, int);\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\nssize_t preadv (int, const struct iovec *, int, off_t);\nssize_t pwritev (int, const struct iovec *"
     ", int, off_t);\n#if defined(_LARGEFILE64_SOURCE) || defined(_GNU_SOURCE)\n#define preadv64 preadv\n#define pwritev64 pwritev\n#define off64_t off_t\n#endif\n#endif\n\n#ifdef __wasilibc_unmodified_upstream // "
@@ -3170,28 +3193,28 @@ static const char libc_files_text_276[] = "#ifndef _SYS_UIO_H\n#define _SYS_UIO_
     "PEND 0x00000020\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/un.h
-static const char libc_files_text_277[] = "#ifndef\t_SYS_UN_H\n#define\t_SYS_UN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_sa_family_t\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define __NEED_size_t\n#e"
+static const char libc_files_text_278[] = "#ifndef\t_SYS_UN_H\n#define\t_SYS_UN_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_sa_family_t\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define __NEED_size_t\n#e"
     "ndif\n\n#include <bits/alltypes.h>\n\n#ifdef __wasilibc_unmodified_upstream /* WASI has no UNIX-domain sockets */\nstruct sockaddr_un {\n\tsa_family_t sun_family;\n\tchar sun_path[108];\n};\n#else\n#include <__st"
     "ruct_sockaddr_un.h>\n#endif\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#ifdef __wasilibc_unmodified_upstream /* Declare strlen with the same attributes as <string.h> uses */\nsize_t strlen(const "
     "char *);\n#else\nsize_t strlen(const char *) __attribute__((__nothrow__, __leaf__, __pure__, __nonnull__(1)));\n#endif\n#define SUN_LEN(s) (2+strlen((s)->sun_path))\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#e"
     "ndif\n";
 
 // include/sys/user.h
-static const char libc_files_text_278[] = "#ifndef _SYS_USER_H\n#define _SYS_USER_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <limits.h>\n#include <stdint.h>\n#include <unistd.h>\n\n#include <bits/alltypes.h>\n\n#undef __WORDSIZE\n#if __LONG_MA"
+static const char libc_files_text_279[] = "#ifndef _SYS_USER_H\n#define _SYS_USER_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <limits.h>\n#include <stdint.h>\n#include <unistd.h>\n\n#include <bits/alltypes.h>\n\n#undef __WORDSIZE\n#if __LONG_MA"
     "X == 0x7fffffffL\n#define __WORDSIZE 32\n#else\n#define __WORDSIZE 64\n#endif\n\n#include <bits/user.h>\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/utsname.h
-static const char libc_files_text_279[] = "#ifndef\t_SYS_UTSNAME_H\n#define\t_SYS_UTSNAME_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\nstruct utsname {\n\tchar sysname[65];\n\tchar nodename[65];\n\tchar release[65];\n\tchar version[6"
+static const char libc_files_text_280[] = "#ifndef\t_SYS_UTSNAME_H\n#define\t_SYS_UTSNAME_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\nstruct utsname {\n\tchar sysname[65];\n\tchar nodename[65];\n\tchar release[65];\n\tchar version[6"
     "5];\n\tchar machine[65];\n#ifdef _GNU_SOURCE\n\tchar domainname[65];\n#else\n\tchar __domainname[65];\n#endif\n};\n\nint uname (struct utsname *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/sys/vfs.h
-static const char libc_files_text_280[] = "#include <sys/statfs.h>\n";
+static const char libc_files_text_281[] = "#include <sys/statfs.h>\n";
 
 // include/sys/vt.h
-static const char libc_files_text_281[] = "#include <bits/vt.h>\n";
+static const char libc_files_text_282[] = "#include <bits/vt.h>\n";
 
 // include/sys/wait.h
-static const char libc_files_text_282[] = "#ifndef\t_SYS_WAIT_H\n#define\t_SYS_WAIT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_pid_t\n#define __NEED_id_t\n#include <bits/alltypes.h>\n\ntypedef enum {\n\tP_ALL = 0,\n\t"
+static const char libc_files_text_283[] = "#ifndef\t_SYS_WAIT_H\n#define\t_SYS_WAIT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_pid_t\n#define __NEED_id_t\n#include <bits/alltypes.h>\n\ntypedef enum {\n\tP_ALL = 0,\n\t"
     "P_PID = 1,\n\tP_PGID = 2,\n\tP_PIDFD = 3\n} idtype_t;\n\npid_t wait (int *);\npid_t waitpid (pid_t, int *, int );\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) \\\n || defined(_XOPEN_SOURCE) || define"
     "d(_GNU_SOURCE) \\\n || defined(_BSD_SOURCE)\n#include <signal.h>\nint waitid (idtype_t, id_t, siginfo_t *, int);\n#endif\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#include <sys/resource.h>\npid_t wa"
     "it3 (int *, int, struct rusage *);\npid_t wait4 (pid_t, int *, int, struct rusage *);\n#endif\n\n#define WNOHANG    1\n#define WUNTRACED  2\n\n#define WSTOPPED   2\n#define WEXITED    4\n#define WCONTINUED 8\n#"
@@ -3201,14 +3224,14 @@ static const char libc_files_text_282[] = "#ifndef\t_SYS_WAIT_H\n#define\t_SYS_W
     "if\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/sys/xattr.h
-static const char libc_files_text_283[] = "#ifndef\t_SYS_XATTR_H\n#define\t_SYS_XATTR_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_ssize_t\n#define __NEED_size_t\n#include <bits/alltypes.h>\n\n#define XATTR_CREATE 1\n#define XATTR_REPLACE "
+static const char libc_files_text_284[] = "#ifndef\t_SYS_XATTR_H\n#define\t_SYS_XATTR_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define __NEED_ssize_t\n#define __NEED_size_t\n#include <bits/alltypes.h>\n\n#define XATTR_CREATE 1\n#define XATTR_REPLACE "
     "2\n\nssize_t getxattr(const char *, const char *, void *, size_t);\nssize_t lgetxattr(const char *, const char *, void *, size_t);\nssize_t fgetxattr(int, const char *, void *, size_t);\nssize_t listxattr("
     "const char *, char *, size_t);\nssize_t llistxattr(const char *, char *, size_t);\nssize_t flistxattr(int, char *, size_t);\nint setxattr(const char *, const char *, const void *, size_t, int);\nint lsetx"
     "attr(const char *, const char *, const void *, size_t, int);\nint fsetxattr(int, const char *, const void *, size_t, int);\nint removexattr(const char *, const char *);\nint lremovexattr(const char *, co"
     "nst char *);\nint fremovexattr(int, const char *);\n\n#define __UAPI_DEF_XATTR        0\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/syscall.h
-static const char libc_files_text_284[] = "#ifdef __wasilibc_unmodified_upstream\n#ifndef _INTERNAL_SYSCALL_H\n#define _INTERNAL_SYSCALL_H\n\n#include <features.h>\n#include <errno.h>\n#include <sys/syscall.h>\n#include \"syscall_arch.h\"\n\n#ifndef SYSC"
+static const char libc_files_text_285[] = "#ifdef __wasilibc_unmodified_upstream\n#ifndef _INTERNAL_SYSCALL_H\n#define _INTERNAL_SYSCALL_H\n\n#include <features.h>\n#include <errno.h>\n#include <sys/syscall.h>\n#include \"syscall_arch.h\"\n\n#ifndef SYSC"
     "ALL_RLIM_INFINITY\n#define SYSCALL_RLIM_INFINITY (~0ULL)\n#endif\n\n#ifndef SYSCALL_MMAP2_UNIT\n#define SYSCALL_MMAP2_UNIT 4096ULL\n#endif\n\n#ifndef __SYSCALL_LL_PRW\n#define __SYSCALL_LL_PRW(x) __SYSCALL_LL_"
     "O(x)\n#endif\n\n#ifndef __scc\n#define __scc(X) ((long) (X))\ntypedef long syscall_arg_t;\n#endif\n\nhidden long __syscall_ret(unsigned long),\n\t__syscall_cp(syscall_arg_t, syscall_arg_t, syscall_arg_t, syscal"
     "l_arg_t,\n\t             syscall_arg_t, syscall_arg_t, syscall_arg_t);\n\n#define __syscall1(n,a) __syscall1(n,__scc(a))\n#define __syscall2(n,a,b) __syscall2(n,__scc(a),__scc(b))\n#define __syscall3(n,a,b,"
@@ -3269,15 +3292,15 @@ static const char libc_files_text_284[] = "#ifdef __wasilibc_unmodified_upstream
     "], unsigned);\n\nhidden void *__vdsosym(const char *, const char *);\n\n#endif\n#endif\n";
 
 // include/syscall_arch.h
-static const char libc_files_text_285[] = "";
+static const char libc_files_text_286[] = "";
 
 // include/sysexits.h
-static const char libc_files_text_286[] = "#ifndef\t_SYSEXITS_H\n#define _SYSEXITS_H\n#define EX_OK 0\n#define EX__BASE 64\n#define EX_USAGE 64\n#define EX_DATAERR 65\n#define EX_NOINPUT 66\n#define EX_NOUSER 67\n#define EX_NOHOST 68\n#define EX_UNAVAIL"
+static const char libc_files_text_287[] = "#ifndef\t_SYSEXITS_H\n#define _SYSEXITS_H\n#define EX_OK 0\n#define EX__BASE 64\n#define EX_USAGE 64\n#define EX_DATAERR 65\n#define EX_NOINPUT 66\n#define EX_NOUSER 67\n#define EX_NOHOST 68\n#define EX_UNAVAIL"
     "ABLE 69\n#define EX_SOFTWARE 70\n#define EX_OSERR 71\n#define EX_OSFILE 72\n#define EX_CANTCREAT 73\n#define EX_IOERR 74\n#define EX_TEMPFAIL 75\n#define EX_PROTOCOL 76\n#define EX_NOPERM 77\n#define EX_CONFIG"
     " 78\n#define EX__MAX 78\n#endif\n";
 
 // include/syslog.h
-static const char libc_files_text_287[] = "#ifndef _SYSLOG_H\n#define _SYSLOG_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define LOG_EMERG   0\n#define LOG_ALERT   1\n#define LOG_CRIT    2\n#define LOG_ERR     3\n#define LOG_"
+static const char libc_files_text_288[] = "#ifndef _SYSLOG_H\n#define _SYSLOG_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define LOG_EMERG   0\n#define LOG_ALERT   1\n#define LOG_CRIT    2\n#define LOG_ERR     3\n#define LOG_"
     "WARNING 4\n#define LOG_NOTICE  5\n#define LOG_INFO    6\n#define LOG_DEBUG   7\n\n#define LOG_PRIMASK 7\n#define LOG_PRI(p) ((p)&LOG_PRIMASK)\n#define\tLOG_MAKEPRI(f, p) ((f)|(p))\n\n#define LOG_MASK(p) (1<<(p)"
     ")\n#define LOG_UPTO(p) ((1<<((p)+1))-1)\n\n#define LOG_KERN     (0<<3)\n#define LOG_USER     (1<<3)\n#define LOG_MAIL     (2<<3)\n#define LOG_DAEMON   (3<<3)\n#define LOG_AUTH     (4<<3)\n#define LOG_SYSLOG  "
     " (5<<3)\n#define LOG_LPR      (6<<3)\n#define LOG_NEWS     (7<<3)\n#define LOG_UUCP     (8<<3)\n#define LOG_CRON     (9<<3)\n#define\tLOG_AUTHPRIV (10<<3)\n#define\tLOG_FTP      (11<<3)\n\n#define LOG_LOCAL0   "
@@ -3293,19 +3316,19 @@ static const char libc_files_text_287[] = "#ifndef _SYSLOG_H\n#define _SYSLOG_H\
     "al5\", LOG_LOCAL5 }, \\\n\t{ \"local6\", LOG_LOCAL6 }, { \"local7\", LOG_LOCAL7 }, { 0, -1 } })\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/tar.h
-static const char libc_files_text_288[] = "#ifndef\t_TAR_H\n#define\t_TAR_H\n\n#define TSUID   04000\n#define TSGID   02000\n#define TSVTX   01000\n#define TUREAD  00400\n#define TUWRITE 00200\n#define TUEXEC  00100\n#define TGREAD  00040\n#define TGWRITE"
+static const char libc_files_text_289[] = "#ifndef\t_TAR_H\n#define\t_TAR_H\n\n#define TSUID   04000\n#define TSGID   02000\n#define TSVTX   01000\n#define TUREAD  00400\n#define TUWRITE 00200\n#define TUEXEC  00100\n#define TGREAD  00040\n#define TGWRITE"
     " 00020\n#define TGEXEC  00010\n#define TOREAD  00004\n#define TOWRITE 00002\n#define TOEXEC  00001\n\n#define REGTYPE  '0'\n#define AREGTYPE '\\0'\n#define LNKTYPE  '1'\n#define SYMTYPE  '2'\n#define CHRTYPE  '3"
     "'\n#define BLKTYPE  '4'\n#define DIRTYPE  '5'\n#define FIFOTYPE '6'\n#define CONTTYPE '7'\n\n#define TMAGIC \"ustar\"\n#define TMAGLEN 6\n\n#define TVERSION \"00\"\n#define TVERSLEN 2\n\n#endif\n";
 
 // include/termios.h
-static const char libc_files_text_289[] = "#ifndef\t_TERMIOS_H\n#define\t_TERMIOS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_pid_t\n#define __NEED_struct_winsize\n\n#include <bits/alltypes.h>\n\ntypedef unsigned c"
+static const char libc_files_text_290[] = "#ifndef\t_TERMIOS_H\n#define\t_TERMIOS_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_pid_t\n#define __NEED_struct_winsize\n\n#include <bits/alltypes.h>\n\ntypedef unsigned c"
     "har cc_t;\ntypedef unsigned int speed_t;\ntypedef unsigned int tcflag_t;\n\n#define NCCS 32\n\n#include <bits/termios.h>\n\nspeed_t cfgetospeed (const struct termios *);\nspeed_t cfgetispeed (const struct term"
     "ios *);\nint cfsetospeed (struct termios *, speed_t);\nint cfsetispeed (struct termios *, speed_t);\n\nint tcgetattr (int, struct termios *);\nint tcsetattr (int, int, const struct termios *);\n\nint tcgetwi"
     "nsize (int, struct winsize *);\nint tcsetwinsize (int, const struct winsize *);\n\nint tcsendbreak (int, int);\nint tcdrain (int);\nint tcflush (int, int);\nint tcflow (int, int);\n\npid_t tcgetsid (int);\n\n#i"
     "f defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\nvoid cfmakeraw(struct termios *);\nint cfsetspeed(struct termios *, speed_t);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/tgmath.h
-static const char libc_files_text_290[] = "#ifndef _TGMATH_H\n#define _TGMATH_H\n\n/*\nthe return types are only correct with gcc (__GNUC__)\notherwise they are long double or long double complex\n\nthe long double version of a function is never chos"
+static const char libc_files_text_291[] = "#ifndef _TGMATH_H\n#define _TGMATH_H\n\n/*\nthe return types are only correct with gcc (__GNUC__)\notherwise they are long double or long double complex\n\nthe long double version of a function is never chos"
     "en when\nsizeof(double) == sizeof(long double)\n(but the return type is set correctly with gcc)\n*/\n\n#include <math.h>\n#include <complex.h>\n\n#define __IS_FP(x) (sizeof((x)+1ULL) == sizeof((x)+1.0f))\n#def"
     "ine __IS_CX(x) (__IS_FP(x) && sizeof(x) == sizeof((x)+I))\n#define __IS_REAL(x) (__IS_FP(x) && 2*sizeof(x) == sizeof((x)+I))\n\n#define __FLT(x) (__IS_REAL(x) && sizeof(x) == sizeof(float))\n#define __LDB"
     "L(x) (__IS_REAL(x) && sizeof(x) == sizeof(long double) && sizeof(long double) != sizeof(double))\n\n#define __FLTCX(x) (__IS_CX(x) && sizeof(x) == sizeof(float complex))\n#define __DBLCX(x) (__IS_CX(x) &"
@@ -3350,7 +3373,7 @@ static const char libc_files_text_290[] = "#ifndef _TGMATH_H\n#define _TGMATH_H\
     "x))\n#define tanh(x)         __tg_real_complex(tanh, (x))\n#define tgamma(x)       __tg_real(tgamma, (x))\n#define trunc(x)        __tg_real(trunc, (x))\n\n#endif\n";
 
 // include/threads.h
-static const char libc_files_text_291[] = "#ifndef _THREADS_H\n#define _THREADS_H\n\n#include <features.h>\n#include <time.h>\n\n#ifdef __cplusplus\nextern \"C\" {\ntypedef unsigned long thrd_t;\n#else\ntypedef struct __pthread *thrd_t;\n#define thread_loc"
+static const char libc_files_text_292[] = "#ifndef _THREADS_H\n#define _THREADS_H\n\n#include <features.h>\n#include <time.h>\n\n#ifdef __cplusplus\nextern \"C\" {\ntypedef unsigned long thrd_t;\n#else\ntypedef struct __pthread *thrd_t;\n#define thread_loc"
     "al _Thread_local\n#endif\n\ntypedef int once_flag;\ntypedef unsigned tss_t;\ntypedef int (*thrd_start_t)(void *);\ntypedef void (*tss_dtor_t)(void *);\n\n#define __NEED_cnd_t\n#define __NEED_mtx_t\n\n#include <b"
     "its/alltypes.h>\n\n#define TSS_DTOR_ITERATIONS 4\n\nenum {\n\tthrd_success  = 0,\n\tthrd_busy     = 1,\n\tthrd_error    = 2,\n\tthrd_nomem    = 3,\n\tthrd_timedout = 4,\n};\n\nenum {\n\tmtx_plain     = 0,\n\tmtx_recursive"
     " = 1,\n\tmtx_timed     = 2,\n};\n\n#define ONCE_FLAG_INIT 0\n\nint thrd_create(thrd_t *, thrd_start_t, void *);\n_Noreturn void thrd_exit(int);\n\nint thrd_detach(thrd_t);\nint thrd_join(thrd_t, int *);\n\nint thr"
@@ -3361,7 +3384,7 @@ static const char libc_files_text_291[] = "#ifndef _THREADS_H\n#define _THREADS_
     "REDIR_TIME64\n__REDIR(thrd_sleep, __thrd_sleep_time64);\n__REDIR(mtx_timedlock, __mtx_timedlock_time64);\n__REDIR(cnd_timedwait, __cnd_timedwait_time64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/time.h
-static const char libc_files_text_292[] = "#ifndef\t_TIME_H\n#define _TIME_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >= 201"
+static const char libc_files_text_293[] = "#ifndef\t_TIME_H\n#define _TIME_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#ifdef __wasilibc_unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >= 201"
     "103L\n#define NULL nullptr\n#elif defined(__cplusplus)\n#define NULL 0L\n#else\n#define NULL ((void*)0)\n#endif\n#else\n#define __need_NULL\n#include <stddef.h>\n#endif\n\n\n#define __NEED_size_t\n#define __NEED_ti"
     "me_t\n#define __NEED_clock_t\n#define __NEED_struct_timespec\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) \\\n || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) \\\n || defined(_BSD_SOURCE)\n#defi"
     "ne __NEED_clockid_t\n#define __NEED_timer_t\n#define __NEED_pid_t\n#define __NEED_locale_t\n#endif\n\n#include <bits/alltypes.h>\n\n#if defined(_BSD_SOURCE) || defined(_GNU_SOURCE)\n#define __tm_gmtoff tm_gmto"
@@ -3392,21 +3415,21 @@ static const char libc_files_text_292[] = "#ifndef\t_TIME_H\n#define _TIME_H\n\n
     ", __timer_gettime64);\n#endif\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n__REDIR(stime, __stime64);\n__REDIR(timegm, __timegm_time64);\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n\n#endif\n";
 
 // include/uchar.h
-static const char libc_files_text_293[] = "#ifndef _UCHAR_H\n#define _UCHAR_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#if __cplusplus < 201103L\ntypedef unsigned short char16_t;\ntypedef unsigned char32_t;\n#endif\n\n#define __NEED_mbstate_t\n#defin"
+static const char libc_files_text_294[] = "#ifndef _UCHAR_H\n#define _UCHAR_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#if __cplusplus < 201103L\ntypedef unsigned short char16_t;\ntypedef unsigned char32_t;\n#endif\n\n#define __NEED_mbstate_t\n#defin"
     "e __NEED_size_t\n\n#include <features.h>\n#include <bits/alltypes.h>\n\nsize_t c16rtomb(char *__restrict, char16_t, mbstate_t *__restrict);\nsize_t mbrtoc16(char16_t *__restrict, const char *__restrict, siz"
     "e_t, mbstate_t *__restrict);\n\nsize_t c32rtomb(char *__restrict, char32_t, mbstate_t *__restrict);\nsize_t mbrtoc32(char32_t *__restrict, const char *__restrict, size_t, mbstate_t *__restrict);\n\n#ifdef "
     "__cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/ucontext.h
-static const char libc_files_text_294[] = "#ifndef _UCONTEXT_H\n#define _UCONTEXT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <signal.h>\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define NGREG (sizeof(gregs"
+static const char libc_files_text_295[] = "#ifndef _UCONTEXT_H\n#define _UCONTEXT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#include <signal.h>\n\n#if defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define NGREG (sizeof(gregs"
     "et_t)/sizeof(greg_t))\n#endif\n\nstruct __ucontext;\n\nint  getcontext(struct __ucontext *);\nvoid makecontext(struct __ucontext *, void (*)(), int, ...);\nint  setcontext(const struct __ucontext *);\nint  sw"
     "apcontext(struct __ucontext *, const struct __ucontext *);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/ulimit.h
-static const char libc_files_text_295[] = "#ifndef _ULIMIT_H\n#define _ULIMIT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define UL_GETFSIZE 1\n#define UL_SETFSIZE 2\n\nlong ulimit (int, ...);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
+static const char libc_files_text_296[] = "#ifndef _ULIMIT_H\n#define _ULIMIT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define UL_GETFSIZE 1\n#define UL_SETFSIZE 2\n\nlong ulimit (int, ...);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/unistd.h
-static const char libc_files_text_296[] = "#ifndef\t_UNISTD_H\n#define\t_UNISTD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define STDIN_FILENO  0\n#define STDOUT_FILENO 1\n#define STDERR_FILENO 2\n\n#ifdef __wasilibc_unmodifie"
+static const char libc_files_text_297[] = "#ifndef\t_UNISTD_H\n#define\t_UNISTD_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define STDIN_FILENO  0\n#define STDOUT_FILENO 1\n#define STDERR_FILENO 2\n\n#ifdef __wasilibc_unmodifie"
     "d_upstream /* Use alternate WASI libc headers */\n#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n#define SEEK_DATA 3\n#define SEEK_HOLE 4\n#else\n#include <__header_unistd.h>\n#endif\n\n#ifdef __wa"
     "silibc_unmodified_upstream /* Use the compiler's definition of NULL */\n#if __cplusplus >= 201103L\n#define NULL nullptr\n#elif defined(__cplusplus)\n#define NULL 0L\n#else\n#define NULL ((void*)0)\n#endif\n#"
     "else\n#define __need_NULL\n#include <stddef.h>\n#endif\n\n#define __NEED_size_t\n#define __NEED_ssize_t\n#define __NEED_uid_t\n#define __NEED_gid_t\n#define __NEED_off_t\n#define __NEED_pid_t\n#define __NEED_int"
@@ -3498,18 +3521,18 @@ static const char libc_files_text_296[] = "#ifndef\t_UNISTD_H\n#define\t_UNISTD_
     "9\n#define _CS_POSIX_V7_THREADS_CFLAGS\t1150\n#define _CS_POSIX_V7_THREADS_LDFLAGS\t1151\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/utime.h
-static const char libc_files_text_297[] = "#ifndef\t_UTIME_H\n#define\t_UTIME_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n\n#include <bits/alltypes.h>\n\nstruct utimbuf {\n\ttime_t actime;\n\ttime_t modtime;\n}"
+static const char libc_files_text_298[] = "#ifndef\t_UTIME_H\n#define\t_UTIME_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_time_t\n\n#include <bits/alltypes.h>\n\nstruct utimbuf {\n\ttime_t actime;\n\ttime_t modtime;\n}"
     ";\n\nint utime (const char *, const struct utimbuf *);\n\n#if _REDIR_TIME64\n__REDIR(utime, __utime64);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/utmp.h
-static const char libc_files_text_298[] = "#ifndef _UTMP_H\n#define _UTMP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <utmpx.h>\n\n#define ACCOUNTING 9\n#define UT_NAMESIZE 32\n#define UT_HOSTSIZE 256\n#define UT_LINESIZE 32\n\nstruct lastlog "
+static const char libc_files_text_299[] = "#ifndef _UTMP_H\n#define _UTMP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <utmpx.h>\n\n#define ACCOUNTING 9\n#define UT_NAMESIZE 32\n#define UT_HOSTSIZE 256\n#define UT_LINESIZE 32\n\nstruct lastlog "
     "{\n\ttime_t ll_time;\n\tchar ll_line[UT_LINESIZE];\n\tchar ll_host[UT_HOSTSIZE];\n};\n\n#define ut_time ut_tv.tv_sec\n#define ut_name ut_user\n#define ut_addr ut_addr_v6[0]\n#define utmp utmpx\n#define e_exit __e_"
     "exit\n#define e_termination __e_termination\n\nvoid         endutent(void);\nstruct utmp *getutent(void);\nstruct utmp *getutid(const struct utmp *);\nstruct utmp *getutline(const struct utmp *);\nstruct utm"
     "p *pututline(const struct utmp *);\nvoid         setutent(void);\n\nvoid updwtmp(const char *, const struct utmp *);\nint utmpname(const char *);\n\nint login_tty(int);\n\n#define _PATH_UTMP \"/dev/null/utmp\"\n"
     "#define _PATH_WTMP \"/dev/null/wtmp\"\n\n#define UTMP_FILE _PATH_UTMP\n#define WTMP_FILE _PATH_WTMP\n#define UTMP_FILENAME _PATH_UTMP\n#define WTMP_FILENAME _PATH_WTMP\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/utmpx.h
-static const char libc_files_text_299[] = "#ifndef _UTMPX_H\n#define _UTMPX_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_pid_t\n#define __NEED_time_t\n#define __NEED_suseconds_t\n#define __NEED_struct_timeval\n\n#"
+static const char libc_files_text_300[] = "#ifndef _UTMPX_H\n#define _UTMPX_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_pid_t\n#define __NEED_time_t\n#define __NEED_suseconds_t\n#define __NEED_struct_timeval\n\n#"
     "include <bits/alltypes.h>\n\nstruct utmpx {\n\tshort ut_type;\n\tshort __ut_pad1;\n\tpid_t ut_pid;\n\tchar ut_line[32];\n\tchar ut_id[4];\n\tchar ut_user[32];\n\tchar ut_host[256];\n\tstruct {\n\t\tshort __e_termination;\n"
     "\t\tshort __e_exit;\n\t} ut_exit;\n#if __BYTE_ORDER == 1234\n\tint ut_session, __ut_pad2;\n#else\n\tint __ut_pad2, ut_session;\n#endif\n\tstruct timeval ut_tv;\n\tunsigned ut_addr_v6[4];\n\tchar __unused[20];\n};\n\nvoid"
     "          endutxent(void);\nstruct utmpx *getutxent(void);\nstruct utmpx *getutxid(const struct utmpx *);\nstruct utmpx *getutxline(const struct utmpx *);\nstruct utmpx *pututxline(const struct utmpx *);\n"
@@ -3518,17 +3541,17 @@ static const char libc_files_text_299[] = "#ifndef _UTMPX_H\n#define _UTMPX_H\n\
     "_PROCESS   6\n#define USER_PROCESS    7\n#define DEAD_PROCESS    8\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/values.h
-static const char libc_files_text_300[] = "#ifndef _VALUES_H\n#define _VALUES_H\n\n#include <limits.h>\n\n#define CHARBITS   (sizeof(char)   * 8)\n#define SHORTBITS  (sizeof(short)  * 8)\n#define INTBITS    (sizeof(int)    * 8)\n#define LONGBITS   (si"
+static const char libc_files_text_301[] = "#ifndef _VALUES_H\n#define _VALUES_H\n\n#include <limits.h>\n\n#define CHARBITS   (sizeof(char)   * 8)\n#define SHORTBITS  (sizeof(short)  * 8)\n#define INTBITS    (sizeof(int)    * 8)\n#define LONGBITS   (si"
     "zeof(long)   * 8)\n#define PTRBITS    (sizeof(char *) * 8)\n#define DOUBLEBITS (sizeof(double) * 8)\n#define FLOATBITS  (sizeof(float)  * 8)\n\n#define MINSHORT SHRT_MIN\n#define MININT   INT_MIN\n#define MI"
     "NLONG  LONG_MIN\n\n#define MAXSHORT SHRT_MAX\n#define MAXINT   INT_MAX\n#define MAXLONG  LONG_MAX\n\n#define HIBITS   MINSHORT\n#define HIBITL   MINLONG\n\n#include <float.h>\n\n#define MAXDOUBLE DBL_MAX\n#undef "
     " MAXFLOAT\n#define MAXFLOAT  FLT_MAX\n#define MINDOUBLE DBL_MIN\n#define MINFLOAT  FLT_MIN\n#define DMINEXP   DBL_MIN_EXP\n#define FMINEXP   FLT_MIN_EXP\n#define DMAXEXP   DBL_MAX_EXP\n#define FMAXEXP   FLT_"
     "MAX_EXP\n\n#define BITSPERBYTE CHAR_BIT\n\n#endif\n";
 
 // include/wait.h
-static const char libc_files_text_301[] = "#warning redirecting incorrect #include <wait.h> to <sys/wait.h>\n#include <sys/wait.h>\n";
+static const char libc_files_text_302[] = "#warning redirecting incorrect #include <wait.h> to <sys/wait.h>\n#include <sys/wait.h>\n";
 
 // include/wasi/__generated_wasip2.h
-static const char libc_files_text_302[] = "// Generated by `wit-bindgen` 0.63.0. DO NOT EDIT!\n#ifndef __BINDINGS_WASIP2_H\n#define __BINDINGS_WASIP2_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <st"
+static const char libc_files_text_303[] = "// Generated by `wit-bindgen` 0.63.0. DO NOT EDIT!\n#ifndef __BINDINGS_WASIP2_H\n#define __BINDINGS_WASIP2_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <st"
     "ddef.h>\n\ntypedef struct wasip2_string_t {\n  uint8_t*ptr;\n  size_t len;\n} wasip2_string_t;\n\ntypedef struct {\n  wasip2_string_t f0;\n  wasip2_string_t f1;\n} wasip2_tuple2_string_string_t;\n\ntypedef struct"
     " {\n  wasip2_tuple2_string_string_t *ptr;\n  size_t len;\n} wasip2_list_tuple2_string_string_t;\n\ntypedef struct {\n  wasip2_string_t *ptr;\n  size_t len;\n} wasip2_list_string_t;\n\ntypedef struct {\n  bool is"
     "_some;\n  wasip2_string_t val;\n} wasip2_option_string_t;\n\ntypedef struct {\n  bool is_err;\n} exit_result_void_void_t;\n\ntypedef struct io_error_own_error_t {\n  int32_t __handle;\n} io_error_own_error_t;\n\n"
@@ -4079,7 +4102,7 @@ static const char libc_files_text_302[] = "// Generated by `wit-bindgen` 0.63.0.
     "t`, deallocating\n// the memory behind the string.\nvoid wasip2_string_free(wasip2_string_t *ret);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/wasi/__generated_wasip3.h
-static const char libc_files_text_303[] = "// Generated by `wit-bindgen` 0.63.0. DO NOT EDIT!\n#ifndef __BINDINGS_WASIP3_H\n#define __BINDINGS_WASIP3_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <st"
+static const char libc_files_text_304[] = "// Generated by `wit-bindgen` 0.63.0. DO NOT EDIT!\n#ifndef __BINDINGS_WASIP3_H\n#define __BINDINGS_WASIP3_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <st"
     "ddef.h>\n\ntypedef struct wasip3_string_t {\n  uint8_t*ptr;\n  size_t len;\n} wasip3_string_t;\n\n// Async Helper Functions\n\ntypedef uint32_t wasip3_subtask_status_t;\ntypedef uint32_t wasip3_subtask_t;\n#defi"
     "ne WASIP3_SUBTASK_STATE(status) ((wasip3_subtask_state_t) ((status) & 0xf))\n#define WASIP3_SUBTASK_HANDLE(status) ((wasip3_subtask_t) ((status) >> 4))\n\ntypedef enum wasip3_subtask_state {\n  WASIP3_SUB"
     "TASK_STARTING,\n  WASIP3_SUBTASK_STARTED,\n  WASIP3_SUBTASK_RETURNED,\n  WASIP3_SUBTASK_STARTED_CANCELLED,\n  WASIP3_SUBTASK_RETURNED_CANCELLED,\n} wasip3_subtask_state_t;\n\nwasip3_subtask_status_t wasip3_s"
@@ -4588,7 +4611,7 @@ static const char libc_files_text_303[] = "// Generated by `wit-bindgen` 0.63.0.
     "locating\n// the memory behind the string.\nvoid wasip3_string_free(wasip3_string_t *ret);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/wasi/__generated_webp2.h
-static const char libc_files_text_304[] = "// Generated by `wit-bindgen` 0.63.0. DO NOT EDIT!\n#ifndef __BINDINGS_WEBP2_H\n#define __BINDINGS_WEBP2_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <stdd"
+static const char libc_files_text_305[] = "// Generated by `wit-bindgen` 0.63.0. DO NOT EDIT!\n#ifndef __BINDINGS_WEBP2_H\n#define __BINDINGS_WEBP2_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <stdint.h>\n#include <stdbool.h>\n#include <stdd"
     "ef.h>\n\ntypedef struct webp2_string_t {\n  uint8_t*ptr;\n  size_t len;\n} webp2_string_t;\n\ntypedef struct webp2_own_performance_t {\n  int32_t __handle;\n} webp2_own_performance_t;\n\ntypedef struct webp2_bor"
     "row_performance_t {\n  int32_t __handle;\n} webp2_borrow_performance_t;\n\ntypedef struct webp2_own_date_t {\n  int32_t __handle;\n} webp2_own_date_t;\n\ntypedef struct webp2_borrow_date_t {\n  int32_t __handl"
     "e;\n} webp2_borrow_date_t;\n\ntypedef struct {\n  bool is_some;\n  webp2_string_t val;\n} webp2_option_string_t;\n\ntypedef struct webp2_new_error_options_t {\n  webp2_option_string_t   cause;\n} webp2_new_erro"
@@ -4616,7 +4639,7 @@ static const char libc_files_text_304[] = "// Generated by `wit-bindgen` 0.63.0.
     "string_free(webp2_string_t *ret);\n\n#ifdef __cplusplus\n}\n#endif\n#endif\n";
 
 // include/wasi/api.h
-static const char libc_files_text_305[] = "/**\n * <wasi/api.h>. This file contains declarations describing the WASI ABI\n * as of \"snapshot preview1\". It was originally auto-generated from\n * wasi_snapshot_preview1.witx, however WASI is in the "
+static const char libc_files_text_306[] = "/**\n * <wasi/api.h>. This file contains declarations describing the WASI ABI\n * as of \"snapshot preview1\". It was originally auto-generated from\n * wasi_snapshot_preview1.witx, however WASI is in the "
     "process of\n * transitioning to a new IDL and header file generator, and this file\n * is temporarily being manually maintained.\n *\n * @file\n * This file describes the [WASI] interface, consisting of fu"
     "nctions, types,\n * and defined values (macros).\n *\n * The interface described here is greatly inspired by [CloudABI]'s clean,\n * thoughtfully-designed, capability-oriented, POSIX-style API.\n *\n * [Clo"
     "udABI]: https://github.com/NuxiNL/cloudlibc\n * [WASI]: https://github.com/WebAssembly/WASI/\n */\n\n#ifndef __wasi_api_h\n#define __wasi_api_h\n\n#include <wasi/version.h>\n\n#if defined(__wasip1__)\n#include "
@@ -4624,7 +4647,7 @@ static const char libc_files_text_305[] = "/**\n * <wasi/api.h>. This file conta
     "rsion\"\n#endif\n\n#endif // __wasi_api_h\n";
 
 // include/wasi/descriptor_table.h
-static const char libc_files_text_306[] = "#ifndef DESCRIPTOR_TABLE_H\n#define DESCRIPTOR_TABLE_H\n\n#include <wasi/api.h>\n\n#ifndef __wasip1__\n\n#include <assert.h>\n#include <netinet/in.h>\n#include <stdlib.h>\n#include <string.h>\n#include <sys/stat"
+static const char libc_files_text_307[] = "#ifndef DESCRIPTOR_TABLE_H\n#define DESCRIPTOR_TABLE_H\n\n#include <wasi/api.h>\n\n#ifndef __wasip1__\n\n#include <assert.h>\n#include <netinet/in.h>\n#include <stdlib.h>\n#include <string.h>\n#include <sys/stat"
     ".h>\n#include <wasi/poll.h>\n\n#ifdef __wasip3__\n\n#include \"lock.h\"\n\n/// The stream is complete and no further operations are allowed on it.\n#define WASIP3_IO_DONE (1 << 0)\n/// An I/O operation, be it a "
     "read or write, is in flight.\n#define WASIP3_IO_INPROGRESS (1 << 1)\n/// The in-flight I/O operation is a zero-length operation. This means that if\n/// it's finished we expect that the next operation fi"
     "nishes immediately.\n#define WASIP3_IO_ZERO_INPROGRESS (1 << 2)\n/// A zero-sized in-flight I/O operation just finished so the next I/O op\n/// should finish immediately. If it doesn't it'll turn on the "
@@ -4701,11 +4724,11 @@ static const char libc_files_text_306[] = "#ifndef DESCRIPTOR_TABLE_H\n#define D
     "f // !__wasip1__\n\n#endif // DESCRIPTOR_TABLE_H\n";
 
 // include/wasi/file.h
-static const char libc_files_text_307[] = "#ifndef WASI_FILE_H\n#define WASI_FILE_H\n\n#include <wasi/version.h>\n\n#ifndef __wasip1__\n\n#include <wasi/api.h>\n\n// Adds a new file handle to the descriptor table, returning the new `fd`.\n// On failure,"
+static const char libc_files_text_308[] = "#ifndef WASI_FILE_H\n#define WASI_FILE_H\n\n#include <wasi/version.h>\n\n#ifndef __wasip1__\n\n#include <wasi/api.h>\n\n// Adds a new file handle to the descriptor table, returning the new `fd`.\n// On failure,"
     " releases the handle before returning -1.\nint __wasilibc_add_file(filesystem_own_descriptor_t file_handle, int oflag);\n\n#endif // __wasip2__\n\n#endif // WASI_FILE_H\n";
 
 // include/wasi/file_utils.h
-static const char libc_files_text_308[] = "#ifndef __wasi_file_utils_h\n#define __wasi_file_utils_h\n\n#include <wasi/version.h>\n\n#if defined(__wasip2__) || defined(__wasip3__)\n\n#include <assert.h>\n#include <dirent.h>\n#include <errno.h>\n#include "
+static const char libc_files_text_309[] = "#ifndef __wasi_file_utils_h\n#define __wasi_file_utils_h\n\n#include <wasi/version.h>\n\n#if defined(__wasip2__) || defined(__wasip3__)\n\n#include <assert.h>\n#include <dirent.h>\n#include <errno.h>\n#include "
     "<fcntl.h>\n#include <wasi/descriptor_table.h>\n#include <wasi/poll.h>\n#include <wasi/wasip2.h>\n\n#ifdef __wasip2__\n// Sets errno for a failed stream operation and releases its error resource.\nvoid __wasi"
     "libc_set_stream_errno(streams_own_error_t error);\n\n/// Handles a `wasi:io/streams.stream-error` for a `read`-style operation.\n///\n/// If the error indicates \"closed\" then 0 is returned to mean EOF. Ot"
     "herwise\n/// the last-operation-failed handle is closed and errno is set to the\n/// corresponding filesystem errno when available, else EIO.\nstatic inline int wasip2_handle_read_error(streams_stream_er"
@@ -4734,16 +4757,16 @@ static const char libc_files_text_308[] = "#ifndef __wasi_file_utils_h\n#define 
     "/ !__wasip2__\n\n#endif // __wasip2__ || __wasip3__\n\n#endif // __wasi_file_utils_h\n";
 
 // include/wasi/libc-busywait.h
-static const char libc_files_text_309[] = "#ifndef __wasi_libc_busywait_h\n#define __wasi_libc_busywait_h\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/// Enable busywait in futex on current thread.\nvoid __wasilibc_enable_futex_busywait_on_current_"
+static const char libc_files_text_310[] = "#ifndef __wasi_libc_busywait_h\n#define __wasi_libc_busywait_h\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/// Enable busywait in futex on current thread.\nvoid __wasilibc_enable_futex_busywait_on_current_"
     "thread(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif \n";
 
 // include/wasi/libc-environ-compat.h
-static const char libc_files_text_310[] = "// This header file is meant to be included withinin the body of a function\n// which uses `__environ`. Code using `__environ` expects it will be initialized\n// eagerly. `__wasilibc_environ` is initial"
+static const char libc_files_text_311[] = "// This header file is meant to be included withinin the body of a function\n// which uses `__environ`. Code using `__environ` expects it will be initialized\n// eagerly. `__wasilibc_environ` is initial"
     "ized lazily. Provide `__environ` as\n// an alias and arrange for the lazy initialization to be performed.\n\nextern char **__wasilibc_environ;\n\n__wasilibc_ensure_environ();\n\n#ifndef __wasilibc_environ\n#d"
     "efine __environ __wasilibc_environ\n#endif\n";
 
 // include/wasi/libc-environ.h
-static const char libc_files_text_311[] = "#ifndef __wasi_libc_environ_h\n#define __wasi_libc_environ_h\n\n/// This header file is a WASI-libc-specific interface, and is not needed by\n/// most programs. Most programs should just use the standard "
+static const char libc_files_text_312[] = "#ifndef __wasi_libc_environ_h\n#define __wasi_libc_environ_h\n\n/// This header file is a WASI-libc-specific interface, and is not needed by\n/// most programs. Most programs should just use the standard "
     "`getenv` and\n/// related APIs, which take care of all of the details automatically.\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n/// Initialize the global environment variable state. Only needs to be\n/// "
     "called once; most users should call `__wasilibc_ensure_environ` instead.\nvoid __wasilibc_initialize_environ(void);\n\n/// If `__wasilibc_initialize_environ` has not yet been called, call it.\nvoid __wasi"
     "libc_ensure_environ(void);\n\n/// De-initialize the global environment variable state, so that subsequent\n/// calls to `__wasilibc_ensure_environ` call `__wasilibc_initialize_environ`.\nvoid __wasilibc_d"
@@ -4752,7 +4775,7 @@ static const char libc_files_text_311[] = "#ifndef __wasi_libc_environ_h\n#defin
     "to happen lazily.\nchar **__wasilibc_get_environ(void);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/wasi/libc-find-relpath.h
-static const char libc_files_text_312[] = "#ifndef __wasi_libc_find_relpath_h\n#define __wasi_libc_find_relpath_h\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#ifndef __webp2__\n\n/**\n * Look up the given `path`, relative to the cwd, in the preopened"
+static const char libc_files_text_313[] = "#ifndef __wasi_libc_find_relpath_h\n#define __wasi_libc_find_relpath_h\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#ifndef __webp2__\n\n/**\n * Look up the given `path`, relative to the cwd, in the preopened"
     " directory\n * map. If a suitable entry is found, then the file descriptor for that entry\n * is returned. Additionally the absolute path of the directory's file\n * descriptor is returned in `abs_prefix"
     "` and the relative portion that needs\n * to be opened is stored in `*relative_path`.\n *\n * The `relative_path` argument must be a pointer to a buffer valid  for\n * `relative_path_len` bytes, and this "
     "may be used as storage for the relative\n * portion of the path being returned through `*relative_path`.\n *\n * See documentation on `__wasilibc_find_abspath` for more info about what the\n * paths look "
@@ -4771,7 +4794,7 @@ static const char libc_files_text_312[] = "#ifndef __wasi_libc_find_relpath_h\n#
     "splus\n}\n#endif\n\n#endif // !__webp2__\n\n#endif\n";
 
 // include/wasi/libc-nocwd.h
-static const char libc_files_text_313[] = "#ifndef __wasi_libc_nocwd_h\n#define __wasi_libc_nocwd_h\n\n/*\n * In order to support AT_FDCWD, we need to wrap the *at functions to handle\n * it by calling back into the non-at versions which perform li"
+static const char libc_files_text_314[] = "#ifndef __wasi_libc_nocwd_h\n#define __wasi_libc_nocwd_h\n\n/*\n * In order to support AT_FDCWD, we need to wrap the *at functions to handle\n * it by calling back into the non-at versions which perform li"
     "bpreopen\n * queries. These __wasilibc_nocwd_* forms are the underlying calls which\n * assume AT_FDCWD has already been resolved.\n */\n\n#define __need_size_t\n#include <__typedef_DIR.h>\n#include <__typed"
     "ef_mode_t.h>\n#include <__typedef_ssize_t.h>\n#include <stddef.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nstruct timespec;\nstruct stat;\nstruct dirent;\n\nint __wasilibc_nocwd___wasilibc_unlinkat(int, con"
     "st char *)\n    __attribute__((__warn_unused_result__));\nint __wasilibc_nocwd___wasilibc_rmdirat(int, const char *)\n    __attribute__((__warn_unused_result__));\nint __wasilibc_nocwd_linkat(int, const c"
@@ -4785,7 +4808,7 @@ static const char libc_files_text_313[] = "#ifndef __wasi_libc_nocwd_h\n#define 
     "st struct dirent **))\n    __attribute__((__warn_unused_result__));\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/wasi/libc.h
-static const char libc_files_text_314[] = "#ifndef __wasi_libc_h\n#define __wasi_libc_h\n\n#include <__struct_timespec.h>\n#include <__typedef_clockid_t.h>\n#include <__typedef_off_t.h>\n#include <unistd.h>\n#include <wasi/version.h>\n\n#ifdef __cplusp"
+static const char libc_files_text_315[] = "#ifndef __wasi_libc_h\n#define __wasi_libc_h\n\n#include <__struct_timespec.h>\n#include <__typedef_clockid_t.h>\n#include <__typedef_off_t.h>\n#include <unistd.h>\n#include <wasi/version.h>\n\n#ifdef __cplusp"
     "lus\nextern \"C\" {\n#endif\n\nstruct stat;\nstruct timespec;\n\n/// Populate libc's preopen tables. This is normally done automatically\n/// just before it's needed, however if you call `__wasi_fd_renumber` or"
     "\n/// `__wasi_fd_close` directly, and you need the preopens to be accurate\n/// afterward, you should call this before doing so.\nvoid __wasilibc_populate_preopens(void);\n\n/// Clear the set of preopens ("
     "and, on p2+, any other open file descriptors).\n///\n/// This is appropriate to call just prior to snapshotting the guest state so\n/// that it can be resumed on another runtime, in which case any\n/// pr"
@@ -4820,7 +4843,7 @@ static const char libc_files_text_314[] = "#ifndef __wasi_libc_h\n#define __wasi
     "ext_get(void);\nvoid __wasilibc_task_context_set(void *ctx);\n\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/wasi/poll.h
-static const char libc_files_text_315[] = "#ifndef WASI_POLL_H\n#define WASI_POLL_H\n\n#include <wasi/version.h>\n\n#ifndef __wasip1__\n\n#include <poll.h>\n#include <wasi/api.h>\n\n/// Opaque state that the `poll` function manages for itself.\ntypedef s"
+static const char libc_files_text_316[] = "#ifndef WASI_POLL_H\n#define WASI_POLL_H\n\n#include <wasi/version.h>\n\n#ifndef __wasip1__\n\n#include <poll.h>\n#include <wasi/api.h>\n\n/// Opaque state that the `poll` function manages for itself.\ntypedef s"
     "truct poll_state_t poll_state_t;\n\n/// Indicates that the `pollfd` which `state` refers to is ready with `events`.\n///\n/// If called during `poll_register` then `wasi:io/poll.poll` won't be invoked,\n//"
     "/ and otherwise sets the `revents` field after `poll` has run.\nvoid __wasilibc_poll_ready(poll_state_t *state, short events);\n\n#ifdef __wasip2__\n\n/// Adds the `pollable` to the `state` provided.\n///\n/"
     "// This will add a `pollable` to get passed to `wasi:io/poll.poll`. If that\n/// `pollable` becomes ready the `events` specified here will be used to set\n/// `revents` in the final `pollfd`.\n///\n/// Th"
@@ -4837,13 +4860,13 @@ static const char libc_files_text_315[] = "#ifndef WASI_POLL_H\n#define WASI_POL
     "endif // WASI_POLL_H\n";
 
 // include/wasi/report-error.h
-static const char libc_files_text_316[] = "#ifndef __WASI_REPORT_ERROR_H\n#define __WASI_REPORT_ERROR_H\n\n#include <features.h>\n#include <wasi/api.h>\n\n// Reports an error using the system's typical error output.\nhidden void __wasilibc_report_err"
+static const char libc_files_text_317[] = "#ifndef __WASI_REPORT_ERROR_H\n#define __WASI_REPORT_ERROR_H\n\n#include <features.h>\n#include <wasi/api.h>\n\n// Reports an error using the system's typical error output.\nhidden void __wasilibc_report_err"
     "or(const char* message);\nhidden void __wasilibc_report_errorf(const char *format, ...)\n    __attribute__((__format__(__printf__, 1, 2)));\n\n#ifdef WASILIBC_LOG_UNSUPPORTED_CALLS\n#define WASILIBC_LOG_UN"
     "SUPPORTED(name) __wasilibc_report_error(name \" is not supported\");\n#else\n#define WASILIBC_LOG_UNSUPPORTED(name)\n#endif\n\n#ifdef __webp2__\n// Reports an error to the console using webp2 bindings.\nvoid _"
     "_wasilibc_webp2_report_error(const char* message);\n#endif\n\n#endif // __WASI_REPORT_ERROR_H\n";
 
 // include/wasi/sockets_utils.h
-static const char libc_files_text_317[] = "#ifndef __wasi_sockets_utils_h\n#define __wasi_sockets_utils_h\n\n#include <netinet/in.h>\n#include <wasi/api.h>\n#include <wasi/descriptor_table.h>\n\n#if !defined(__wasip1__) && !defined(__webp2__)\n\n#if de"
+static const char libc_files_text_318[] = "#ifndef __wasi_sockets_utils_h\n#define __wasi_sockets_utils_h\n\n#include <netinet/in.h>\n#include <wasi/api.h>\n#include <wasi/descriptor_table.h>\n\n#if !defined(__wasip1__) && !defined(__webp2__)\n\n#if de"
     "fined(__wasip2__)\ntypedef network_error_code_t sockets_error_code_t;\ntypedef network_ip_address_family_t sockets_ip_address_family_t;\ntypedef network_ip_socket_address_t sockets_ip_socket_address_t;\nt"
     "ypedef network_ip_socket_address_t sockets_ip_socket_address_t;\ntypedef network_ip_address_t sockets_ip_address_t;\ntypedef network_ipv4_address_t sockets_ipv4_address_t;\ntypedef network_ipv6_address_t"
     " sockets_ipv6_address_t;\n\n#define sockets_error_code_t network_error_code_t\n#define sockets_ip_address_family_t network_ip_address_family_t\n#define sockets_ip_socket_address_t network_ip_socket_addres"
@@ -4864,11 +4887,11 @@ static const char libc_files_text_317[] = "#ifndef __wasi_sockets_utils_h\n#defi
     "e_entry_by_name(const char *name);\nconst service_entry_t *\n__wasilibc_get_service_entry_by_port(const uint16_t port);\n\n#endif // !__wasip1__ && !__webp2__\n\n#endif // __wasi_sockets_utils_h\n";
 
 // include/wasi/stdio.h
-static const char libc_files_text_318[] = "#ifndef WASI_STDIO_H\n#define WASI_STDIO_H\n\n#include <wasi/version.h>\n\n#ifndef __wasip1__\n\n/// Initialization hook which adds stdin/stdout/stderr fds to the descriptor\n/// table.\nint __wasilibc_init_st"
+static const char libc_files_text_319[] = "#ifndef WASI_STDIO_H\n#define WASI_STDIO_H\n\n#include <wasi/version.h>\n\n#ifndef __wasip1__\n\n/// Initialization hook which adds stdin/stdout/stderr fds to the descriptor\n/// table.\nint __wasilibc_init_st"
     "dio(void);\n\n#endif // not(__wasip1__)\n\n#endif // WASI_STDIO_H\n";
 
 // include/wasi/tcp.h
-static const char libc_files_text_319[] = "#ifndef WASI_TCP_H\n#define WASI_TCP_H\n\n#include <wasi/version.h>\n\n#if !defined(__wasip1__) && !defined(__webp2__)\n\n#include \"lock.h\"\n#include <sys/socket.h>\n#include <wasi/sockets_utils.h>\n\n// Normali"
+static const char libc_files_text_320[] = "#ifndef WASI_TCP_H\n#define WASI_TCP_H\n\n#include <wasi/version.h>\n\n#if !defined(__wasip1__) && !defined(__webp2__)\n\n#include \"lock.h\"\n#include <sys/socket.h>\n#include <wasi/sockets_utils.h>\n\n// Normali"
     "ze names on WASIp2 to the WASIp3-based names\n#ifdef __wasip2__\ntypedef network_error_code_t sockets_error_code_t;\ntypedef tcp_own_tcp_socket_t sockets_own_tcp_socket_t;\ntypedef tcp_borrow_tcp_socket_t"
     " sockets_borrow_tcp_socket_t;\ntypedef network_ip_address_family_t sockets_ip_address_family_t;\n#define sockets_borrow_tcp_socket tcp_borrow_tcp_socket\n#endif // __wasip2__\n\ntypedef struct {\n  int dumm"
     "y;\n} tcp_socket_state_unbound_t;\ntypedef struct {\n  int dummy;\n} tcp_socket_state_bound_t;\ntypedef struct {\n#ifdef __wasip2__\n  int dummy;\n#else\n  // Arguments, results, and subtask connected to `[met"
@@ -4895,14 +4918,14 @@ static const char libc_files_text_319[] = "#ifndef WASI_TCP_H\n#define WASI_TCP_
     "ss_family_t family,\n                              bool blocking);\n\n#endif // !__wasip1__ && !__webp2__\n\n#endif // WASI_TCP_H\n";
 
 // include/wasi/udp.h
-static const char libc_files_text_320[] = "#ifndef WASI_UDP_H\n#define WASI_UDP_H\n\n#include <wasi/version.h>\n\n#if !defined(__wasip1__) && !defined(__webp2__)\n\n#include <wasi/sockets_utils.h>\n\n// Normalize names on WASIp2 to the WASIp3-based nam"
+static const char libc_files_text_321[] = "#ifndef WASI_UDP_H\n#define WASI_UDP_H\n\n#include <wasi/version.h>\n\n#if !defined(__wasip1__) && !defined(__webp2__)\n\n#include <wasi/sockets_utils.h>\n\n// Normalize names on WASIp2 to the WASIp3-based nam"
     "es\n#ifdef __wasip2__\ntypedef udp_own_udp_socket_t sockets_own_udp_socket_t;\ntypedef udp_borrow_udp_socket_t sockets_borrow_udp_socket_t;\n#define sockets_udp_socket_drop_own udp_udp_socket_drop_own\n#de"
     "fine sockets_borrow_udp_socket udp_borrow_udp_socket\n#endif // __wasip2__\n\n/// Adds the provided UDP socket to the descriptor table, returning the\n/// corresponding file descriptor.\nint __wasilibc_add"
     "_udp_socket(sockets_own_udp_socket_t socket,\n                              sockets_ip_address_family_t family,\n                              bool blocking);\n\n#endif // !__wasip1__ && !__webp2__\n\n#endi"
     "f // WASI_UDP_H\n";
 
 // include/wasi/utf8.h
-static const char libc_files_text_321[] = "#ifndef __WASI_UTF8_H\n#define __WASI_UTF8_H\n\n#include <features.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n\n// ===================================================================="
+static const char libc_files_text_322[] = "#ifndef __WASI_UTF8_H\n#define __WASI_UTF8_H\n\n#include <features.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <stdint.h>\n\n// ===================================================================="
     "========\n// Validation\n\n/**\n * Validates that `ptr_signed` is a valid utf-8 string.\n *\n * Returns the byte-length of the string on success, or -1 if it's invalid\n * utf-8.\n */\nhidden int __wasilibc_va"
     "lidate_utf8(const char *ptr_signed);\n\n// ============================================================================\n// Writing\n\n// Writes valid UTF-8 to a buffer. The range [0, valid_len) is always "
     "valid\n// even when multi-byte code points are being written.\n//\n// `cap` must be at least 8.\ntypedef struct wasilibc_utf8_writer_t {\n  uint8_t *buf;\n  size_t cap;\n  size_t raw_len, valid_len;\n  size_t"
@@ -4914,13 +4937,13 @@ static const char libc_files_text_321[] = "#ifndef __WASI_UTF8_H\n#define __WASI
     " of the buffer.\nhidden void __wasilibc_utf8_reset(wasilibc_utf8_writer_t *w);\n\n#endif // __WASI_UTF8_H\n";
 
 // include/wasi/version.h
-static const char libc_files_text_322[] = "#ifndef __WASI_VERSION_H\n#define __WASI_VERSION_H\n\n// After llvm/llvm-project#165345 these can be conditionally defined by a clang\n// version test here to use the upstream definitions.\n#define __wasip"
+static const char libc_files_text_323[] = "#ifndef __WASI_VERSION_H\n#define __WASI_VERSION_H\n\n// After llvm/llvm-project#165345 these can be conditionally defined by a clang\n// version test here to use the upstream definitions.\n#define __wasip"
     "1__\n/* #undef __wasip2__ */\n/* #undef __wasip3__ */\n/* #undef __webp2__ */\n\n#if !defined(__wasi__) && !defined(__webp2__)\n#error <wasi/version.h> is only supported on WASI platforms.\n#endif\n\n// The `_"
     "_wasi_cooperative_threads__` define is used to test whether cooperative\n// threads are enabled for this build of wasi-libc. This is detected at\n// build-time and only works on supported versions of cl"
     "ang.\n#ifdef __wasm_libcall_thread_context__\n/* #undef __wasi_cooperative_threads__ */\n#endif\n\n/* #undef __wasi_sdk_major__ */\n/* #undef __wasi_sdk_version__ */\n\n#endif /* __WASI_VERSION_H */\n";
 
 // include/wasi/wasip1.h
-static const char libc_files_text_323[] = "/**\n * <wasi/api.h>. This file contains declarations describing the WASI ABI\n * as of \"snapshot preview1\". It was originally auto-generated from\n * wasi_snapshot_preview1.witx, however WASI is in the "
+static const char libc_files_text_324[] = "/**\n * <wasi/api.h>. This file contains declarations describing the WASI ABI\n * as of \"snapshot preview1\". It was originally auto-generated from\n * wasi_snapshot_preview1.witx, however WASI is in the "
     "process of\n * transitioning to a new IDL and header file generator, and this file\n * is temporarily being manually maintained.\n *\n * @file\n * This file describes the [WASI] interface, consisting of fu"
     "nctions, types,\n * and defined values (macros).\n *\n * The interface described here is greatly inspired by [CloudABI]'s clean,\n * thoughtfully-designed, capability-oriented, POSIX-style API.\n *\n * [Clo"
     "udABI]: https://github.com/NuxiNL/cloudlibc\n * [WASI]: https://github.com/WebAssembly/WASI/\n */\n\n#ifndef __wasi_wasip1_h\n#define __wasi_wasip1_h\n\n#include <wasi/version.h>\n\n#ifdef __wasip1__\n\n#ifndef "
@@ -5225,13 +5248,13 @@ static const char libc_files_text_323[] = "/**\n * <wasi/api.h>. This file conta
     " __cplusplus\n\n#endif // __wasip1__\n\n#endif // __wasi_wasip1_h\n";
 
 // include/wasi/wasip2.h
-static const char libc_files_text_324[] = "#ifndef __WASI_WASIP2_H\n#define __WASI_WASIP2_H\n\n#include <wasi/version.h>\n\n#ifdef __wasip2__\n#include <wasi/__generated_wasip2.h>\n#endif\n\n#endif\n";
+static const char libc_files_text_325[] = "#ifndef __WASI_WASIP2_H\n#define __WASI_WASIP2_H\n\n#include <wasi/version.h>\n\n#ifdef __wasip2__\n#include <wasi/__generated_wasip2.h>\n#endif\n\n#endif\n";
 
 // include/wasi/wasip3.h
-static const char libc_files_text_325[] = "#ifndef __WASI_WASIP3_H\n#define __WASI_WASIP3_H\n\n#include <wasi/version.h>\n\n#ifdef __wasip3__\n#include <wasi/__generated_wasip3.h>\n#endif\n\n#endif\n";
+static const char libc_files_text_326[] = "#ifndef __WASI_WASIP3_H\n#define __WASI_WASIP3_H\n\n#include <wasi/version.h>\n\n#ifdef __wasip3__\n#include <wasi/__generated_wasip3.h>\n#endif\n\n#endif\n";
 
 // include/wasi/wasip3_block.h
-static const char libc_files_text_326[] = "#ifndef WASI_WASIP3_BLOCK_H\n#define WASI_WASIP3_BLOCK_H\n\n#include <wasi/api.h>\n\n#ifdef __wasip3__\n#include <stdint.h>\n#include <wasi/descriptor_table.h> // for waitable_t\n\ntypedef wasip3_waitable_stat"
+static const char libc_files_text_327[] = "#ifndef WASI_WASIP3_BLOCK_H\n#define WASI_WASIP3_BLOCK_H\n\n#include <wasi/api.h>\n\n#ifdef __wasip3__\n#include <stdint.h>\n#include <wasi/descriptor_table.h> // for waitable_t\n\ntypedef wasip3_waitable_stat"
     "us_t (*wasip3_cancel_t)(uint32_t);\n\n/// Wait at most `timeout` duration for `waitable` to become ready.\n///\n/// If `timeout` is 0 this will wait indefinitely. Returns `true` if `waitable`\n/// has beco"
     "me ready. Returns `false` if `timeout` elapsed. Upon returning\n/// `true` the `event` field is filled in.\nbool __wasilibc_waitable_block_on(uint32_t waitable, wasip3_event_t *event,\n                  "
     "                monotonic_clock_duration_t timeout);\n\n// Waits for a subtask to return\nvoid __wasilibc_subtask_block_on_and_drop(wasip3_subtask_t subtask);\n\n// Blocks the current thread until the subt"
@@ -5256,7 +5279,7 @@ static const char libc_files_text_326[] = "#ifndef WASI_WASIP3_BLOCK_H\n#define 
     "s.\nvoid __wasilibc_poll_waitable(uint32_t waitable, wasip3_event_t *event);\n\n#endif // __wasip3__\n\n#endif // WASI_WASIP3_BLOCK_H\n";
 
 // include/wasi/wasip3_tls.h
-static const char libc_files_text_327[] = "// Internal helpers for managing thread-local storage on the `wasm32-wasip3`\n// target.\n//\n// See https://github.com/WebAssembly/wasi-libc/issues/857 for more info on the\n// design.\n\n#ifndef __WASI_WA"
+static const char libc_files_text_328[] = "// Internal helpers for managing thread-local storage on the `wasm32-wasip3`\n// target.\n//\n// See https://github.com/WebAssembly/wasi-libc/issues/857 for more info on the\n// design.\n\n#ifndef __WASI_WA"
     "SIP3_TLS_H\n#define __WASI_WASIP3_TLS_H\n\n#include <stddef.h>\n#include <wasi/wasip3.h>\n\n#ifdef __wasm_libcall_thread_context__\n\n// Rounds `value` up to a multiple of `align`, which must be a power of tw"
     "o.\nstatic inline uintptr_t align_up(uintptr_t value, size_t align) {\n  return (value + (align - 1)) & -(uintptr_t)align;\n}\n\nstruct __wasilibc_library_tls_info {\n  // Stores this library's TLS alignmen"
     "t in `*align` and returns its TLS size.\n  //\n  // Note that a library with no thread-local storage at all reports a size of\n  // zero, but `*align` is always at least 1 so that callers can use it as a"
@@ -5273,16 +5296,16 @@ static const char libc_files_text_327[] = "// Internal helpers for managing thre
     "n ret;\n}\n\n#endif // __wasm_libcall_thread_context__\n\n#endif // __WASI_WASIP3_TLS_H\n";
 
 // include/wasi/webp2.h
-static const char libc_files_text_328[] = "#ifndef __WASI_WEBP2_H\n#define __WASI_WEBP2_H\n\n#include <wasi/version.h>\n\n#ifdef __webp2__\n#include <wasi/__generated_webp2.h>\n#endif\n\n#endif\n";
+static const char libc_files_text_329[] = "#ifndef __WASI_WEBP2_H\n#define __WASI_WEBP2_H\n\n#include <wasi/version.h>\n\n#ifdef __webp2__\n#include <wasi/__generated_webp2.h>\n#endif\n\n#endif\n";
 
 // include/wasi/webp2_stdio.h
-static const char libc_files_text_329[] = "#ifndef WASI_WEBP2_STDIO_H\n#define WASI_WEBP2_STDIO_H\n\n#include <wasi/version.h>\n\n#ifdef __webp2__\n\n#include <features.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <sys/uio.h>\n\n// Flush conten"
+static const char libc_files_text_330[] = "#ifndef WASI_WEBP2_STDIO_H\n#define WASI_WEBP2_STDIO_H\n\n#include <wasi/version.h>\n\n#ifdef __webp2__\n\n#include <features.h>\n#include <stdbool.h>\n#include <stddef.h>\n#include <sys/uio.h>\n\n// Flush conten"
     "t in our output buffers to the output device (i.e. the console).\n// Trailing multi-byte UTF-8 content will remain in the buffer for later.\nhidden void __wasilibc_webp2_fflush(int fd);\n\n// Finalizes an"
     "d flushes the contents of stdout & stderr in preparation for app\n// exit. Optionally also runs `fflush` on musl's stdio streams first.\nhidden void __wasilibc_webp2_flush_and_close_stdio(bool also_musl"
     ");\n\n#endif // __webp2__\n\n#endif // WASI_WEBP2_STDIO_H\n";
 
 // include/wchar.h
-static const char libc_files_text_330[] = "#ifndef _WCHAR_H\n#define _WCHAR_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_FILE\n#define __NEED___isoc_va_list\n#define __NEED_size_t\n#define __NEED_wchar_t\n#define"
+static const char libc_files_text_331[] = "#ifndef _WCHAR_H\n#define _WCHAR_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_FILE\n#define __NEED___isoc_va_list\n#define __NEED_size_t\n#define __NEED_wchar_t\n#define"
     " __NEED_wint_t\n#define __NEED_mbstate_t\n\n#ifdef __wasilibc_unmodified_upstream /* WASI doesn't need to define FILE as a complete type */\n#if __STDC_VERSION__ < 201112L\n#define __NEED_struct__IO_FILE\n#"
     "endif\n#endif\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE) \\\n || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define __NEED_locale_t\n#define __NEED_va_list\n#endif\n"
     "\n#if defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define __NEED_wctype_t\n#endif\n\n#include <bits/alltypes.h>\n\n#if L'\\0'-1 > 0\n#define WCHAR_MAX (0xffffffffu+L'\\0')\n#define WC"
@@ -5320,7 +5343,7 @@ static const char libc_files_text_330[] = "#ifndef _WCHAR_H\n#define _WCHAR_H\n\
     "fine iswdigit(a) (0 ? iswdigit(a) : ((unsigned)(a)-'0') < 10)\n#endif\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/wctype.h
-static const char libc_files_text_331[] = "#ifndef _WCTYPE_H\n#define _WCTYPE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_wint_t\n#define __NEED_wctype_t\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE"
+static const char libc_files_text_332[] = "#ifndef _WCTYPE_H\n#define _WCTYPE_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_wint_t\n#define __NEED_wctype_t\n\n#if defined(_POSIX_SOURCE) || defined(_POSIX_C_SOURCE"
     ") \\\n || defined(_XOPEN_SOURCE) || defined(_GNU_SOURCE) || defined(_BSD_SOURCE)\n#define __NEED_locale_t\n#endif\n\n#include <bits/alltypes.h>\n\ntypedef const int * wctrans_t;\n\n#undef WEOF\n#define WEOF 0xff"
     "ffffffU\n\n#undef iswdigit\n\nint       iswalnum(wint_t);\nint       iswalpha(wint_t);\nint       iswblank(wint_t);\nint       iswcntrl(wint_t);\nint       iswdigit(wint_t);\nint       iswgraph(wint_t);\nint   "
     "    iswlower(wint_t);\nint       iswprint(wint_t);\nint       iswpunct(wint_t);\nint       iswspace(wint_t);\nint       iswupper(wint_t);\nint       iswxdigit(wint_t);\nint       iswctype(wint_t, wctype_t);"
@@ -5332,13 +5355,13 @@ static const char libc_files_text_331[] = "#ifndef _WCTYPE_H\n#define _WCTYPE_H\
     "(const char *, locale_t);\nwctype_t  wctype_l(const char *, locale_t);\n\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // include/wordexp.h
-static const char libc_files_text_332[] = "#ifndef\t_WORDEXP_H\n#define\t_WORDEXP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\n#define WRDE_DOOFFS  1\n#define WRDE_APPEND  2\n#"
+static const char libc_files_text_333[] = "#ifndef\t_WORDEXP_H\n#define\t_WORDEXP_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#include <features.h>\n\n#define __NEED_size_t\n\n#include <bits/alltypes.h>\n\n#define WRDE_DOOFFS  1\n#define WRDE_APPEND  2\n#"
     "define WRDE_NOCMD   4\n#define WRDE_REUSE   8\n#define WRDE_SHOWERR 16\n#define WRDE_UNDEF   32\n\ntypedef struct {\n\tsize_t we_wordc;\n\tchar **we_wordv;\n\tsize_t we_offs;\n} wordexp_t;\n\n#define WRDE_NOSYS   -"
     "1\n#define WRDE_NOSPACE 1\n#define WRDE_BADCHAR 2\n#define WRDE_BADVAL  3\n#define WRDE_CMDSUB  4\n#define WRDE_SYNTAX  5\n\nint wordexp (const char *__restrict, wordexp_t *__restrict, int);\nvoid wordfree (w"
     "ordexp_t *);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
 
 // own/float.h
-static const char libc_files_text_333[] = "#ifndef __STDFLOAT_H\n#define __STDFLOAT_H\n\n#define DECIMAL_DIG 21\n#define FLT_EVAL_METHOD 0 // C11 5.2.4.2.2p9\n#define FLT_RADIX 2\n#define FLT_ROUNDS 1      // C11 5.2.4.2.2p8: to nearest\n\n#define FLT"
+static const char libc_files_text_334[] = "#ifndef __STDFLOAT_H\n#define __STDFLOAT_H\n\n#define DECIMAL_DIG 21\n#define FLT_EVAL_METHOD 0 // C11 5.2.4.2.2p9\n#define FLT_RADIX 2\n#define FLT_ROUNDS 1      // C11 5.2.4.2.2p8: to nearest\n\n#define FLT"
     "_DIG 6\n#define FLT_EPSILON 0x1p-23\n#define FLT_MANT_DIG 24\n#define FLT_MAX 0x1.fffffep+127\n#define FLT_MAX_10_EXP 38\n#define FLT_MAX_EXP 128\n#define FLT_MIN 0x1p-126\n#define FLT_MIN_10_EXP -37\n#define"
     " FLT_MIN_EXP -125\n#define FLT_TRUE_MIN 0x1p-149\n\n#define DBL_DIG 15\n#define DBL_EPSILON 0x1p-52\n#define DBL_MANT_DIG 53\n#define DBL_MAX 0x1.fffffffffffffp+1023\n#define DBL_MAX_10_EXP 308\n#define DBL_M"
     "AX_EXP 1024\n#define DBL_MIN 0x1p-1022\n#define DBL_MIN_10_EXP -307\n#define DBL_MIN_EXP -1021\n#define DBL_TRUE_MIN 0x0.0000000000001p-1022\n\n#define LDBL_DIG 15\n#define LDBL_EPSILON 0x1p-52\n#define LDBL_"
@@ -5346,10 +5369,10 @@ static const char libc_files_text_333[] = "#ifndef __STDFLOAT_H\n#define __STDFL
     "BL_TRUE_MIN 0x0.0000000000001p-1022\n\n#endif\n";
 
 // own/stdalign.h
-static const char libc_files_text_334[] = "#ifndef __STDALIGN_H\n#define __STDALIGN_H\n\n#define alignas _Alignas\n#define alignof _Alignof\n#define __alignas_is_defined 1\n#define __alignof_is_defined 1\n\n#endif\n";
+static const char libc_files_text_335[] = "#ifndef __STDALIGN_H\n#define __STDALIGN_H\n\n#define alignas _Alignas\n#define alignof _Alignof\n#define __alignas_is_defined 1\n#define __alignof_is_defined 1\n\n#endif\n";
 
 // own/stdarg.h
-static const char libc_files_text_335[] = "#ifndef __STDARG_H\n#define __STDARG_H\n\n// va_list is a position in the argument list: two counters the register path\n// would use, then the two pointers the memory path walks. The type belongs to\n// t"
+static const char libc_files_text_336[] = "#ifndef __STDARG_H\n#define __STDARG_H\n\n// va_list is a position in the argument list: two counters the register path\n// would use, then the two pointers the memory path walks. The type belongs to\n// t"
     "he frontend rather than to this header, because it has to be one type\n// everywhere \303\242\302\200\302\224 wasi-libc's <bits/alltypes.h> writes \"typedef __builtin_va_list\n// va_list\", and if the two spellings named d"
     "ifferent types, a function compiled\n// against one could not be called with a va_list built by the other, and the\n// complaint would be about struct assignment rather than about anything real.\n//\n// I"
     "t is a struct, not a pointer: \"va_list ap;\" has to be storage for a cursor,\n// so that va_copy is a struct copy with a position of its own. musl's vfprintf\n// copies its va_list to walk the format twi"
@@ -5368,7 +5391,7 @@ static const char libc_files_text_335[] = "#ifndef __STDARG_H\n#define __STDARG_
     "T 1\ntypedef va_list __gnuc_va_list;\n\n#endif\n";
 
 // own/stdatomic.h
-static const char libc_files_text_336[] = "#ifndef __STDATOMIC_H\n#define __STDATOMIC_H\n\n#define ATOMIC_BOOL_LOCK_FREE 1\n#define ATOMIC_CHAR_LOCK_FREE 1\n#define ATOMIC_CHAR16_T_LOCK_FREE 1\n#define ATOMIC_CHAR32_T_LOCK_FREE 1\n#define ATOMIC_WCHA"
+static const char libc_files_text_337[] = "#ifndef __STDATOMIC_H\n#define __STDATOMIC_H\n\n#define ATOMIC_BOOL_LOCK_FREE 1\n#define ATOMIC_CHAR_LOCK_FREE 1\n#define ATOMIC_CHAR16_T_LOCK_FREE 1\n#define ATOMIC_CHAR32_T_LOCK_FREE 1\n#define ATOMIC_WCHA"
     "R_T_LOCK_FREE 1\n#define ATOMIC_SHORT_LOCK_FREE 1\n#define ATOMIC_INT_LOCK_FREE 1\n#define ATOMIC_LONG_LOCK_FREE 1\n#define ATOMIC_LLONG_LOCK_FREE 1\n#define ATOMIC_POINTER_LOCK_FREE 1\n\ntypedef enum {\n  me"
     "mory_order_relaxed,\n  memory_order_consume,\n  memory_order_acquire,\n  memory_order_release,\n  memory_order_acq_rel,\n  memory_order_seq_cst,\n} memory_order;\n\n#define ATOMIC_FLAG_INIT(x) (x)\n#define ato"
     "mic_init(addr, val) (*(addr) = (val))\n#define kill_dependency(x) (x)\n#define atomic_thread_fence(order)\n#define atomic_signal_fence(order)\n#define atomic_is_lock_free(x) 1\n\n#define atomic_load(addr) ("
@@ -5390,20 +5413,20 @@ static const char libc_files_text_336[] = "#ifndef __STDATOMIC_H\n#define __STDA
     "Atomic long atomic_intmax_t;\ntypedef _Atomic unsigned long atomic_uintmax_t;\n\n#endif\n";
 
 // own/stdbool.h
-static const char libc_files_text_337[] = "#ifndef __STDBOOL_H\n#define __STDBOOL_H\n\n#define bool _Bool\n#define true 1\n#define false 0\n#define __bool_true_false_are_defined 1\n\n#endif\n";
+static const char libc_files_text_338[] = "#ifndef __STDBOOL_H\n#define __STDBOOL_H\n\n#define bool _Bool\n#define true 1\n#define false 0\n#define __bool_true_false_are_defined 1\n\n#endif\n";
 
 // own/stddef.h
-static const char libc_files_text_338[] = "// Freestanding compiler header. It answers the __need_* protocol the way the\n// compiler-supplied stddef.h of GCC and clang does: a caller that defines\n// __need_wint_t and includes this file wants t"
+static const char libc_files_text_339[] = "// Freestanding compiler header. It answers the __need_* protocol the way the\n// compiler-supplied stddef.h of GCC and clang does: a caller that defines\n// __need_wint_t and includes this file wants t"
     "hat one name and nothing else.\n//\n// This matters for wasi-libc: its generated <bits/alltypes.h> asks for wint_t\n// that way and then sets __DEFINED_wint_t itself, so a stddef.h that ignored the\n// re"
     "quest would leave wint_t undeclared and make every prototype after it in\n// <wchar.h> unparseable.\n#if defined(__need_wint_t)\ntypedef unsigned int wint_t;\n#undef __need_wint_t\n#elif !defined(__STDDEF_"
     "H)\n#define __STDDEF_H\n\n#define NULL ((void *)0)\n\ntypedef unsigned long size_t;\ntypedef long ptrdiff_t;\ntypedef unsigned int wchar_t;\ntypedef long max_align_t;\n\n#define offsetof(type, member) ((size_t)"
     "&(((type *)0)->member))\n\n#endif\n";
 
 // own/stdnoreturn.h
-static const char libc_files_text_339[] = "#ifndef __STDNORETURN_H\n#define __STDNORETURN_H\n\n#define noreturn _Noreturn\n\n#endif\n";
+static const char libc_files_text_340[] = "#ifndef __STDNORETURN_H\n#define __STDNORETURN_H\n\n#define noreturn _Noreturn\n\n#endif\n";
 
 // src/__strerror.h
-static const char libc_files_text_340[] = "/* The first entry is a catch-all for codes not enumerated here.\n * This file is included multiple times to declare and define a structure\n * with these messages, and then to define a lookup table tra"
+static const char libc_files_text_341[] = "/* The first entry is a catch-all for codes not enumerated here.\n * This file is included multiple times to declare and define a structure\n * with these messages, and then to define a lookup table tra"
     "nslating\n * error codes to offsets of corresponding fields in the structure. */\n\n#ifdef __wasilibc_unmodified_upstream // Print \"Success\" for ESUCCESS.\nE(0,            \"No error information\")\n#else\nE("
     "0,            \"Success\")\n#endif\n\nE(EILSEQ,       \"Illegal byte sequence\")\nE(EDOM,         \"Domain error\")\nE(ERANGE,       \"Result not representable\")\n\nE(ENOTTY,       \"Not a tty\")\nE(EACCES,       \"Per"
     "mission denied\")\nE(EPERM,        \"Operation not permitted\")\nE(ENOENT,       \"No such file or directory\")\nE(ESRCH,        \"No such process\")\nE(EEXIST,       \"File exists\")\n\nE(EOVERFLOW,    \"Value too l"
@@ -5431,7 +5454,7 @@ static const char libc_files_text_340[] = "/* The first entry is a catch-all for
     "de.\nE(ENOTCAPABLE,  \"Capabilities insufficient\")\n#endif\n";
 
 // src/alpha.h
-static const char libc_files_text_341[] = "18,17,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,17,34,35,36,17,37,38,39,40,\n41,42,43,44,17,45,46,47,16,16,48,16,16,16,16,16,16,16,49,50,51,16,52,53,16,16,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
+static const char libc_files_text_342[] = "18,17,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,17,34,35,36,17,37,38,39,40,\n41,42,43,44,17,45,46,47,16,16,48,16,16,16,16,16,16,16,49,50,51,16,52,53,16,16,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
     "17,17,17,17,17,17,17,17,17,17,17,54,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17"
     ",17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,55,17,17,17,17,56,17,57,58,59,60,61,62,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17"
     ",17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,63,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,17,64,65,17,66,67,\n68,69,70,71,72,73,74,17,7"
@@ -5497,7 +5520,7 @@ static const char libc_files_text_341[] = "18,17,19,20,21,22,23,24,25,26,27,28,2
     "5,255,150,254,247,10,132,234,150,170,150,247,247,94,255,251,255,\n15,238,251,255,15,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,255,3,255,255,255,3,255,\n255,255,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,\n";
 
 // src/casemap.h
-static const char libc_files_text_342[] = "static const unsigned char tab[] = {\n\t7, 8, 9, 10, 11, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t13, 6, 6, 14, 6, 6, 6, 6, 6, 6, 6, 6, 15, 16, 17, 18,\n\t6, 19, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 20, 21, 6, 6,\n\t6, "
+static const char libc_files_text_343[] = "static const unsigned char tab[] = {\n\t7, 8, 9, 10, 11, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t13, 6, 6, 14, 6, 6, 6, 6, 6, 6, 6, 6, 15, 16, 17, 18,\n\t6, 19, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 20, 21, 6, 6,\n\t6, "
     "6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6"
     ", 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 22, 23, 6, 6, 6, 24, 6, 6, 6, 6,\n\t6, 6, 6,"
     " 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, "
@@ -5580,7 +5603,7 @@ static const char libc_files_text_342[] = "static const unsigned char tab[] = {\
     "3 }, { 177, 214 },\n\t{ 178, 215 }, { 196, 216 }, { 197, 217 }, { 198, 218 },\n};\n";
 
 // src/dirent_impl.h
-static const char libc_files_text_343[] = "// Copyright (c) 2015-2016 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef DIRENT_DIRENT_IMPL_H\n#define DIRENT_DIRENT_IMPL_H\n\n#include <__typedef_DIR.h>\n#include <stddef.h>"
+static const char libc_files_text_344[] = "// Copyright (c) 2015-2016 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef DIRENT_DIRENT_IMPL_H\n#define DIRENT_DIRENT_IMPL_H\n\n#include <__typedef_DIR.h>\n#include <stddef.h>"
     "\n#include <wasi/api.h>\n\nstruct dirent;\n\n#define DIRENT_DEFAULT_BUFFER_SIZE 4096\n\nstruct _DIR {\n  // Directory file descriptor and cookie.\n  int fd;\n#if defined(__wasip1__)\n  __wasi_dircookie_t cookie;"
     "\n\n  // Read buffer.\n  char *buffer;\n  size_t buffer_processed;\n  size_t buffer_size;\n  size_t buffer_used;\n#elif defined(__wasip2__)\n  filesystem_own_directory_entry_stream_t stream;\n  size_t skip;\n  "
     "size_t offset;\n#elif defined(__wasip3__)\n  filesystem_tuple2_stream_directory_entry_future_result_void_error_code_t stream;\n  bool stream_done;\n  size_t skip;\n  size_t offset;\n#elif defined(__webp2__)"
@@ -5591,13 +5614,13 @@ static const char libc_files_text_343[] = "// Copyright (c) 2015-2016 Nuxi, http
     " error \"Unknown WASI version\"\n#endif\n}\n\n#endif\n";
 
 // src/internal.h
-static const char libc_files_text_344[] = "#define bittab __fsmu8\n\n#include <stdint.h>\n#include <features.h>\n\nextern hidden const uint32_t bittab[];\n\n/* Upper 6 state bits are a negative integer offset to bound-check next byte */\n/*    equival"
+static const char libc_files_text_345[] = "#define bittab __fsmu8\n\n#include <stdint.h>\n#include <features.h>\n\nextern hidden const uint32_t bittab[];\n\n/* Upper 6 state bits are a negative integer offset to bound-check next byte */\n/*    equival"
     "ent to: ( (b-0x80) | (b+offset) ) & ~0x3f      */\n#define OOB(c,b) (((((b)>>3)-0x10)|(((b)>>3)+((int32_t)(c)>>26))) & ~7)\n\n/* Interval [a,b). Either a must be 80 or b must be c0, lower 3 bits clear. *"
     "/\n#define R(a,b) ((uint32_t)((a==0x80 ? 0x40u-b : 0u-a) << 23))\n#define FAILSTATE R(0x80,0x80)\n\n#define SA 0xc2u\n#define SB 0xf4u\n\n/* Arbitrary encoding for representing code units instead of characte"
     "rs. */\n#define CODEUNIT(c) (0xdfff & (signed char)(c))\n#define IS_CODEUNIT(c) ((unsigned)(c)-0xdf80 < 0x80)\n\n/* Get inline definition of MB_CUR_MAX. */\n#include \"locale_impl.h\"\n";
 
 // src/malloc.c
-static const char libc_files_text_345[] = "/*\n  This is a version (aka dlmalloc) of malloc/free/realloc written by\n  Doug Lea and released to the public domain, as explained at\n  http://creativecommons.org/publicdomain/zero/1.0/ Send questions"
+static const char libc_files_text_346[] = "/*\n  This is a version (aka dlmalloc) of malloc/free/realloc written by\n  Doug Lea and released to the public domain, as explained at\n  http://creativecommons.org/publicdomain/zero/1.0/ Send questions"
     ",\n  comments, complaints, performance data, etc to dl@cs.oswego.edu\n\n* Version 2.8.6 Wed Aug 29 06:57:58 2012  Doug Lea\n   Note: There may be an updated version of this malloc obtainable at\n          "
     " ftp://gee.cs.oswego.edu/pub/misc/malloc.c\n         Check before installing!\n\n* Quickstart\n\n  This library is all in one file to simplify the most common usage:\n  ftp it, compile it (-O3), and link it"
     " into another program. All of\n  the compile-time options default to reasonable values for use on\n  most platforms.  You might later want to step through various\n  compile-time and dynamic tuning optio"
@@ -6721,7 +6744,7 @@ static const char libc_files_text_345[] = "/*\n  This is a version (aka dlmalloc
     "details differ.)\n\n*/\n";
 
 // src/nonspacing.h
-static const char libc_files_text_346[] = "16,16,16,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,16,33,16,16,16,34,35,36,\n37,38,39,40,16,16,41,16,16,16,16,16,16,16,16,16,16,16,42,43,16,16,44,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
+static const char libc_files_text_347[] = "16,16,16,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,16,33,16,16,16,34,35,36,\n37,38,39,40,16,16,41,16,16,16,16,16,16,16,16,16,16,16,42,43,16,16,44,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
     "16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16"
     ",16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,45,16,46,47,48,49,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16"
     ",16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,50,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,51,16,16,52,\n53,16,54,55,56,16,16,16,1"
@@ -6758,7 +6781,7 @@ static const char libc_files_text_346[] = "16,16,16,18,19,20,21,22,23,24,25,26,2
     "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,\n";
 
 // src/punct.h
-static const char libc_files_text_347[] = "18,16,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,16,16,34,35,16,36,37,38,39,\n40,41,42,43,16,44,45,46,17,17,47,17,17,17,17,17,17,48,49,50,51,52,53,54,55,17,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
+static const char libc_files_text_348[] = "18,16,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,16,16,34,35,16,36,37,38,39,\n40,41,42,43,16,44,45,46,17,17,47,17,17,17,17,17,17,48,49,50,51,52,53,54,55,17,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
     "16,16,16,16,16,16,16,16,16,16,16,56,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16"
     ",16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,57,16,58,59,60,61,62,63,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16"
     ",16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,64,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,65,16,16,66,16,67,68,\n69,16,70,71,72,16,73,16,1"
@@ -6813,13 +6836,13 @@ static const char libc_files_text_347[] = "18,16,19,20,21,22,23,24,25,26,27,28,2
     "15,7,7,0,63,0,\n0,0,0,0,0,0,0,0,0,0,0,0,\n";
 
 // src/putc.h
-static const char libc_files_text_348[] = "#include \"stdio_impl.h\"\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n#include \"pthread_impl.h\"\n\n#ifdef __GNUC__\n__attribute__((__noinline__))\n#endif\nstatic int locking_putc(int c"
+static const char libc_files_text_349[] = "#include \"stdio_impl.h\"\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n#include \"pthread_impl.h\"\n\n#ifdef __GNUC__\n__attribute__((__noinline__))\n#endif\nstatic int locking_putc(int c"
     ", FILE *f)\n{\n\tif (a_cas(&f->lock, 0, MAYBE_WAITERS-1)) __lockfile(f);\n\tc = putc_unlocked(c, f);\n\tif (a_swap(&f->lock, 0) & MAYBE_WAITERS)\n\t\t__wake(&f->lock, 1, 1);\n\treturn c;\n}\n#endif\n\nstatic inline i"
     "nt do_putc(int c, FILE *f)\n{\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n\tint l = f->lock;\n\tif (l < 0 || l && (l & ~MAYBE_WAITERS) == __pthread_self()->tid)\n\t\treturn putc_unlock"
     "ed(c, f);\n\treturn locking_putc(c, f);\n#else\n\t// With no threads, locking is unnecessary.\n\treturn putc_unlocked(c, f);\n#endif\n}\n";
 
 // src/stat_impl.h
-static const char libc_files_text_349[] = "// Copyright (c) 2015-2017 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef SYS_STAT_STAT_IMPL_H\n#define SYS_STAT_STAT_IMPL_H\n\n#include <common/time.h>\n#include <sys/stat.h>"
+static const char libc_files_text_350[] = "// Copyright (c) 2015-2017 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef SYS_STAT_STAT_IMPL_H\n#define SYS_STAT_STAT_IMPL_H\n\n#include <common/time.h>\n#include <sys/stat.h>"
     "\n#include <assert.h>\n#include <wasi/api.h>\n#include <stdbool.h>\n\nstatic_assert(S_ISBLK(S_IFBLK), \"Value mismatch\");\nstatic_assert(S_ISCHR(S_IFCHR), \"Value mismatch\");\nstatic_assert(S_ISDIR(S_IFDIR), \""
     "Value mismatch\");\nstatic_assert(S_ISFIFO(S_IFIFO), \"Value mismatch\");\nstatic_assert(S_ISLNK(S_IFLNK), \"Value mismatch\");\nstatic_assert(S_ISREG(S_IFREG), \"Value mismatch\");\nstatic_assert(S_ISSOCK(S_IFS"
     "OCK), \"Value mismatch\");\n\n#if defined(__wasip1__)\nstatic inline void to_public_stat(const __wasi_filestat_t *in,\n                                  struct stat *out) {\n  // Ensure that we don't truncat"
@@ -6857,13 +6880,13 @@ static const char libc_files_text_349[] = "// Copyright (c) 2015-2017 Nuxi, http
     "estamp(&times[1], st_mtim))\n      return false;\n  }\n  return true;\n}\n#elif defined(__webp2__)\n#else\n# error \"Unsupported WASI version\"\n#endif\n\n#endif\n";
 
 // src/time_impl.h
-static const char libc_files_text_350[] = "#include <time.h>\n\nhidden int __days_in_month(int, int);\nhidden int __month_to_secs(int, int);\nhidden long long __year_to_secs(long long, int *);\nhidden long long __tm_to_secs(const struct tm *);\nhidd"
+static const char libc_files_text_351[] = "#include <time.h>\n\nhidden int __days_in_month(int, int);\nhidden int __month_to_secs(int, int);\nhidden long long __year_to_secs(long long, int *);\nhidden long long __tm_to_secs(const struct tm *);\nhidd"
     "en const char *__tm_to_tzname(const struct tm *);\nhidden int __tzname_to_isdst(const char *restrict *);\nhidden int __secs_to_tm(long long, struct tm *);\n#ifdef __wasilibc_unmodified_upstream // type o"
     "f __tm_gmtoff\nhidden void __secs_to_zone(long long, int, int *, long *, long *, const char **);\n#else\nhidden void __secs_to_zone(long long, int, int *, int *, long *, const char **);\n#endif\nhidden con"
     "st char *__strftime_fmt_1(char (*)[100], size_t *, int, const struct tm *, locale_t, int);\nextern hidden const char __utc[];\n";
 
 // src/wasip3_symbol_references.h
-static const char libc_files_text_351[] = "// A header that's intended to only be `#include`'d in `crt-*.o` objects. This\n// injects references to symbols for WASIp3 that are necessary to get linking\n// to work.\n\n#ifdef __wasm_libcall_thread_c"
+static const char libc_files_text_352[] = "// A header that's intended to only be `#include`'d in `crt-*.o` objects. This\n// injects references to symbols for WASIp3 that are necessary to get linking\n// to work.\n\n#ifdef __wasm_libcall_thread_c"
     "ontext__\n\n#include <wasi/version.h>\n#include <wasi/wasip3_tls.h>\n\n// Force some symbols to be linked in for wasip3\nextern void __wasm_task_hook(uint32_t);\nextern void cabi_realloc(void);\n__attribute__"
     "((used)) static void *__wasm_task_hook_ref = __wasm_task_hook;\n__attribute__((used)) static void *cabi_realloc_ref = cabi_realloc;\n\n// Export a symbol from this object which describes the TLS informat"
     "ion\n// required for this object. This encapsulates the size/align information as\n// well as an initialization function.\n//\n// Note that being part of `crt1-*.o` this is exported from all libraries,\n//"
@@ -6879,7 +6902,7 @@ static const char libc_files_text_351[] = "// A header that's intended to only b
     "ls_base (i32) -> ()\\n\"\n\".import_module __wasm_set_tls_base, \\\"env\\\"\\n\"\n\".import_name __wasm_set_tls_base, \\\"__wasm_set_tls_base\\\"\\n\"\n\n);\n\n#endif\n";
 
 // src/wide.h
-static const char libc_files_text_352[] = "16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,18,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,19,16,20,21,22,16,16,16,23,16,16,24,25,26,27,28,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
+static const char libc_files_text_353[] = "16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,18,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,19,16,20,21,22,16,16,16,23,16,16,24,25,26,27,28,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
     "17,17,17,17,17,17,17,17,17,17,17,29,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17"
     ",17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,30,16,16,16,16,31,16,16,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17"
     ",17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,32,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,17,17,16,16,16,33,\n34,16,16,16,16,16,16,16,1"
@@ -7039,226 +7062,227 @@ const EmbedFile libc_files[] = {
     {"include/fp_arch.h", libc_files_text_130},
     {"include/ftw.h", libc_files_text_131},
     {"include/futex.h", libc_files_text_132},
-    {"include/getopt.h", libc_files_text_133},
-    {"include/glob.h", libc_files_text_134},
-    {"include/grp.h", libc_files_text_135},
-    {"include/iconv.h", libc_files_text_136},
-    {"include/ifaddrs.h", libc_files_text_137},
-    {"include/intscan.h", libc_files_text_138},
-    {"include/inttypes.h", libc_files_text_139},
-    {"include/iso646.h", libc_files_text_140},
-    {"include/langinfo.h", libc_files_text_141},
-    {"include/lastlog.h", libc_files_text_142},
-    {"include/libc.h", libc_files_text_143},
-    {"include/libgen.h", libc_files_text_144},
-    {"include/libintl.h", libc_files_text_145},
-    {"include/libm.h", libc_files_text_146},
-    {"include/limits.h", libc_files_text_147},
-    {"include/link.h", libc_files_text_148},
-    {"include/locale.h", libc_files_text_149},
-    {"include/locale_impl.h", libc_files_text_150},
-    {"include/lock.h", libc_files_text_151},
-    {"include/malloc.h", libc_files_text_152},
-    {"include/math.h", libc_files_text_153},
-    {"include/memory.h", libc_files_text_154},
-    {"include/mntent.h", libc_files_text_155},
-    {"include/monetary.h", libc_files_text_156},
-    {"include/mqueue.h", libc_files_text_157},
-    {"include/musl-src/errno.h", libc_files_text_158},
-    {"include/musl-src/features.h", libc_files_text_159},
-    {"include/musl-src/pthread.h", libc_files_text_160},
-    {"include/musl-src/stdio.h", libc_files_text_161},
-    {"include/musl-src/stdlib.h", libc_files_text_162},
-    {"include/musl-src/string.h", libc_files_text_163},
-    {"include/musl-src/sys/time.h", libc_files_text_164},
-    {"include/musl-src/time.h", libc_files_text_165},
-    {"include/musl-src/unistd.h", libc_files_text_166},
-    {"include/musl-src/wchar.h", libc_files_text_167},
-    {"include/net/ethernet.h", libc_files_text_168},
-    {"include/net/if.h", libc_files_text_169},
-    {"include/net/if_arp.h", libc_files_text_170},
-    {"include/net/route.h", libc_files_text_171},
-    {"include/netdb.h", libc_files_text_172},
-    {"include/netinet/ether.h", libc_files_text_173},
-    {"include/netinet/icmp6.h", libc_files_text_174},
-    {"include/netinet/if_ether.h", libc_files_text_175},
-    {"include/netinet/igmp.h", libc_files_text_176},
-    {"include/netinet/in.h", libc_files_text_177},
-    {"include/netinet/in_systm.h", libc_files_text_178},
-    {"include/netinet/ip.h", libc_files_text_179},
-    {"include/netinet/ip6.h", libc_files_text_180},
-    {"include/netinet/ip_icmp.h", libc_files_text_181},
-    {"include/netinet/tcp.h", libc_files_text_182},
-    {"include/netinet/udp.h", libc_files_text_183},
-    {"include/netpacket/packet.h", libc_files_text_184},
-    {"include/nl_types.h", libc_files_text_185},
-    {"include/paths.h", libc_files_text_186},
-    {"include/poll.h", libc_files_text_187},
-    {"include/printscan.h", libc_files_text_188},
-    {"include/pthread.h", libc_files_text_189},
-    {"include/pthread_arch.h", libc_files_text_190},
-    {"include/pthread_impl.h", libc_files_text_191},
-    {"include/pty.h", libc_files_text_192},
-    {"include/pwd.h", libc_files_text_193},
-    {"include/regex.h", libc_files_text_194},
-    {"include/reloc.h", libc_files_text_195},
-    {"include/resolv.h", libc_files_text_196},
-    {"include/sched.h", libc_files_text_197},
-    {"include/scsi/scsi.h", libc_files_text_198},
-    {"include/scsi/scsi_ioctl.h", libc_files_text_199},
-    {"include/scsi/sg.h", libc_files_text_200},
-    {"include/search.h", libc_files_text_201},
-    {"include/semaphore.h", libc_files_text_202},
-    {"include/setjmp.h", libc_files_text_203},
-    {"include/shadow.h", libc_files_text_204},
-    {"include/shgetc.h", libc_files_text_205},
-    {"include/signal.h", libc_files_text_206},
-    {"include/spawn.h", libc_files_text_207},
-    {"include/stdc-predef.h", libc_files_text_208},
-    {"include/stdint.h", libc_files_text_209},
-    {"include/stdio.h", libc_files_text_210},
-    {"include/stdio_ext.h", libc_files_text_211},
-    {"include/stdio_impl.h", libc_files_text_212},
-    {"include/stdlib.h", libc_files_text_213},
-    {"include/string.h", libc_files_text_214},
-    {"include/strings.h", libc_files_text_215},
-    {"include/stropts.h", libc_files_text_216},
-    {"include/sys/acct.h", libc_files_text_217},
-    {"include/sys/auxv.h", libc_files_text_218},
-    {"include/sys/cachectl.h", libc_files_text_219},
-    {"include/sys/dir.h", libc_files_text_220},
-    {"include/sys/epoll.h", libc_files_text_221},
-    {"include/sys/errno.h", libc_files_text_222},
-    {"include/sys/eventfd.h", libc_files_text_223},
-    {"include/sys/fanotify.h", libc_files_text_224},
-    {"include/sys/fcntl.h", libc_files_text_225},
-    {"include/sys/file.h", libc_files_text_226},
-    {"include/sys/fsuid.h", libc_files_text_227},
-    {"include/sys/inotify.h", libc_files_text_228},
-    {"include/sys/io.h", libc_files_text_229},
-    {"include/sys/ioctl.h", libc_files_text_230},
-    {"include/sys/ipc.h", libc_files_text_231},
-    {"include/sys/kd.h", libc_files_text_232},
-    {"include/sys/klog.h", libc_files_text_233},
-    {"include/sys/membarrier.h", libc_files_text_234},
-    {"include/sys/mman.h", libc_files_text_235},
-    {"include/sys/mount.h", libc_files_text_236},
-    {"include/sys/msg.h", libc_files_text_237},
-    {"include/sys/mtio.h", libc_files_text_238},
-    {"include/sys/param.h", libc_files_text_239},
-    {"include/sys/personality.h", libc_files_text_240},
-    {"include/sys/poll.h", libc_files_text_241},
-    {"include/sys/prctl.h", libc_files_text_242},
-    {"include/sys/procfs.h", libc_files_text_243},
-    {"include/sys/ptrace.h", libc_files_text_244},
-    {"include/sys/quota.h", libc_files_text_245},
-    {"include/sys/random.h", libc_files_text_246},
-    {"include/sys/reboot.h", libc_files_text_247},
-    {"include/sys/reg.h", libc_files_text_248},
-    {"include/sys/resource.h", libc_files_text_249},
-    {"include/sys/select.h", libc_files_text_250},
-    {"include/sys/sem.h", libc_files_text_251},
-    {"include/sys/sendfile.h", libc_files_text_252},
-    {"include/sys/shm.h", libc_files_text_253},
-    {"include/sys/signal.h", libc_files_text_254},
-    {"include/sys/signalfd.h", libc_files_text_255},
-    {"include/sys/socket.h", libc_files_text_256},
-    {"include/sys/soundcard.h", libc_files_text_257},
-    {"include/sys/stat.h", libc_files_text_258},
-    {"include/sys/statfs.h", libc_files_text_259},
-    {"include/sys/statvfs.h", libc_files_text_260},
-    {"include/sys/stropts.h", libc_files_text_261},
-    {"include/sys/swap.h", libc_files_text_262},
-    {"include/sys/syscall.h", libc_files_text_263},
-    {"include/sys/sysinfo.h", libc_files_text_264},
-    {"include/sys/syslog.h", libc_files_text_265},
-    {"include/sys/sysmacros.h", libc_files_text_266},
-    {"include/sys/termios.h", libc_files_text_267},
-    {"include/sys/time.h", libc_files_text_268},
-    {"include/sys/timeb.h", libc_files_text_269},
-    {"include/sys/timerfd.h", libc_files_text_270},
-    {"include/sys/times.h", libc_files_text_271},
-    {"include/sys/timex.h", libc_files_text_272},
-    {"include/sys/ttydefaults.h", libc_files_text_273},
-    {"include/sys/types.h", libc_files_text_274},
-    {"include/sys/ucontext.h", libc_files_text_275},
-    {"include/sys/uio.h", libc_files_text_276},
-    {"include/sys/un.h", libc_files_text_277},
-    {"include/sys/user.h", libc_files_text_278},
-    {"include/sys/utsname.h", libc_files_text_279},
-    {"include/sys/vfs.h", libc_files_text_280},
-    {"include/sys/vt.h", libc_files_text_281},
-    {"include/sys/wait.h", libc_files_text_282},
-    {"include/sys/xattr.h", libc_files_text_283},
-    {"include/syscall.h", libc_files_text_284},
-    {"include/syscall_arch.h", libc_files_text_285},
-    {"include/sysexits.h", libc_files_text_286},
-    {"include/syslog.h", libc_files_text_287},
-    {"include/tar.h", libc_files_text_288},
-    {"include/termios.h", libc_files_text_289},
-    {"include/tgmath.h", libc_files_text_290},
-    {"include/threads.h", libc_files_text_291},
-    {"include/time.h", libc_files_text_292},
-    {"include/uchar.h", libc_files_text_293},
-    {"include/ucontext.h", libc_files_text_294},
-    {"include/ulimit.h", libc_files_text_295},
-    {"include/unistd.h", libc_files_text_296},
-    {"include/utime.h", libc_files_text_297},
-    {"include/utmp.h", libc_files_text_298},
-    {"include/utmpx.h", libc_files_text_299},
-    {"include/values.h", libc_files_text_300},
-    {"include/wait.h", libc_files_text_301},
-    {"include/wasi/__generated_wasip2.h", libc_files_text_302},
-    {"include/wasi/__generated_wasip3.h", libc_files_text_303},
-    {"include/wasi/__generated_webp2.h", libc_files_text_304},
-    {"include/wasi/api.h", libc_files_text_305},
-    {"include/wasi/descriptor_table.h", libc_files_text_306},
-    {"include/wasi/file.h", libc_files_text_307},
-    {"include/wasi/file_utils.h", libc_files_text_308},
-    {"include/wasi/libc-busywait.h", libc_files_text_309},
-    {"include/wasi/libc-environ-compat.h", libc_files_text_310},
-    {"include/wasi/libc-environ.h", libc_files_text_311},
-    {"include/wasi/libc-find-relpath.h", libc_files_text_312},
-    {"include/wasi/libc-nocwd.h", libc_files_text_313},
-    {"include/wasi/libc.h", libc_files_text_314},
-    {"include/wasi/poll.h", libc_files_text_315},
-    {"include/wasi/report-error.h", libc_files_text_316},
-    {"include/wasi/sockets_utils.h", libc_files_text_317},
-    {"include/wasi/stdio.h", libc_files_text_318},
-    {"include/wasi/tcp.h", libc_files_text_319},
-    {"include/wasi/udp.h", libc_files_text_320},
-    {"include/wasi/utf8.h", libc_files_text_321},
-    {"include/wasi/version.h", libc_files_text_322},
-    {"include/wasi/wasip1.h", libc_files_text_323},
-    {"include/wasi/wasip2.h", libc_files_text_324},
-    {"include/wasi/wasip3.h", libc_files_text_325},
-    {"include/wasi/wasip3_block.h", libc_files_text_326},
-    {"include/wasi/wasip3_tls.h", libc_files_text_327},
-    {"include/wasi/webp2.h", libc_files_text_328},
-    {"include/wasi/webp2_stdio.h", libc_files_text_329},
-    {"include/wchar.h", libc_files_text_330},
-    {"include/wctype.h", libc_files_text_331},
-    {"include/wordexp.h", libc_files_text_332},
-    {"own/float.h", libc_files_text_333},
-    {"own/stdalign.h", libc_files_text_334},
-    {"own/stdarg.h", libc_files_text_335},
-    {"own/stdatomic.h", libc_files_text_336},
-    {"own/stdbool.h", libc_files_text_337},
-    {"own/stddef.h", libc_files_text_338},
-    {"own/stdnoreturn.h", libc_files_text_339},
-    {"src/__strerror.h", libc_files_text_340},
-    {"src/alpha.h", libc_files_text_341},
-    {"src/casemap.h", libc_files_text_342},
-    {"src/dirent_impl.h", libc_files_text_343},
-    {"src/internal.h", libc_files_text_344},
-    {"src/malloc.c", libc_files_text_345},
-    {"src/nonspacing.h", libc_files_text_346},
-    {"src/punct.h", libc_files_text_347},
-    {"src/putc.h", libc_files_text_348},
-    {"src/stat_impl.h", libc_files_text_349},
-    {"src/time_impl.h", libc_files_text_350},
-    {"src/wasip3_symbol_references.h", libc_files_text_351},
-    {"src/wide.h", libc_files_text_352},
+    {"include/gc.h", libc_files_text_133},
+    {"include/getopt.h", libc_files_text_134},
+    {"include/glob.h", libc_files_text_135},
+    {"include/grp.h", libc_files_text_136},
+    {"include/iconv.h", libc_files_text_137},
+    {"include/ifaddrs.h", libc_files_text_138},
+    {"include/intscan.h", libc_files_text_139},
+    {"include/inttypes.h", libc_files_text_140},
+    {"include/iso646.h", libc_files_text_141},
+    {"include/langinfo.h", libc_files_text_142},
+    {"include/lastlog.h", libc_files_text_143},
+    {"include/libc.h", libc_files_text_144},
+    {"include/libgen.h", libc_files_text_145},
+    {"include/libintl.h", libc_files_text_146},
+    {"include/libm.h", libc_files_text_147},
+    {"include/limits.h", libc_files_text_148},
+    {"include/link.h", libc_files_text_149},
+    {"include/locale.h", libc_files_text_150},
+    {"include/locale_impl.h", libc_files_text_151},
+    {"include/lock.h", libc_files_text_152},
+    {"include/malloc.h", libc_files_text_153},
+    {"include/math.h", libc_files_text_154},
+    {"include/memory.h", libc_files_text_155},
+    {"include/mntent.h", libc_files_text_156},
+    {"include/monetary.h", libc_files_text_157},
+    {"include/mqueue.h", libc_files_text_158},
+    {"include/musl-src/errno.h", libc_files_text_159},
+    {"include/musl-src/features.h", libc_files_text_160},
+    {"include/musl-src/pthread.h", libc_files_text_161},
+    {"include/musl-src/stdio.h", libc_files_text_162},
+    {"include/musl-src/stdlib.h", libc_files_text_163},
+    {"include/musl-src/string.h", libc_files_text_164},
+    {"include/musl-src/sys/time.h", libc_files_text_165},
+    {"include/musl-src/time.h", libc_files_text_166},
+    {"include/musl-src/unistd.h", libc_files_text_167},
+    {"include/musl-src/wchar.h", libc_files_text_168},
+    {"include/net/ethernet.h", libc_files_text_169},
+    {"include/net/if.h", libc_files_text_170},
+    {"include/net/if_arp.h", libc_files_text_171},
+    {"include/net/route.h", libc_files_text_172},
+    {"include/netdb.h", libc_files_text_173},
+    {"include/netinet/ether.h", libc_files_text_174},
+    {"include/netinet/icmp6.h", libc_files_text_175},
+    {"include/netinet/if_ether.h", libc_files_text_176},
+    {"include/netinet/igmp.h", libc_files_text_177},
+    {"include/netinet/in.h", libc_files_text_178},
+    {"include/netinet/in_systm.h", libc_files_text_179},
+    {"include/netinet/ip.h", libc_files_text_180},
+    {"include/netinet/ip6.h", libc_files_text_181},
+    {"include/netinet/ip_icmp.h", libc_files_text_182},
+    {"include/netinet/tcp.h", libc_files_text_183},
+    {"include/netinet/udp.h", libc_files_text_184},
+    {"include/netpacket/packet.h", libc_files_text_185},
+    {"include/nl_types.h", libc_files_text_186},
+    {"include/paths.h", libc_files_text_187},
+    {"include/poll.h", libc_files_text_188},
+    {"include/printscan.h", libc_files_text_189},
+    {"include/pthread.h", libc_files_text_190},
+    {"include/pthread_arch.h", libc_files_text_191},
+    {"include/pthread_impl.h", libc_files_text_192},
+    {"include/pty.h", libc_files_text_193},
+    {"include/pwd.h", libc_files_text_194},
+    {"include/regex.h", libc_files_text_195},
+    {"include/reloc.h", libc_files_text_196},
+    {"include/resolv.h", libc_files_text_197},
+    {"include/sched.h", libc_files_text_198},
+    {"include/scsi/scsi.h", libc_files_text_199},
+    {"include/scsi/scsi_ioctl.h", libc_files_text_200},
+    {"include/scsi/sg.h", libc_files_text_201},
+    {"include/search.h", libc_files_text_202},
+    {"include/semaphore.h", libc_files_text_203},
+    {"include/setjmp.h", libc_files_text_204},
+    {"include/shadow.h", libc_files_text_205},
+    {"include/shgetc.h", libc_files_text_206},
+    {"include/signal.h", libc_files_text_207},
+    {"include/spawn.h", libc_files_text_208},
+    {"include/stdc-predef.h", libc_files_text_209},
+    {"include/stdint.h", libc_files_text_210},
+    {"include/stdio.h", libc_files_text_211},
+    {"include/stdio_ext.h", libc_files_text_212},
+    {"include/stdio_impl.h", libc_files_text_213},
+    {"include/stdlib.h", libc_files_text_214},
+    {"include/string.h", libc_files_text_215},
+    {"include/strings.h", libc_files_text_216},
+    {"include/stropts.h", libc_files_text_217},
+    {"include/sys/acct.h", libc_files_text_218},
+    {"include/sys/auxv.h", libc_files_text_219},
+    {"include/sys/cachectl.h", libc_files_text_220},
+    {"include/sys/dir.h", libc_files_text_221},
+    {"include/sys/epoll.h", libc_files_text_222},
+    {"include/sys/errno.h", libc_files_text_223},
+    {"include/sys/eventfd.h", libc_files_text_224},
+    {"include/sys/fanotify.h", libc_files_text_225},
+    {"include/sys/fcntl.h", libc_files_text_226},
+    {"include/sys/file.h", libc_files_text_227},
+    {"include/sys/fsuid.h", libc_files_text_228},
+    {"include/sys/inotify.h", libc_files_text_229},
+    {"include/sys/io.h", libc_files_text_230},
+    {"include/sys/ioctl.h", libc_files_text_231},
+    {"include/sys/ipc.h", libc_files_text_232},
+    {"include/sys/kd.h", libc_files_text_233},
+    {"include/sys/klog.h", libc_files_text_234},
+    {"include/sys/membarrier.h", libc_files_text_235},
+    {"include/sys/mman.h", libc_files_text_236},
+    {"include/sys/mount.h", libc_files_text_237},
+    {"include/sys/msg.h", libc_files_text_238},
+    {"include/sys/mtio.h", libc_files_text_239},
+    {"include/sys/param.h", libc_files_text_240},
+    {"include/sys/personality.h", libc_files_text_241},
+    {"include/sys/poll.h", libc_files_text_242},
+    {"include/sys/prctl.h", libc_files_text_243},
+    {"include/sys/procfs.h", libc_files_text_244},
+    {"include/sys/ptrace.h", libc_files_text_245},
+    {"include/sys/quota.h", libc_files_text_246},
+    {"include/sys/random.h", libc_files_text_247},
+    {"include/sys/reboot.h", libc_files_text_248},
+    {"include/sys/reg.h", libc_files_text_249},
+    {"include/sys/resource.h", libc_files_text_250},
+    {"include/sys/select.h", libc_files_text_251},
+    {"include/sys/sem.h", libc_files_text_252},
+    {"include/sys/sendfile.h", libc_files_text_253},
+    {"include/sys/shm.h", libc_files_text_254},
+    {"include/sys/signal.h", libc_files_text_255},
+    {"include/sys/signalfd.h", libc_files_text_256},
+    {"include/sys/socket.h", libc_files_text_257},
+    {"include/sys/soundcard.h", libc_files_text_258},
+    {"include/sys/stat.h", libc_files_text_259},
+    {"include/sys/statfs.h", libc_files_text_260},
+    {"include/sys/statvfs.h", libc_files_text_261},
+    {"include/sys/stropts.h", libc_files_text_262},
+    {"include/sys/swap.h", libc_files_text_263},
+    {"include/sys/syscall.h", libc_files_text_264},
+    {"include/sys/sysinfo.h", libc_files_text_265},
+    {"include/sys/syslog.h", libc_files_text_266},
+    {"include/sys/sysmacros.h", libc_files_text_267},
+    {"include/sys/termios.h", libc_files_text_268},
+    {"include/sys/time.h", libc_files_text_269},
+    {"include/sys/timeb.h", libc_files_text_270},
+    {"include/sys/timerfd.h", libc_files_text_271},
+    {"include/sys/times.h", libc_files_text_272},
+    {"include/sys/timex.h", libc_files_text_273},
+    {"include/sys/ttydefaults.h", libc_files_text_274},
+    {"include/sys/types.h", libc_files_text_275},
+    {"include/sys/ucontext.h", libc_files_text_276},
+    {"include/sys/uio.h", libc_files_text_277},
+    {"include/sys/un.h", libc_files_text_278},
+    {"include/sys/user.h", libc_files_text_279},
+    {"include/sys/utsname.h", libc_files_text_280},
+    {"include/sys/vfs.h", libc_files_text_281},
+    {"include/sys/vt.h", libc_files_text_282},
+    {"include/sys/wait.h", libc_files_text_283},
+    {"include/sys/xattr.h", libc_files_text_284},
+    {"include/syscall.h", libc_files_text_285},
+    {"include/syscall_arch.h", libc_files_text_286},
+    {"include/sysexits.h", libc_files_text_287},
+    {"include/syslog.h", libc_files_text_288},
+    {"include/tar.h", libc_files_text_289},
+    {"include/termios.h", libc_files_text_290},
+    {"include/tgmath.h", libc_files_text_291},
+    {"include/threads.h", libc_files_text_292},
+    {"include/time.h", libc_files_text_293},
+    {"include/uchar.h", libc_files_text_294},
+    {"include/ucontext.h", libc_files_text_295},
+    {"include/ulimit.h", libc_files_text_296},
+    {"include/unistd.h", libc_files_text_297},
+    {"include/utime.h", libc_files_text_298},
+    {"include/utmp.h", libc_files_text_299},
+    {"include/utmpx.h", libc_files_text_300},
+    {"include/values.h", libc_files_text_301},
+    {"include/wait.h", libc_files_text_302},
+    {"include/wasi/__generated_wasip2.h", libc_files_text_303},
+    {"include/wasi/__generated_wasip3.h", libc_files_text_304},
+    {"include/wasi/__generated_webp2.h", libc_files_text_305},
+    {"include/wasi/api.h", libc_files_text_306},
+    {"include/wasi/descriptor_table.h", libc_files_text_307},
+    {"include/wasi/file.h", libc_files_text_308},
+    {"include/wasi/file_utils.h", libc_files_text_309},
+    {"include/wasi/libc-busywait.h", libc_files_text_310},
+    {"include/wasi/libc-environ-compat.h", libc_files_text_311},
+    {"include/wasi/libc-environ.h", libc_files_text_312},
+    {"include/wasi/libc-find-relpath.h", libc_files_text_313},
+    {"include/wasi/libc-nocwd.h", libc_files_text_314},
+    {"include/wasi/libc.h", libc_files_text_315},
+    {"include/wasi/poll.h", libc_files_text_316},
+    {"include/wasi/report-error.h", libc_files_text_317},
+    {"include/wasi/sockets_utils.h", libc_files_text_318},
+    {"include/wasi/stdio.h", libc_files_text_319},
+    {"include/wasi/tcp.h", libc_files_text_320},
+    {"include/wasi/udp.h", libc_files_text_321},
+    {"include/wasi/utf8.h", libc_files_text_322},
+    {"include/wasi/version.h", libc_files_text_323},
+    {"include/wasi/wasip1.h", libc_files_text_324},
+    {"include/wasi/wasip2.h", libc_files_text_325},
+    {"include/wasi/wasip3.h", libc_files_text_326},
+    {"include/wasi/wasip3_block.h", libc_files_text_327},
+    {"include/wasi/wasip3_tls.h", libc_files_text_328},
+    {"include/wasi/webp2.h", libc_files_text_329},
+    {"include/wasi/webp2_stdio.h", libc_files_text_330},
+    {"include/wchar.h", libc_files_text_331},
+    {"include/wctype.h", libc_files_text_332},
+    {"include/wordexp.h", libc_files_text_333},
+    {"own/float.h", libc_files_text_334},
+    {"own/stdalign.h", libc_files_text_335},
+    {"own/stdarg.h", libc_files_text_336},
+    {"own/stdatomic.h", libc_files_text_337},
+    {"own/stdbool.h", libc_files_text_338},
+    {"own/stddef.h", libc_files_text_339},
+    {"own/stdnoreturn.h", libc_files_text_340},
+    {"src/__strerror.h", libc_files_text_341},
+    {"src/alpha.h", libc_files_text_342},
+    {"src/casemap.h", libc_files_text_343},
+    {"src/dirent_impl.h", libc_files_text_344},
+    {"src/internal.h", libc_files_text_345},
+    {"src/malloc.c", libc_files_text_346},
+    {"src/nonspacing.h", libc_files_text_347},
+    {"src/punct.h", libc_files_text_348},
+    {"src/putc.h", libc_files_text_349},
+    {"src/stat_impl.h", libc_files_text_350},
+    {"src/time_impl.h", libc_files_text_351},
+    {"src/wasip3_symbol_references.h", libc_files_text_352},
+    {"src/wide.h", libc_files_text_353},
 };
 
 const int libc_files_len = sizeof(libc_files) / sizeof(*libc_files);
