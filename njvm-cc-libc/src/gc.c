@@ -15,8 +15,10 @@
    SECTION 0: Includes, Externs, Constants
    ═════════════════════════════════════════════════════════════════════════ */
 
-extern void *sbrk(intptr_t increment);
-extern char __heap_base;
+/* Static pre-allocated heap for shared-memory environments where sbrk fails. */
+#define STATIC_HEAP_SIZE (8 * 1024 * 1024)  /* 8 MB */
+static char gc_static_heap[STATIC_HEAP_SIZE] __attribute__((aligned(16)));
+static size_t gc_static_used = 0;
 
 #define CHUNK_SIZE (1024 * 1024)        /* 1 MB per chunk */
 #define BLOCK_ALIGN 16                  /* Align blocks to 16 bytes */
@@ -82,13 +84,15 @@ static int gc_disabled = 0;
    SECTION 3: Heap Allocation & Chunk Management
    ═════════════════════════════════════════════════════════════════════════ */
 
-/* Allocate a new chunk. */
+/* Allocate a new chunk from static heap. */
 static struct chunk *new_chunk(size_t min_size) {
     size_t chunk_sz = (min_size < CHUNK_SIZE) ? CHUNK_SIZE : ((min_size + CHUNK_SIZE - 1) / CHUNK_SIZE) * CHUNK_SIZE;
-    /* Align to PAGESIZE for sbrk. */
-    chunk_sz = ((chunk_sz + PAGESIZE - 1) / PAGESIZE) * PAGESIZE;
-    void *mem = sbrk((intptr_t)chunk_sz);
-    if (mem == (void *)-1) return NULL;
+    
+    if (gc_static_used + chunk_sz > STATIC_HEAP_SIZE)
+        return NULL;  /* Out of static heap. */
+
+    void *mem = &gc_static_heap[gc_static_used];
+    gc_static_used += chunk_sz;
 
     struct chunk *c = (struct chunk *)mem;
     c->next = chunk_list;
