@@ -2,6 +2,7 @@
 // Based on chibicc by Rui Ueyama (MIT license, see LICENSE)
 
 #include "chibicc.h"
+#include "embed.h"
 #include "njvm.h"
 
 StringArray include_paths;
@@ -22,6 +23,8 @@ static bool opt_dump_escapes;
 static bool opt_dump_macros;
 static bool opt_dump_include_paths;
 static bool opt_emit_text;
+// Do not add the libc this compiler carries to the program.
+static bool opt_nostdlib;
 bool opt_import_memory;
 bool opt_shared_memory;
 bool opt_weld_tree;
@@ -42,28 +45,38 @@ bool file_exists(char *path) {
 // targets. wcc has one target and one libc, so the layout is a constant, not a
 // set of flags. The libc tree sits beside the compiler's directory, which is
 // what a checkout of this repository already looks like.
+// One directory the include search reads. It answers from disk when it is there
+// and from the embedded table when it is not (see embed.h): `embed_prefix` is
+// the name its files carry in that table, and nothing at all for a directory
+// that belongs to the host.
+static void add_include_path(char *path, char *embed_prefix) {
+  strarray_push(&include_paths, path);
+  if (embed_prefix)
+    embed_add_root(path, embed_prefix);
+}
+
 static void add_default_include_paths(char *argv0) {
   char *dir = dirname(strdup(argv0));
 
   // wcc's own headers win: they are the ones that agree with this front end
   // (stddef.h, and the stubs chibicc's suite expects to shadow the libc's).
-  strarray_push(&include_paths, format("%s/include", dir));
+  add_include_path(format("%s/include", dir), "own");
 
   // The libc, in the order its own build reads it. include/musl-src holds the
   // headers musl's own sources see first: they wrap the public ones in
-  // include/ and reach them by a relative path, so they must come first. A
-  // directory that is not there is skipped, so an installed compiler with no
-  // libc beside it still works.
+  // include/ and reach them by a relative path, so they must come first.
+  //
+  // These are pushed whether or not the tree is there: an installed compiler
+  // carries every header it needs in its own binary, so a path that answers
+  // nothing on disk is still the path whose name the table answers to.
   static const char *libc_dirs[] = {"include/musl-src", "include"};
-  for (unsigned i = 0; i < sizeof(libc_dirs) / sizeof(*libc_dirs); i++) {
-    char *path = format("%s/../njvm-cc-libc/%s", dir, libc_dirs[i]);
-    if (file_exists(path))
-      strarray_push(&include_paths, path);
-  }
+  for (unsigned i = 0; i < sizeof(libc_dirs) / sizeof(*libc_dirs); i++)
+    add_include_path(format("%s/../njvm-cc-libc/%s", dir, libc_dirs[i]),
+                     (char *)libc_dirs[i]);
 
   // Standard include paths (match chibicc ordering)
-  strarray_push(&include_paths, "/usr/local/include");
-  strarray_push(&include_paths, "/usr/include");
+  add_include_path(strdup("/usr/local/include"), NULL);
+  add_include_path(strdup("/usr/include"), NULL);
 }
 
 static FILE *open_file(char *path) {
@@ -125,7 +138,6 @@ static void start_unit(void) {
   for (int i = 0; i < cmdline_undefs.len; i++)
     undef_macro(cmdline_undefs.data[i]);
 }
-
 // Every .c on the command line is one translation unit of one program. A single
 // unit is the common case; the wasi C library is a few hundred.
 static StringArray inputs;
@@ -208,6 +220,15 @@ static void parse_args(int argc, char **argv) {
 
     if (!strcmp(argv[i], "--shared-memory")) {
       opt_shared_memory = true;
+      continue;
+    }
+
+    // Compile exactly the units named, even when they add up to something that
+    // has a main and no _start. The tests that build a program out of an
+    // explicit list of libc units do not need this — they name the crt
+    // themselves — but a caller that wants the front end alone does.
+    if (!strcmp(argv[i], "-nostdlib")) {
+      opt_nostdlib = true;
       continue;
     }
 
@@ -325,6 +346,25 @@ static Obj *append_program(Obj *tail, Obj *unit) {
   return unit;
 }
 
+// A function this program defines, if it has one under that name.
+static Obj *find_function(Obj *prog, char *name) {
+  for (Obj *obj = prog; obj; obj = obj->next)
+    if (obj->is_function && !strcmp(obj->name, name))
+      return obj;
+  return NULL;
+}
+
+// Whether the units named on the command line are the libc's own sources. A
+// build that names them has said what it wants, down to which crt it links and
+// what its entry point is called; adding this compiler's copy as well would
+// define every symbol twice.
+static bool inputs_include_libc(void) {
+  for (int i = 0; i < inputs.len; i++)
+    if (strstr(inputs.data[i], "njvm-cc-libc/"))
+      return true;
+  return false;
+}
+
 int main(int argc, char **argv) {
   init_macros();
   parse_args(argc, argv);
@@ -409,6 +449,51 @@ int main(int argc, char **argv) {
     if (!prog)
       prog = unit;
     tail = append_program(tail, unit);
+  }
+
+  // A unit that defines main and no entry point is the ordinary case: one .c
+  // file with a main, compiled by a compiler that carries the libc. The crt
+  // links against __main_argc_argv — the name wasi-sdk builds get by passing
+  // -Dmain=__main_argc_argv — so that is the name it is given here.
+  //
+  // Renaming the object and not the token: this unit is already parsed, so its
+  // own calls to main are resolved to this object and do not need the name, and
+  // the preprocessor state of the next unit stays what it was.
+  bool link_libc = false;
+  // The program's own main took no arguments, so the libc's __main_void.c — the
+  // thing that fetches argv and calls __main_argc_argv — is not part of it.
+  bool main_void = false;
+  if (opt_emit_njvm && !opt_nostdlib && !inputs_include_libc()) {
+    Obj *main_fn = find_function(prog, "main");
+    if (main_fn && !find_function(prog, "_start")) {
+      // Two names, because there are two shapes: the crt calls __main_void(),
+      // and __main_void.c calls __main_argc_argv(argc, argv). A main that takes
+      // arguments is the second, and a main that takes none stands in for the
+      // first.
+      main_void = main_fn->ty->params == NULL;
+      main_fn->name = strdup(main_void ? "__main_void" : "__main_argc_argv");
+
+      // It keeps its name outside the module. A host that was calling "main"
+      // before the libc was linked in is calling the same function afterwards.
+      if (!main_fn->export_name)
+        main_fn->export_name = strdup("main");
+
+      link_libc = true;
+    }
+  }
+
+  // The libc is C source, like the units named, and is parsed the same way: this
+  // front end is its own linker. It goes after them, so that a program's own
+  // symbols are the ones that are already in the table when it arrives.
+  if (link_libc) {
+    for (int i = 0; i < libc_units_len; i++) {
+      if (main_void && !strcmp(libc_units[i].name, "src/__main_void.c"))
+        continue;
+      start_unit();
+      base_file = (char *)libc_units[i].name;
+      Token *tok = preprocess(tokenize_text(base_file, (char *)libc_units[i].text));
+      tail = append_program(tail, parse(tok, inputs.len + i));
+    }
   }
 
   if (opt_emit_njvm) {

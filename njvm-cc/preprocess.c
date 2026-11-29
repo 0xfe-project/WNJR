@@ -23,6 +23,7 @@
 // https://github.com/rui314/chibicc/wiki/cpp.algo.pdf
 
 #include "chibicc.h"
+#include "embed.h"
 #include "weld.h"
 
 // One file, one entry. A header is reached through the search path and musl's
@@ -809,6 +810,24 @@ static bool expand_macro(Token **rest, Token *tok) {
   return true;
 }
 
+// A file the include search can answer: one on disk, or one this compiler
+// carries (see embed.h). The two are the same answer to the unit that asked.
+static bool source_exists(char *path) {
+  return file_exists(path) || embed_lookup(path) != NULL;
+}
+
+// The tokens of that file. A path nothing on disk answers to is read out of the
+// embedded table under the name it would have had there.
+static Token *tokenize_source(char *path) {
+  Token *tok = tokenize_file(path);
+  if (tok)
+    return tok;
+  const char *text = embed_lookup(path);
+  if (!text)
+    return NULL;
+  return tokenize_text(path, (char *)text);
+}
+
 char *search_include_paths(char *filename) {
   if (filename[0] == '/')
     return filename;
@@ -821,7 +840,7 @@ char *search_include_paths(char *filename) {
   // Search a file from the include paths.
   for (int i = 0; i < include_paths.len; i++) {
     char *path = format("%s/%s", include_paths.data[i], filename);
-    if (!file_exists(path))
+    if (!source_exists(path))
       continue;
     hashmap_put(&cache, filename, path);
     include_next_idx = i + 1;
@@ -833,7 +852,7 @@ char *search_include_paths(char *filename) {
 static char *search_include_next(char *filename) {
   for (; include_next_idx < include_paths.len; include_next_idx++) {
     char *path = format("%s/%s", include_paths.data[include_next_idx], filename);
-    if (file_exists(path))
+    if (source_exists(path))
       return path;
   }
   return NULL;
@@ -975,7 +994,7 @@ static Token *include_file(Token *tok, char *path, Token *filename_tok) {
   if (guard_name && hashmap_get(&macros, guard_name))
     return tok;
 
-  Token *tok2 = tokenize_file(path);
+  Token *tok2 = tokenize_source(path);
   if (!tok2)
     error_tok(filename_tok, "%s: cannot open file: %s", path, strerror(errno));
 
@@ -1195,7 +1214,7 @@ static Token *preprocess2(Token *tok) {
 
       if (filename[0] != '/' && is_dquote) {
         char *path = format("%s/%s", dirname(strdup(start->file->name)), filename);
-        if (file_exists(path)) {
+        if (source_exists(path)) {
           tok = include_file(tok, path, start->next->next);
           continue;
         }
@@ -1561,7 +1580,7 @@ static StringKind getStringKind(Token *tok) {
 
 // Concatenate adjacent string literals into a single string literal
 // as per the C spec.
-static void join_adjacent_string_literals(Token *tok) {
+void join_adjacent_string_literals(Token *tok) {
   // First pass: If regular string literals are adjacent to wide
   // string literals, regular string literals are converted to a wide
   // type before concatenation. In this pass, we do the conversion.

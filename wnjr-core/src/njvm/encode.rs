@@ -298,8 +298,18 @@ pub fn encode(module: &Module) -> Result<Vec<u8>, EncodeError> {
         wasm.section(&globals);
     }
 
-    // Export section.
-    if !module.exports.is_empty() {
+    // Export section. A host that is not WNJR reaches the guest's linear memory
+    // only through an export named "memory": the preview1 shim writes argv into
+    // it and reads result buffers out of it, and refuses a module that defines a
+    // memory without exporting one. A module that defines its own memory
+    // therefore always exports it, whether or not its producer asked. An
+    // imported memory already belongs to the host, so nothing is added for it.
+    let synthesized_memory_export = !module.memories.is_empty()
+        && !module
+            .exports
+            .iter()
+            .any(|e| matches!(e.kind, ExportKind::Memory));
+    if !module.exports.is_empty() || synthesized_memory_export {
         let mut exports = ExportSection::new();
         for export in &module.exports {
             let kind = match export.kind {
@@ -310,6 +320,14 @@ pub fn encode(module: &Module) -> Result<Vec<u8>, EncodeError> {
                 ExportKind::Tag => WasmExportKind::Tag,
             };
             exports.export(&export.name, kind, export.index);
+        }
+        if synthesized_memory_export {
+            // Defined memories follow the imported ones in the index space.
+            exports.export(
+                "memory",
+                WasmExportKind::Memory,
+                module.imported_memories(),
+            );
         }
         wasm.section(&exports);
     }
@@ -474,6 +492,44 @@ mod tests {
         // The bytes must parse and validate.
         let rt_module = crate::Module::new("minimal", &bytes).expect("parse and validate");
         assert_eq!(rt_module.functions.len(), 1);
+    }
+
+    /// A module that defines a memory and exports nothing else still comes out
+    /// with the memory exported: a WASI host reaches the guest's linear memory
+    /// through that export only, and preview1 refuses to initialise without it.
+    #[test]
+    fn encode_synthesizes_memory_export() {
+        let mut mb = ModuleBuilder::new();
+        mb.add_memory(crate::njvm::MemoryType {
+            min: 1,
+            max: None,
+            shared: false,
+        });
+        mb.add_function(Function::new(vec![], vec![], vec![]));
+        let module = mb.build();
+        assert!(module.exports.is_empty(), "producer exported nothing");
+
+        let bytes = encode(&module).expect("encode");
+        crate::Module::new("synthesized", &bytes).expect("parse and validate");
+
+        // (name is "memory", kind is memory, index) per export, in order.
+        let mut found: Option<(bool, bool, u32)> = None;
+        let mut export_count = 0;
+        for payload in wasmparser::Parser::new(0).parse_all(&bytes) {
+            if let Payload::ExportSection(reader) = payload.expect("parse payload") {
+                for export in reader {
+                    let export = export.expect("export");
+                    export_count += 1;
+                    found = Some((
+                        export.name == "memory",
+                        matches!(export.kind, wasmparser::ExternalKind::Memory),
+                        export.index,
+                    ));
+                }
+            }
+        }
+        assert_eq!(export_count, 1, "the producer's own exports stay untouched");
+        assert_eq!(found, Some((true, true, 0)));
     }
 
     /// (b) A comprehensive module: imported shared memory, two globals
