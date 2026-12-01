@@ -1,4 +1,4 @@
-#include "../gc_test.h"
+#include "gc_test.h"
 static int calls;
 static void fin(void *p, void *data) { (void)p; (void)data; calls++; }
 __attribute__((noinline)) static int make_object(void) {

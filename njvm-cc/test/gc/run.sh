@@ -46,25 +46,6 @@ for name in $cases; do
     fi
 done
 
-xfail=0
-for src in "$here"/known-failures/*.c; do
-    name=$(basename "$src" .c)
-    if ! WNJR_CACHE=0 "$cc" -DGC_TEST -o "$work/xfail-$name.mp" "$src" >"$work/xfail-$name.compile" 2>&1; then
-        echo "[FAIL] known-failure $name: compile"
-        head -5 "$work/xfail-$name.compile"
-        fail=$((fail + 1))
-        continue
-    fi
-    echo main >"$work/xfail-$name.calls"
-    "$runner" run "$work/xfail-$name.mp" --batch "$work/xfail-$name.calls" >"$work/xfail-$name.out" 2>"$work/xfail-$name.err"
-    if [ "$(tail -1 "$work/xfail-$name.out")" = "main -> 0" ]; then
-        echo "[FAIL] $name: known failure now passes; promote it to the main suite"
-        fail=$((fail + 1))
-    else
-        echo "[xfail] $name"
-        xfail=$((xfail + 1))
-    fi
-done
 
-echo "gc: $pass passed, $xfail expected failures, $fail failed"
+echo "gc: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

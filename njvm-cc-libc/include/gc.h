@@ -61,8 +61,8 @@ size_t GC_get_heap_size(void);    /* Total bytes in GC heap chunks */
 size_t GC_get_free_bytes(void);   /* Bytes in free lists */
 
 /* Register a finalizer for obj. When obj becomes unreachable, fn is called
- * with (obj, client_data) in the collecting thread after sweep, with the object
- * still alive. If obj is reachable again after fn returns, it survives; else
+ * with (obj, client_data) in the collecting thread without gc_lock held,
+ * before the object's storage is swept. If obj is reachable again after fn returns, it survives; else
  * freed next collection.
  * ofn/ocd: if non-NULL, receive the previously registered finalizer (if any).
  * To unregister: call with fn=NULL. */

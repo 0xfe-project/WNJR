@@ -1407,15 +1407,15 @@ static const char libc_files_text_133[] = "#ifndef GC_H\n#define GC_H\n\n#includ
     "ize_t size);\n\n/* Explicitly free a block. Safe to call on any GC_malloc'd pointer or NULL.\n * Not required for normal GC_malloc/atomic; useful for large uncollectable. */\nvoid GC_free(void *ptr);\n\n/* "
     "Force a full garbage collection (stop-the-world mark + sweep). */\nvoid GC_gcollect(void);\n\n/* Temporarily disable automatic collections. Nesting count. */\nvoid GC_disable(void);\n/* Re-enable automatic"
     " collections. */\nvoid GC_enable(void);\n\n/* Query current heap statistics. */\nsize_t GC_get_heap_size(void);    /* Total bytes in GC heap chunks */\nsize_t GC_get_free_bytes(void);   /* Bytes in free li"
-    "sts */\n\n/* Register a finalizer for obj. When obj becomes unreachable, fn is called\n * with (obj, client_data) in the collecting thread after sweep, with the object\n * still alive. If obj is reachable"
-    " again after fn returns, it survives; else\n * freed next collection.\n * ofn/ocd: if non-NULL, receive the previously registered finalizer (if any).\n * To unregister: call with fn=NULL. */\nvoid GC_regi"
-    "ster_finalizer(\n    void *obj,\n    GC_finalization_proc fn, void *client_data,\n    GC_finalization_proc *ofn, void **ocd);\n\n/* Register a disappearing link: when obj is about to be reclaimed, *link is"
-    "\n * set to NULL (happens before any finalizer for obj runs).\n * link must point to a location that itself is reachable (stack/global/heap).\n * Returns 0 on success, non-zero on failure (e.g., link or "
-    "obj outside valid range).\n * To unregister: call GC_unregister_disappearing_link(link). */\nint GC_general_register_disappearing_link(void **link, const void *obj);\n\n/* Unregister a disappearing link p"
-    "reviously registered for link.\n * Returns 1 if found and removed, 0 if not registered. */\nint GC_unregister_disappearing_link(void **link);\n\n/* Safepoint macro for long-running non-allocating loops in"
-    " multithreaded programs.\n * Expands to a call that checks for pending GC and cooperates if needed.\n * Without periodic safepoints, a thread that never allocates will block collection. */\n#define GC_SA"
-    "FEPOINT() GC_noop1(0)\nvoid GC_noop1(int);\n\n/* Test/debug API.  Implementations are always linked so tests can use them\n * with the embedded libc; declarations require GC_TEST. */\n#ifdef GC_TEST\nsize_t"
-    " GC_get_live_bytes(void);\nvoid GC_test_set_allocation_failure(int countdown);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* GC_H */\n";
+    "sts */\n\n/* Register a finalizer for obj. When obj becomes unreachable, fn is called\n * with (obj, client_data) in the collecting thread without gc_lock held,\n * before the object's storage is swept. I"
+    "f obj is reachable again after fn returns, it survives; else\n * freed next collection.\n * ofn/ocd: if non-NULL, receive the previously registered finalizer (if any).\n * To unregister: call with fn=NUL"
+    "L. */\nvoid GC_register_finalizer(\n    void *obj,\n    GC_finalization_proc fn, void *client_data,\n    GC_finalization_proc *ofn, void **ocd);\n\n/* Register a disappearing link: when obj is about to be r"
+    "eclaimed, *link is\n * set to NULL (happens before any finalizer for obj runs).\n * link must point to a location that itself is reachable (stack/global/heap).\n * Returns 0 on success, non-zero on failu"
+    "re (e.g., link or obj outside valid range).\n * To unregister: call GC_unregister_disappearing_link(link). */\nint GC_general_register_disappearing_link(void **link, const void *obj);\n\n/* Unregister a d"
+    "isappearing link previously registered for link.\n * Returns 1 if found and removed, 0 if not registered. */\nint GC_unregister_disappearing_link(void **link);\n\n/* Safepoint macro for long-running non-a"
+    "llocating loops in multithreaded programs.\n * Expands to a call that checks for pending GC and cooperates if needed.\n * Without periodic safepoints, a thread that never allocates will block collection"
+    ". */\n#define GC_SAFEPOINT() GC_noop1(0)\nvoid GC_noop1(int);\n\n/* Test/debug API.  Implementations are always linked so tests can use them\n * with the embedded libc; declarations require GC_TEST. */\n#if"
+    "def GC_TEST\nsize_t GC_get_live_bytes(void);\nvoid GC_test_set_allocation_failure(int countdown);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* GC_H */\n";
 
 // include/getopt.h
 static const char libc_files_text_134[] = "#ifndef _GETOPT_H\n#define _GETOPT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nint getopt(int, char * const [], const char *);\nextern char *optarg;\nextern int optind, opterr, optopt, optreset;\n\nstruct o"
