@@ -3,7 +3,6 @@
  */
 
 #include <gc.h>
-#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -177,8 +176,6 @@ static void gc_stop_world(void) {}
 static void gc_resume_world(void) {}
 #endif
 
-/* Linked allocation and STW synchronization will use wasm atomic wait32/notify. */
-
 /* ═══════════════════════════════════════════════════════════════════════════
    SECTION 0: Includes, Externs, Constants
    ═════════════════════════════════════════════════════════════════════════ */
@@ -202,22 +199,6 @@ static int gc_test_alloc_should_fail(void) {
 #define BLOCK_ALIGN 16                  /* Align blocks to 16 bytes */
 #define SMALL_THRESHOLD 256             /* Blocks <= 256 bytes use size-class free lists */
 #define NUM_SMALL_CLASSES ((SMALL_THRESHOLD) / 8)
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   SECTION 1: Global Data - Multithreading Atomics (before mark-sweep)
-   ═════════════════════════════════════════════════════════════════════════ */
-
-/* GC state machine. */
-enum gc_state {
-    GC_IDLE = 0,
-    GC_MARKING = 1,
-    GC_SWEEPING = 2
-};
-
-static _Atomic(int) gc_state = GC_IDLE;
-static _Atomic(int) gc_epoch = 0;
-static _Atomic(int) gc_waiting_count = 0;
-static _Atomic(int) gc_total_threads = 0;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SECTION 2: Global Data - Heap Structure
@@ -829,7 +810,7 @@ static void prepare_finalizers(void) {
         gc_hash_entry *entry = &finalizers.entries[i];
         if (entry->state != HASH_USED) continue;
         struct block_header *h = find_block_containing(entry->key);
-        if (h && !h->mark) {
+        if (h && h->kind != BLK_UNCOLLECTABLE && !h->mark) {
             h->mark = 1;
             entry->state = HASH_FINALIZING;
         }
@@ -893,7 +874,7 @@ static void clear_disappearing_links(void) {
         gc_hash_entry *entry = &dlinks.entries[i];
         if (entry->state != HASH_USED) continue;
         struct block_header *h = find_block_containing(entry->value);
-        if (h && !h->mark) {
+        if (h && h->kind != BLK_UNCOLLECTABLE && !h->mark) {
             *(void **)entry->key = NULL;
             gc_hash_remove(&dlinks, i);
         }
