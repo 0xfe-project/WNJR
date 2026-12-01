@@ -29,6 +29,110 @@ static uintptr_t gc_current_stack_pointer(void) {
     return (uintptr_t)__builtin_wasm_get_stack_pointer();
 }
 
+#ifdef _REENTRANT
+struct gc_thread {
+    struct gc_thread *next;
+    uintptr_t tls_base;
+    uintptr_t stack_base;
+    uintptr_t stack_top;
+    uintptr_t sp;
+    volatile int safe;
+    volatile int exiting;
+};
+
+static struct gc_thread *gc_threads;
+static _Thread_local struct gc_thread *gc_current_thread;
+static pthread_mutex_t gc_threads_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int gc_stop_requested;
+
+static void gc_wait_at_safepoint(struct gc_thread *thread) {
+    if (!__sync_fetch_and_add(&gc_stop_requested, 0)) return;
+    thread->sp = gc_current_stack_pointer();
+    __sync_synchronize();
+    __sync_lock_test_and_set(&thread->safe, 1);
+    __wake(&thread->safe, 1, 0);
+    while (__sync_fetch_and_add(&gc_stop_requested, 0))
+        __wait(&gc_stop_requested, NULL, 1, 0);
+    __sync_synchronize();
+    __sync_lock_test_and_set(&thread->safe, 0);
+    __wake(&thread->safe, 1, 0);
+}
+
+void __gc_thread_register(void) {
+    if (gc_current_thread) return;
+    struct gc_thread *thread = calloc(1, sizeof(*thread));
+    if (!thread) abort();
+    thread->tls_base = (uintptr_t)__builtin_wasm_tls_base();
+    thread->stack_base = (uintptr_t)&__njvm_stack_base;
+    thread->stack_top = (uintptr_t)&__njvm_stack_top;
+    pthread_t self = (pthread_t)__get_tp();
+    if (self && self->self == self && self->stack) {
+        uintptr_t main_stack_top = (uintptr_t)&__njvm_stack_top;
+        if ((uintptr_t)self->stack != main_stack_top) {
+            thread->stack_top = (uintptr_t)self->stack;
+            thread->stack_base = thread->stack_top - self->stack_size;
+        }
+    }
+    thread->sp = gc_current_stack_pointer();
+    pthread_mutex_lock(&gc_threads_lock);
+    thread->next = gc_threads;
+    gc_threads = thread;
+    gc_current_thread = thread;
+    pthread_mutex_unlock(&gc_threads_lock);
+    gc_wait_at_safepoint(thread);
+}
+
+void __gc_thread_unregister(void) {
+    struct gc_thread *thread = gc_current_thread;
+    if (!thread) return;
+    __sync_lock_test_and_set(&thread->exiting, 1);
+    gc_wait_at_safepoint(thread);
+
+    pthread_mutex_lock(&gc_threads_lock);
+    struct gc_thread **link = &gc_threads;
+    while (*link && *link != thread) link = &(*link)->next;
+    if (*link) *link = thread->next;
+    gc_current_thread = NULL;
+    pthread_mutex_unlock(&gc_threads_lock);
+    free(thread);
+}
+
+void __gc_safepoint(void) {
+    if (gc_current_thread) gc_wait_at_safepoint(gc_current_thread);
+}
+
+static void gc_stop_world(void) {
+    pthread_mutex_lock(&gc_threads_lock);
+    __sync_lock_test_and_set(&gc_stop_requested, 1);
+    struct gc_thread *self = gc_current_thread;
+    if (self) self->sp = gc_current_stack_pointer();
+    for (struct gc_thread *thread = gc_threads; thread; thread = thread->next) {
+        if (thread == self || thread->exiting) continue;
+        while (!__sync_fetch_and_add(&thread->safe, 0))
+            __wait(&thread->safe, NULL, 0, 0);
+    }
+}
+
+static void gc_resume_world(void) {
+    __sync_lock_test_and_set(&gc_stop_requested, 0);
+    __sync_synchronize();
+    __wake(&gc_stop_requested, 0x7fffffff, 0);
+    struct gc_thread *self = gc_current_thread;
+    for (struct gc_thread *thread = gc_threads; thread; thread = thread->next) {
+        if (thread == self || thread->exiting) continue;
+        while (__sync_fetch_and_add(&thread->safe, 0))
+            __wait(&thread->safe, NULL, 1, 0);
+    }
+    pthread_mutex_unlock(&gc_threads_lock);
+}
+#else
+void __gc_thread_register(void) {}
+void __gc_thread_unregister(void) {}
+void __gc_safepoint(void) {}
+static void gc_stop_world(void) {}
+static void gc_resume_world(void) {}
+#endif
+
 /* Linked allocation and STW synchronization will use wasm atomic wait32/notify. */
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -54,7 +158,6 @@ static int gc_test_alloc_should_fail(void) {
 #define BLOCK_ALIGN 16                  /* Align blocks to 16 bytes */
 #define SMALL_THRESHOLD 256             /* Blocks <= 256 bytes use size-class free lists */
 #define NUM_SMALL_CLASSES ((SMALL_THRESHOLD) / 8)
-#define MAX_GC_THREADS 256
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SECTION 1: Global Data - Multithreading Atomics (before mark-sweep)
@@ -107,6 +210,7 @@ static struct block_header *free_small[NUM_SMALL_CLASSES];
 static struct block_header *free_large = NULL;
 
 static pthread_mutex_t gc_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t gc_collect_lock = PTHREAD_MUTEX_INITIALIZER;
 static int gc_disabled = 0;
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -279,6 +383,8 @@ static void *allocate_block_once(size_t total_size, int kind) {
 
 /* Allocate a block of given size and kind. */
 static void *allocate_block(size_t size, int kind) {
+    __gc_thread_register();
+    __gc_safepoint();
     if (size == 0 || size > SIZE_MAX - sizeof(struct block_header)) return NULL;
     size_t total_size = size + sizeof(struct block_header);
     if (total_size > SIZE_MAX - (BLOCK_ALIGN - 1)) return NULL;
@@ -425,21 +531,13 @@ static void scan_roots(void) {
     scan_range(tls_base, tls_base + tls_size);
 
 #ifdef _REENTRANT
-    pthread_t self = (pthread_t)__get_tp();
-    if (self && self->self == self) {
-        __tl_lock();
-        pthread_t td = self;
-        do {
-            uintptr_t thread_tls = tls_base + (uintptr_t)td - (uintptr_t)self;
-            if (td != self) {
-                scan_range(thread_tls, thread_tls + tls_size);
-                uintptr_t stack_top = (uintptr_t)td->stack;
-                if (stack_top && td->stack_size <= stack_top)
-                    scan_range(stack_top - td->stack_size, stack_top);
-            }
-            td = td->next;
-        } while (td && td != self);
-        __tl_unlock();
+    for (struct gc_thread *thread = gc_threads; thread; thread = thread->next) {
+        if (thread == gc_current_thread || thread->exiting) continue;
+        scan_range(thread->tls_base, thread->tls_base + tls_size);
+        uintptr_t sp = thread->sp;
+        if (sp < thread->stack_base) sp = thread->stack_base;
+        if (sp > thread->stack_top) sp = thread->stack_top;
+        scan_range(sp, thread->stack_top);
     }
 #endif
 
@@ -653,6 +751,7 @@ static pthread_mutex_t finalizers_lock = PTHREAD_MUTEX_INITIALIZER;
 void GC_register_finalizer(
     void *obj, GC_finalization_proc fn, void *client_data,
     GC_finalization_proc *ofn, void **ocd) {
+    __gc_safepoint();
     if (ofn) *ofn = NULL;
     if (ocd) *ocd = NULL;
     if (!obj) return;
@@ -724,6 +823,7 @@ static gc_hash_table dlinks;
 static pthread_mutex_t dlinks_lock = PTHREAD_MUTEX_INITIALIZER;
 
 int GC_general_register_disappearing_link(void **link, const void *obj) {
+    __gc_safepoint();
     if (!link || !obj || !find_block_containing((void *)obj)) return 1;
     pthread_mutex_lock(&dlinks_lock);
     int ok = gc_hash_insert(&dlinks, link, NULL, (void *)obj, NULL, NULL);
@@ -732,6 +832,7 @@ int GC_general_register_disappearing_link(void **link, const void *obj) {
 }
 
 int GC_unregister_disappearing_link(void **link) {
+    __gc_safepoint();
     pthread_mutex_lock(&dlinks_lock);
     size_t pos = gc_hash_find(&dlinks, link);
     if (pos != SIZE_MAX) gc_hash_remove(&dlinks, pos);
@@ -763,6 +864,10 @@ static int gc_address_in_range(uintptr_t address, const void *base, size_t size)
 }
 
 static int gc_internal_metadata_address(uintptr_t address) {
+#ifdef _REENTRANT
+    for (struct gc_thread *thread = gc_threads; thread; thread = thread->next)
+        if (gc_address_in_range(address, thread, sizeof(*thread))) return 1;
+#endif
     if (gc_address_in_range(address, worklist,
                             worklist_capacity * sizeof(*worklist))) return 1;
     if (gc_address_in_range(address, finalizers.entries,
@@ -789,6 +894,7 @@ void *GC_malloc_uncollectable(size_t size) {
 }
 
 void *GC_realloc(void *ptr, size_t size) {
+    __gc_safepoint();
     if (!ptr) return GC_malloc(size);
     if (size == 0) { GC_free(ptr); return NULL; }
 
@@ -807,6 +913,7 @@ void *GC_realloc(void *ptr, size_t size) {
 }
 
 void GC_free(void *ptr) {
+    __gc_safepoint();
     if (!ptr) return;
     struct block_header *h = ptr_to_header(ptr);
     pthread_mutex_lock(&gc_lock);
@@ -826,6 +933,8 @@ void GC_free(void *ptr) {
    ═════════════════════════════════════════════════════════════════════════ */
 
 void GC_init(void) {
+    __gc_thread_register();
+    __gc_safepoint();
     pthread_mutex_lock(&gc_lock);
     if (chunk_list == NULL) {
         new_chunk(1);
@@ -834,12 +943,14 @@ void GC_init(void) {
 }
 
 void GC_disable(void) {
+    __gc_safepoint();
     pthread_mutex_lock(&gc_lock);
     gc_disabled++;
     pthread_mutex_unlock(&gc_lock);
 }
 
 void GC_enable(void) {
+    __gc_safepoint();
     pthread_mutex_lock(&gc_lock);
     if (gc_disabled > 0) gc_disabled--;
     pthread_mutex_unlock(&gc_lock);
@@ -854,8 +965,12 @@ size_t GC_get_free_bytes(void) {
 }
 
 void GC_gcollect(void) {
-    pthread_mutex_lock(&gc_lock);
+    __gc_thread_register();
+    __gc_safepoint();
+    pthread_mutex_lock(&gc_collect_lock);
+    gc_stop_world();
 
+    pthread_mutex_lock(&gc_lock);
     worklist_top = 0;
 
     scan_roots();
@@ -865,6 +980,8 @@ void GC_gcollect(void) {
     clear_disappearing_links();
     prepare_finalizers();
     pthread_mutex_unlock(&gc_lock);
+    gc_resume_world();
+    pthread_mutex_unlock(&gc_collect_lock);
 
     run_prepared_finalizers();
 

@@ -1414,8 +1414,9 @@ static const char libc_files_text_133[] = "#ifndef GC_H\n#define GC_H\n\n#includ
     "re (e.g., link or obj outside valid range).\n * To unregister: call GC_unregister_disappearing_link(link). */\nint GC_general_register_disappearing_link(void **link, const void *obj);\n\n/* Unregister a d"
     "isappearing link previously registered for link.\n * Returns 1 if found and removed, 0 if not registered. */\nint GC_unregister_disappearing_link(void **link);\n\n/* Safepoint macro for long-running non-a"
     "llocating loops in multithreaded programs.\n * Expands to a call that checks for pending GC and cooperates if needed.\n * Without periodic safepoints, a thread that never allocates will block collection"
-    ". */\n#define GC_SAFEPOINT() GC_noop1(0)\nvoid GC_noop1(int);\n\n/* Test/debug API.  Implementations are always linked so tests can use them\n * with the embedded libc; declarations require GC_TEST. */\n#if"
-    "def GC_TEST\nsize_t GC_get_live_bytes(void);\nvoid GC_test_set_allocation_failure(int countdown);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* GC_H */\n";
+    ". */\n#define GC_SAFEPOINT() __gc_safepoint()\nvoid __gc_safepoint(void);\n/* Internal pthread start/exit hooks. Allocation and GC_init register automatically. */\nvoid __gc_thread_register(void);\nvoid __"
+    "gc_thread_unregister(void);\nvoid GC_noop1(int);\n\n/* Test/debug API.  Implementations are always linked so tests can use them\n * with the embedded libc; declarations require GC_TEST. */\n#ifdef GC_TEST\n"
+    "size_t GC_get_live_bytes(void);\nvoid GC_test_set_allocation_failure(int countdown);\n#endif\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif /* GC_H */\n";
 
 // include/getopt.h
 static const char libc_files_text_134[] = "#ifndef _GETOPT_H\n#define _GETOPT_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\nint getopt(int, char * const [], const char *);\nextern char *optarg;\nextern int optind, opterr, optopt, optreset;\n\nstruct o"

@@ -17,7 +17,7 @@ static void *worker(void *arg) {
     stack_object = 0;
     tls_object = 0;
     __sync_lock_test_and_set(&ready, 1);
-    while (!__sync_lock_test_and_set(&release, 0)) {}
+    while (!__sync_lock_test_and_set(&release, 0)) GC_SAFEPOINT();
     int ok = stack_root[0] == 71 && ((unsigned char *)tls_root)[0] == 72;
     stack_root = 0;
     tls_root = 0;

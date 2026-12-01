@@ -85,7 +85,11 @@ int GC_unregister_disappearing_link(void **link);
 /* Safepoint macro for long-running non-allocating loops in multithreaded programs.
  * Expands to a call that checks for pending GC and cooperates if needed.
  * Without periodic safepoints, a thread that never allocates will block collection. */
-#define GC_SAFEPOINT() GC_noop1(0)
+#define GC_SAFEPOINT() __gc_safepoint()
+void __gc_safepoint(void);
+/* Internal pthread start/exit hooks. Allocation and GC_init register automatically. */
+void __gc_thread_register(void);
+void __gc_thread_unregister(void);
 void GC_noop1(int);
 
 /* Test/debug API.  Implementations are always linked so tests can use them

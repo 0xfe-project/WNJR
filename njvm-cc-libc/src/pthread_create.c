@@ -10,6 +10,7 @@
 #include <stddef.h>
 #ifndef __wasilibc_unmodified_upstream
 #include <stdatomic.h>
+#include <gc.h>
 #endif
 
 #include <stdalign.h>
@@ -204,6 +205,7 @@ static void __pthread_exit(void *result)
 		__unmapself(self->map_base, self->map_size);
 	}
 #else
+	__gc_thread_unregister();
 	if (state==DT_DETACHED && self->map_base) {
 		/* As we use malloc/free which is considerably more complex
 		 * than mmap/munmap to call and can even require a valid
@@ -320,6 +322,7 @@ hidden void __wasi_thread_start_C(int tid, void *p)
 	// without waiting.
 	atomic_store((atomic_int *) &(self->tid), tid);
 	// Execute the user's start function.
+	__gc_thread_register();
 	__pthread_exit(args->start_func(args->start_arg));
 }
 #endif
