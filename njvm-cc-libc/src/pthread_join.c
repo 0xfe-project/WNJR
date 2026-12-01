@@ -1,5 +1,8 @@
 #define _GNU_SOURCE
 #include "pthread_impl.h"
+#ifndef __wasilibc_unmodified_upstream
+#include <gc.h>
+#endif
 #ifdef __wasilibc_unmodified_upstream
 #include <sys/mman.h>
 #endif
@@ -17,7 +20,13 @@ static int __pthread_timedjoin_np(pthread_t t, void **res, const struct timespec
 	if (cs == PTHREAD_CANCEL_ENABLE) __pthread_setcancelstate(cs, 0);
 	while ((state = t->detach_state) && r != ETIMEDOUT && r != EINVAL) {
 		if (state >= DT_DETACHED) a_crash();
+#ifndef __wasilibc_unmodified_upstream
+		__gc_blocking_begin();
+#endif
 		r = __timedwait_cp(&t->detach_state, state, CLOCK_REALTIME, at, 1);
+#ifndef __wasilibc_unmodified_upstream
+		__gc_blocking_end();
+#endif
 	}
 	__pthread_setcancelstate(cs, 0);
 	if (r == ETIMEDOUT || r == EINVAL) return r;

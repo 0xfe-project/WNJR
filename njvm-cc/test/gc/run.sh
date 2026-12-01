@@ -26,7 +26,7 @@ pass=0
 fail=0
 for name in $cases; do
     src="$here/$name.c"
-    if [ "$name" = roots-thread ]; then
+    if [[ "$name" == roots-thread || "$name" == thread-* ]]; then
         libc_srcs=$(cd "$root/njvm-cc-libc" && find . -name '*.c' | LC_ALL=C sort | sed 's|^\./||' \
             | grep -v 'src/__init_tls.c' | grep -v 'src/malloc.c' \
             | grep -v 'src/crt1-command.c' | grep -v 'src/__main_void.c' \

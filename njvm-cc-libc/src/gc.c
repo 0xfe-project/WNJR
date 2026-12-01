@@ -29,43 +29,48 @@ static uintptr_t gc_current_stack_pointer(void) {
     return (uintptr_t)__builtin_wasm_get_stack_pointer();
 }
 
+static pthread_mutex_t gc_collect_lock = PTHREAD_MUTEX_INITIALIZER;
+
 #ifdef _REENTRANT
 struct gc_thread {
     struct gc_thread *next;
+    void *owner;
     uintptr_t tls_base;
     uintptr_t stack_base;
     uintptr_t stack_top;
     uintptr_t sp;
-    volatile int safe;
+    volatile int ack_epoch;
+    volatile int blocked;
     volatile int exiting;
 };
 
 static struct gc_thread *gc_threads;
 static _Thread_local struct gc_thread *gc_current_thread;
 static pthread_mutex_t gc_threads_lock = PTHREAD_MUTEX_INITIALIZER;
-static volatile int gc_stop_requested;
+static volatile int gc_stop_epoch;
+static int gc_next_epoch;
 
 static void gc_wait_at_safepoint(struct gc_thread *thread) {
-    if (!__sync_fetch_and_add(&gc_stop_requested, 0)) return;
-    thread->sp = gc_current_stack_pointer();
-    __sync_synchronize();
-    __sync_lock_test_and_set(&thread->safe, 1);
-    __wake(&thread->safe, 1, 0);
-    while (__sync_fetch_and_add(&gc_stop_requested, 0))
-        __wait(&gc_stop_requested, NULL, 1, 0);
-    __sync_synchronize();
-    __sync_lock_test_and_set(&thread->safe, 0);
-    __wake(&thread->safe, 1, 0);
+    for (;;) {
+        int epoch = __sync_fetch_and_add(&gc_stop_epoch, 0);
+        if (!epoch) return;
+        thread->sp = gc_current_stack_pointer();
+        __sync_synchronize();
+        __sync_lock_test_and_set(&thread->ack_epoch, epoch);
+        __wake(&thread->ack_epoch, 1, 0);
+        __wait(&gc_stop_epoch, NULL, epoch, 0);
+    }
 }
 
 void __gc_thread_register(void) {
-    if (gc_current_thread) return;
+    pthread_t self = (pthread_t)__get_tp();
+    if (gc_current_thread && gc_current_thread->owner == (void *)self) return;
     struct gc_thread *thread = calloc(1, sizeof(*thread));
     if (!thread) abort();
+    thread->owner = (void *)self;
     thread->tls_base = (uintptr_t)__builtin_wasm_tls_base();
     thread->stack_base = (uintptr_t)&__njvm_stack_base;
     thread->stack_top = (uintptr_t)&__njvm_stack_top;
-    pthread_t self = (pthread_t)__get_tp();
     if (self && self->self == self && self->stack) {
         uintptr_t main_stack_top = (uintptr_t)&__njvm_stack_top;
         if ((uintptr_t)self->stack != main_stack_top) {
@@ -101,31 +106,70 @@ void __gc_safepoint(void) {
     if (gc_current_thread) gc_wait_at_safepoint(gc_current_thread);
 }
 
+void __gc_blocking_begin(void) {
+    __gc_thread_register();
+    __gc_safepoint();
+    struct gc_thread *thread = gc_current_thread;
+    if (!thread) return;
+    thread->sp = gc_current_stack_pointer();
+    __sync_synchronize();
+    __sync_lock_test_and_set(&thread->blocked, 1);
+    __wake(&thread->ack_epoch, 1, 0);
+}
+
+void __gc_blocking_end(void) {
+    struct gc_thread *thread = gc_current_thread;
+    if (!thread) return;
+    __sync_lock_test_and_set(&thread->blocked, 0);
+    __sync_synchronize();
+    __gc_safepoint();
+}
+
+static volatile int gc_collecting;
+
+static void gc_collection_acquire(void) {
+    while (__sync_lock_test_and_set(&gc_collecting, 1)) {
+        __gc_safepoint();
+        __wait(&gc_collecting, NULL, 1, 0);
+    }
+}
+
+static void gc_collection_release(void) {
+    __sync_lock_test_and_set(&gc_collecting, 0);
+    __sync_synchronize();
+    __wake(&gc_collecting, 0x7fffffff, 0);
+}
+
 static void gc_stop_world(void) {
     pthread_mutex_lock(&gc_threads_lock);
-    __sync_lock_test_and_set(&gc_stop_requested, 1);
+    int epoch = ++gc_next_epoch;
+    __sync_lock_test_and_set(&gc_stop_epoch, epoch);
+    __sync_synchronize();
+    __wake(&gc_stop_epoch, 0x7fffffff, 0);
     struct gc_thread *self = gc_current_thread;
     if (self) self->sp = gc_current_stack_pointer();
     for (struct gc_thread *thread = gc_threads; thread; thread = thread->next) {
-        if (thread == self || thread->exiting) continue;
-        while (!__sync_fetch_and_add(&thread->safe, 0))
-            __wait(&thread->safe, NULL, 0, 0);
+        if (thread == self || thread->exiting || thread->blocked) continue;
+        for (;;) {
+            if (thread->blocked) break;
+            int ack = __sync_fetch_and_add(&thread->ack_epoch, 0);
+            if (ack == epoch) break;
+            __wait(&thread->ack_epoch, NULL, ack, 0);
+        }
     }
 }
 
 static void gc_resume_world(void) {
-    __sync_lock_test_and_set(&gc_stop_requested, 0);
+    __sync_lock_test_and_set(&gc_stop_epoch, 0);
     __sync_synchronize();
-    __wake(&gc_stop_requested, 0x7fffffff, 0);
-    struct gc_thread *self = gc_current_thread;
-    for (struct gc_thread *thread = gc_threads; thread; thread = thread->next) {
-        if (thread == self || thread->exiting) continue;
-        while (__sync_fetch_and_add(&thread->safe, 0))
-            __wait(&thread->safe, NULL, 1, 0);
-    }
+    __wake(&gc_stop_epoch, 0x7fffffff, 0);
     pthread_mutex_unlock(&gc_threads_lock);
 }
 #else
+void __gc_blocking_begin(void) {}
+void __gc_blocking_end(void) {}
+static void gc_collection_acquire(void) { pthread_mutex_lock(&gc_collect_lock); }
+static void gc_collection_release(void) { pthread_mutex_unlock(&gc_collect_lock); }
 void __gc_thread_register(void) {}
 void __gc_thread_unregister(void) {}
 void __gc_safepoint(void) {}
@@ -211,7 +255,6 @@ static struct block_header *free_small[NUM_SMALL_CLASSES];
 static struct block_header *free_large = NULL;
 
 static pthread_mutex_t gc_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_mutex_t gc_collect_lock = PTHREAD_MUTEX_INITIALIZER;
 static int gc_disabled = 0;
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -971,7 +1014,7 @@ size_t GC_get_free_bytes(void) {
 void GC_gcollect(void) {
     __gc_thread_register();
     __gc_safepoint();
-    pthread_mutex_lock(&gc_collect_lock);
+    gc_collection_acquire();
     gc_stop_world();
 
     pthread_mutex_lock(&gc_lock);
@@ -983,16 +1026,13 @@ void GC_gcollect(void) {
 
     clear_disappearing_links();
     prepare_finalizers();
-    pthread_mutex_unlock(&gc_lock);
-    gc_resume_world();
-    pthread_mutex_unlock(&gc_collect_lock);
-
-    run_prepared_finalizers();
-
-    pthread_mutex_lock(&gc_lock);
     sweep();
     release_empty_chunks();
     pthread_mutex_unlock(&gc_lock);
+    gc_resume_world();
+    gc_collection_release();
+
+    run_prepared_finalizers();
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

@@ -21,6 +21,7 @@ int main(void) {
     GC_CHECK(calls == 1);
     GC_CHECK(resurrected != 0);
     GC_CHECK(((unsigned char *)resurrected)[0] == 91);
+    GC_free(resurrected);
     resurrected = 0;
     gc_test_collect_twice();
     GC_CHECK(calls == 1);

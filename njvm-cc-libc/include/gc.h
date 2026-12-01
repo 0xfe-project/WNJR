@@ -62,7 +62,7 @@ size_t GC_get_free_bytes(void);   /* Bytes in free lists */
 
 /* Register a finalizer for obj. When obj becomes unreachable, fn is called
  * with (obj, client_data) in the collecting thread without gc_lock held,
- * before the object's storage is swept. If obj is reachable again after fn returns, it survives; else
+ * after the collection sweep retained the object. If obj is reachable again after fn returns, it survives; else
  * freed next collection.
  * ofn/ocd: if non-NULL, receive the previously registered finalizer (if any).
  * To unregister: call with fn=NULL. */
@@ -99,6 +99,8 @@ void __gc_safepoint(void);
 /* Internal pthread start/exit hooks. Allocation and GC_init register automatically. */
 void __gc_thread_register(void);
 void __gc_thread_unregister(void);
+void __gc_blocking_begin(void);
+void __gc_blocking_end(void);
 void GC_noop1(int);
 
 /* Test/debug API.  Implementations are always linked so tests can use them
