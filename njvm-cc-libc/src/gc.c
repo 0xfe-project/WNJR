@@ -194,6 +194,7 @@ struct block_header {
     uint8_t kind;       /* BLK_NORMAL, BLK_ATOMIC, BLK_UNCOLLECTABLE */
     uint8_t mark;       /* Mark bit for GC */
     struct block_header *free_next;
+    size_t body_size;   /* Requested bytes, excluding alignment padding */
 };
 
 #define BLK_NORMAL 0
@@ -272,7 +273,7 @@ static int valid_block_header(const struct chunk *c, uintptr_t pos) {
         return 0;
     const struct block_header *h = (const struct block_header *)pos;
     return h->kind <= BLK_FREE && h->size >= sizeof(struct block_header) &&
-           h->size <= end - pos;
+           h->size <= end - pos && h->body_size <= h->size - sizeof(struct block_header);
 }
 
 /* Find block header containing an object or interior body address. */
@@ -288,7 +289,7 @@ static struct block_header *find_block_containing(void *addr) {
         if (!valid_block_header(c, pos)) break;
 
         uintptr_t block_start = pos + sizeof(struct block_header);
-        uintptr_t block_end = pos + h->size;
+        uintptr_t block_end = block_start + h->body_size;
 
         if ((uintptr_t)addr >= block_start && (uintptr_t)addr < block_end)
             return h->kind == BLK_FREE ? NULL : h;
@@ -312,10 +313,12 @@ static void insert_free_block(struct block_header *h) {
     free_bytes += h->size;
 }
 
-static void *finish_allocation(struct chunk *c, struct block_header *h, int kind) {
+static void *finish_allocation(struct chunk *c, struct block_header *h, int kind,
+                               size_t body_size) {
     h->kind = kind;
     h->mark = 0;
     h->free_next = NULL;
+    h->body_size = body_size;
     c->live_blocks++;
     live_bytes += h->size;
     void *ptr = header_to_ptr(h);
@@ -323,7 +326,7 @@ static void *finish_allocation(struct chunk *c, struct block_header *h, int kind
     return ptr;
 }
 
-static void *allocate_block_once(size_t total_size, int kind) {
+static void *allocate_block_once(size_t total_size, int kind, size_t body_size) {
     pthread_mutex_lock(&gc_lock);
 
     int class = (total_size - 1) / 8;
@@ -353,11 +356,12 @@ static void *allocate_block_once(size_t total_size, int kind) {
             remainder->size = old_size - total_size;
             remainder->mark = 0;
             remainder->free_next = NULL;
+            remainder->body_size = 0;
             h->size = total_size;
             insert_free_block(remainder);
         }
         struct chunk *c = find_chunk(h);
-        void *ptr = finish_allocation(c, h, kind);
+        void *ptr = finish_allocation(c, h, kind, body_size);
         pthread_mutex_unlock(&gc_lock);
         return ptr;
     }
@@ -376,7 +380,7 @@ static void *allocate_block_once(size_t total_size, int kind) {
     h->size = total_size;
     c->used += total_size;
     free_bytes -= total_size;
-    void *ptr = finish_allocation(c, h, kind);
+    void *ptr = finish_allocation(c, h, kind, body_size);
     pthread_mutex_unlock(&gc_lock);
     return ptr;
 }
@@ -390,7 +394,7 @@ static void *allocate_block(size_t size, int kind) {
     if (total_size > SIZE_MAX - (BLOCK_ALIGN - 1)) return NULL;
     if (total_size % BLOCK_ALIGN) total_size += BLOCK_ALIGN - (total_size % BLOCK_ALIGN);
 
-    void *ptr = allocate_block_once(total_size, kind);
+    void *ptr = allocate_block_once(total_size, kind, size);
     if (ptr) return ptr;
 
     pthread_mutex_lock(&gc_lock);
@@ -399,7 +403,7 @@ static void *allocate_block(size_t size, int kind) {
     if (disabled) return NULL;
 
     GC_gcollect();
-    return allocate_block_once(total_size, kind);
+    return allocate_block_once(total_size, kind, size);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -457,7 +461,7 @@ static int gc_internal_metadata_address(uintptr_t address);
 
 static void scan_block_body(struct block_header *h) {
     uintptr_t *body = (uintptr_t *)header_to_ptr(h);
-    size_t body_words = (h->size - sizeof(struct block_header)) / sizeof(uintptr_t);
+    size_t body_words = h->body_size / sizeof(uintptr_t);
 
     for (size_t i = 0; i < body_words; i++) {
         if (gc_is_disappearing_link_slot(&body[i])) continue;
@@ -901,13 +905,13 @@ void *GC_realloc(void *ptr, size_t size) {
     struct block_header *h = ptr_to_header(ptr);
     int kind = h->kind;
 
-    if (size <= h->size - sizeof(struct block_header))
+    if (size <= h->body_size)
         return ptr;
 
     void *new_ptr = allocate_block(size, kind);
     if (!new_ptr) return NULL;
 
-    memcpy(new_ptr, ptr, h->size - sizeof(struct block_header));
+    memcpy(new_ptr, ptr, h->body_size);
     GC_free(ptr);
     return new_ptr;
 }

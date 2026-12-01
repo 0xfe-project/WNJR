@@ -82,6 +82,15 @@ int GC_general_register_disappearing_link(void **link, const void *obj);
  * Returns 1 if found and removed, 0 if not registered. */
 int GC_unregister_disappearing_link(void **link);
 
+/* Conservative-scanning limits: an integer whose low 32 bits equal an object's
+ * interior address can retain that object. Root scans are limited to actual
+ * runtime regions, registered weak links and internal metadata are excluded,
+ * and addresses outside an object body are rejected. Page black-listing cannot
+ * be applied to allocated bodies because unaligned interior pointers are
+ * supported; doing so could reclaim a live object. False retention is therefore
+ * reduced, not eliminated. The collector is non-incremental.
+ */
+
 /* Safepoint macro for long-running non-allocating loops in multithreaded programs.
  * Expands to a call that checks for pending GC and cooperates if needed.
  * Without periodic safepoints, a thread that never allocates will block collection. */
