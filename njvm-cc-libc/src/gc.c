@@ -43,8 +43,6 @@ static int gc_test_alloc_should_fail(void) {
 #define BLOCK_ALIGN 16                  /* Align blocks to 16 bytes */
 #define SMALL_THRESHOLD 256             /* Blocks <= 256 bytes use size-class free lists */
 #define NUM_SMALL_CLASSES ((SMALL_THRESHOLD) / 8)
-#define MAX_FINALIZERS 1024
-#define MAX_DLINKS 1024
 #define MAX_GC_THREADS 256
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -332,11 +330,15 @@ static void mark_block(struct block_header *h) {
     if (h->kind != BLK_ATOMIC) worklist_push(h);
 }
 
+static int gc_is_disappearing_link_slot(const void *address);
+static int gc_internal_metadata_address(uintptr_t address);
+
 static void scan_block_body(struct block_header *h) {
     uintptr_t *body = (uintptr_t *)header_to_ptr(h);
     size_t body_words = (h->size - sizeof(struct block_header)) / sizeof(uintptr_t);
 
     for (size_t i = 0; i < body_words; i++) {
+        if (gc_is_disappearing_link_slot(&body[i])) continue;
         uintptr_t candidate = body[i];
         uint32_t addr = (uint32_t)candidate;
 
@@ -385,7 +387,8 @@ static void scan_roots(void) {
                 break;
             }
         }
-        if (in_gc_chunk) continue;
+        if (in_gc_chunk || gc_internal_metadata_address(addr) ||
+            gc_is_disappearing_link_slot((void *)addr)) continue;
 
         uintptr_t candidate = *(uintptr_t *)addr;
         uint32_t low32 = (uint32_t)candidate;
@@ -466,72 +469,156 @@ static void release_empty_chunks(void) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   SECTION 5: Finalizer Management
+   SECTION 5: Dynamic Metadata Hash Tables
    ═════════════════════════════════════════════════════════════════════════ */
 
-typedef struct {
-    void *obj;
-    GC_finalization_proc fn;
-    void *client_data;
-} finalizer_entry;
+#define HASH_EMPTY 0
+#define HASH_USED 1
+#define HASH_TOMBSTONE 2
 
-static finalizer_entry finalizers[MAX_FINALIZERS];
-static int finalizers_count = 0;
+typedef struct {
+    void *key;
+    GC_finalization_proc fn;
+    void *value;
+    uint8_t state;
+} gc_hash_entry;
+
+typedef struct {
+    gc_hash_entry *entries;
+    size_t capacity;
+    size_t count;
+    size_t occupied;
+} gc_hash_table;
+
+static size_t gc_hash_pointer(const void *ptr) {
+    uintptr_t x = (uintptr_t)ptr >> 4;
+    x ^= x >> 17;
+    x *= (uintptr_t)0x9e3779b1;
+    x ^= x >> 16;
+    return (size_t)x;
+}
+
+static size_t gc_hash_find(const gc_hash_table *table, const void *key) {
+    if (!table->capacity) return SIZE_MAX;
+    size_t mask = table->capacity - 1;
+    size_t pos = gc_hash_pointer(key) & mask;
+    for (size_t probes = 0; probes < table->capacity; probes++) {
+        const gc_hash_entry *entry = &table->entries[pos];
+        if (entry->state == HASH_EMPTY) return SIZE_MAX;
+        if (entry->state == HASH_USED && entry->key == key) return pos;
+        pos = (pos + 1) & mask;
+    }
+    return SIZE_MAX;
+}
+
+static int gc_hash_rehash(gc_hash_table *table, size_t new_capacity) {
+    if (new_capacity < 128) new_capacity = 128;
+    if (new_capacity > SIZE_MAX / sizeof(gc_hash_entry)) return 0;
+    if (gc_test_alloc_should_fail()) return 0;
+    gc_hash_entry *entries = calloc(new_capacity, sizeof(gc_hash_entry));
+    if (!entries) return 0;
+
+    size_t mask = new_capacity - 1;
+    for (size_t i = 0; i < table->capacity; i++) {
+        gc_hash_entry old = table->entries[i];
+        if (old.state != HASH_USED) continue;
+        size_t pos = gc_hash_pointer(old.key) & mask;
+        while (entries[pos].state == HASH_USED) pos = (pos + 1) & mask;
+        old.state = HASH_USED;
+        entries[pos] = old;
+    }
+    free(table->entries);
+    table->entries = entries;
+    table->capacity = new_capacity;
+    table->occupied = table->count;
+    return 1;
+}
+
+static int gc_hash_reserve(gc_hash_table *table) {
+    if (table->capacity && (table->occupied + 1) * 10 < table->capacity * 7)
+        return 1;
+    size_t new_capacity = table->capacity ? table->capacity : 128;
+    if (table->count * 10 >= new_capacity * 7) {
+        if (new_capacity > SIZE_MAX / 2) return 0;
+        new_capacity *= 2;
+    }
+    return gc_hash_rehash(table, new_capacity);
+}
+
+static int gc_hash_insert(gc_hash_table *table, void *key,
+                          GC_finalization_proc fn, void *value,
+                          GC_finalization_proc *old_fn, void **old_value) {
+    size_t existing = gc_hash_find(table, key);
+    if (existing != SIZE_MAX) {
+        gc_hash_entry *entry = &table->entries[existing];
+        if (old_fn) *old_fn = entry->fn;
+        if (old_value) *old_value = entry->value;
+        entry->fn = fn;
+        entry->value = value;
+        return 1;
+    }
+    if (old_fn) *old_fn = NULL;
+    if (old_value) *old_value = NULL;
+    if (!gc_hash_reserve(table)) return 0;
+
+    size_t mask = table->capacity - 1;
+    size_t pos = gc_hash_pointer(key) & mask;
+    size_t tombstone = SIZE_MAX;
+    while (table->entries[pos].state != HASH_EMPTY) {
+        if (table->entries[pos].state == HASH_TOMBSTONE && tombstone == SIZE_MAX)
+            tombstone = pos;
+        pos = (pos + 1) & mask;
+    }
+    if (tombstone != SIZE_MAX) pos = tombstone;
+    else table->occupied++;
+
+    gc_hash_entry *entry = &table->entries[pos];
+    entry->key = key;
+    entry->fn = fn;
+    entry->value = value;
+    entry->state = HASH_USED;
+    table->count++;
+    return 1;
+}
+
+static void gc_hash_remove(gc_hash_table *table, size_t pos) {
+    gc_hash_entry *entry = &table->entries[pos];
+    entry->key = NULL;
+    entry->fn = NULL;
+    entry->value = NULL;
+    entry->state = HASH_TOMBSTONE;
+    table->count--;
+}
+
+static gc_hash_table finalizers;
 static pthread_mutex_t finalizers_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void GC_register_finalizer(
     void *obj, GC_finalization_proc fn, void *client_data,
     GC_finalization_proc *ofn, void **ocd) {
-    
     if (!obj || !fn) return;
-
     pthread_mutex_lock(&finalizers_lock);
-
-    for (int i = 0; i < finalizers_count; i++) {
-        if (finalizers[i].obj == obj) {
-            if (ofn) *ofn = finalizers[i].fn;
-            if (ocd) *ocd = finalizers[i].client_data;
-            finalizers[i].fn = fn;
-            finalizers[i].client_data = client_data;
-            pthread_mutex_unlock(&finalizers_lock);
-            return;
-        }
-    }
-
-    if (finalizers_count < MAX_FINALIZERS) {
-        finalizers[finalizers_count].obj = obj;
-        finalizers[finalizers_count].fn = fn;
-        finalizers[finalizers_count].client_data = client_data;
-        finalizers_count++;
-        if (ofn) *ofn = NULL;
-        if (ocd) *ocd = NULL;
-    }
-
+    gc_hash_insert(&finalizers, obj, fn, client_data, ofn, ocd);
     pthread_mutex_unlock(&finalizers_lock);
 }
 
 static void run_finalizers(void) {
     pthread_mutex_lock(&finalizers_lock);
-
-    for (int i = 0; i < finalizers_count; ) {
-        struct block_header *h = ptr_to_header(finalizers[i].obj);
-        if (!h->mark) {
-            GC_finalization_proc fn = finalizers[i].fn;
-            void *client_data = finalizers[i].client_data;
-            void *obj = finalizers[i].obj;
-
+    for (size_t i = 0; i < finalizers.capacity; i++) {
+        gc_hash_entry *entry = &finalizers.entries[i];
+        if (entry->state != HASH_USED) continue;
+        struct block_header *h = find_block_containing(entry->key);
+        if (h && !h->mark) {
+            GC_finalization_proc fn = entry->fn;
+            void *client_data = entry->value;
+            void *obj = entry->key;
             h->mark = 1;
-
-            finalizers[i] = finalizers[--finalizers_count];
-
+            gc_hash_remove(&finalizers, i);
             pthread_mutex_unlock(&finalizers_lock);
             fn(obj, client_data);
             pthread_mutex_lock(&finalizers_lock);
-        } else {
-            i++;
         }
     }
-
     pthread_mutex_unlock(&finalizers_lock);
 }
 
@@ -539,66 +626,56 @@ static void run_finalizers(void) {
    SECTION 6: Disappearing Links
    ═════════════════════════════════════════════════════════════════════════ */
 
-typedef struct {
-    void **link;
-    const void *obj;
-} dlink_entry;
-
-static dlink_entry dlinks[MAX_DLINKS];
-static int dlinks_count = 0;
+static gc_hash_table dlinks;
 static pthread_mutex_t dlinks_lock = PTHREAD_MUTEX_INITIALIZER;
 
 int GC_general_register_disappearing_link(void **link, const void *obj) {
-    if (!link || !obj) return 1;
-    if (!find_block_containing(obj)) return 1;
-
+    if (!link || !obj || !find_block_containing((void *)obj)) return 1;
     pthread_mutex_lock(&dlinks_lock);
-
-    for (int i = 0; i < dlinks_count; i++) {
-        if (dlinks[i].link == link) {
-            dlinks[i].obj = obj;
-            pthread_mutex_unlock(&dlinks_lock);
-            return 0;
-        }
-    }
-
-    if (dlinks_count < MAX_DLINKS) {
-        dlinks[dlinks_count].link = link;
-        dlinks[dlinks_count].obj = obj;
-        dlinks_count++;
-        pthread_mutex_unlock(&dlinks_lock);
-        return 0;
-    }
-
+    int ok = gc_hash_insert(&dlinks, link, NULL, (void *)obj, NULL, NULL);
     pthread_mutex_unlock(&dlinks_lock);
-    return 1;
+    return ok ? 0 : 1;
 }
 
 int GC_unregister_disappearing_link(void **link) {
     pthread_mutex_lock(&dlinks_lock);
-    for (int i = 0; i < dlinks_count; i++) {
-        if (dlinks[i].link == link) {
-            dlinks[i] = dlinks[--dlinks_count];
-            pthread_mutex_unlock(&dlinks_lock);
-            return 1;
-        }
-    }
+    size_t pos = gc_hash_find(&dlinks, link);
+    if (pos != SIZE_MAX) gc_hash_remove(&dlinks, pos);
     pthread_mutex_unlock(&dlinks_lock);
-    return 0;
+    return pos != SIZE_MAX;
 }
 
 static void clear_disappearing_links(void) {
     pthread_mutex_lock(&dlinks_lock);
-    for (int i = 0; i < dlinks_count; ) {
-        struct block_header *h = find_block_containing(dlinks[i].obj);
+    for (size_t i = 0; i < dlinks.capacity; i++) {
+        gc_hash_entry *entry = &dlinks.entries[i];
+        if (entry->state != HASH_USED) continue;
+        struct block_header *h = find_block_containing(entry->value);
         if (h && !h->mark) {
-            *(dlinks[i].link) = NULL;
-            dlinks[i] = dlinks[--dlinks_count];
-        } else {
-            i++;
+            *(void **)entry->key = NULL;
+            gc_hash_remove(&dlinks, i);
         }
     }
     pthread_mutex_unlock(&dlinks_lock);
+}
+
+static int gc_is_disappearing_link_slot(const void *address) {
+    return gc_hash_find(&dlinks, address) != SIZE_MAX;
+}
+
+static int gc_address_in_range(uintptr_t address, const void *base, size_t size) {
+    uintptr_t start = (uintptr_t)base;
+    return size && address >= start && address - start < size;
+}
+
+static int gc_internal_metadata_address(uintptr_t address) {
+    if (gc_address_in_range(address, worklist,
+                            worklist_capacity * sizeof(*worklist))) return 1;
+    if (gc_address_in_range(address, finalizers.entries,
+                            finalizers.capacity * sizeof(gc_hash_entry))) return 1;
+    if (gc_address_in_range(address, dlinks.entries,
+                            dlinks.capacity * sizeof(gc_hash_entry))) return 1;
+    return 0;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

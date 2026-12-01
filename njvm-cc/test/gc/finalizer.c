@@ -1,4 +1,4 @@
-#include "../gc_test.h"
+#include "gc_test.h"
 
 static int finalizer_total;
 
