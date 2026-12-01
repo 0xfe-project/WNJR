@@ -46,7 +46,6 @@ static int gc_test_alloc_should_fail(void) {
 #define MAX_FINALIZERS 1024
 #define MAX_DLINKS 1024
 #define MAX_GC_THREADS 256
-#define WORKLIST_SIZE 4096
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SECTION 1: Global Data - Multithreading Atomics (before mark-sweep)
@@ -292,16 +291,36 @@ static void *allocate_block(size_t size, int kind) {
    SECTION 4: Mark-Sweep (conservative GC)
    ═════════════════════════════════════════════════════════════════════════ */
 
-static struct block_header *worklist[WORKLIST_SIZE];
-static int worklist_top = 0;
+static struct block_header **worklist = NULL;
+static size_t worklist_top = 0;
+static size_t worklist_capacity = 0;
+static int worklist_overflow = 0;
 
 static void worklist_push(struct block_header *h) {
-    if (worklist_top < WORKLIST_SIZE)
-        worklist[worklist_top++] = h;
+    if (worklist_top == worklist_capacity) {
+        if (worklist_capacity > SIZE_MAX / 2 ||
+            worklist_capacity * 2 > SIZE_MAX / sizeof(*worklist)) {
+            worklist_overflow = 1;
+            return;
+        }
+        size_t new_capacity = worklist_capacity ? worklist_capacity * 2 : 1024;
+        if (gc_test_alloc_should_fail()) {
+            worklist_overflow = 1;
+            return;
+        }
+        void *memory = realloc(worklist, new_capacity * sizeof(*worklist));
+        if (!memory) {
+            worklist_overflow = 1;
+            return;
+        }
+        worklist = memory;
+        worklist_capacity = new_capacity;
+    }
+    worklist[worklist_top++] = h;
 }
 
 static struct block_header *worklist_pop(void) {
-    if (worklist_top <= 0) return NULL;
+    if (worklist_top == 0) return NULL;
     struct block_header *h = worklist[--worklist_top];
     worklist[worklist_top] = NULL;
     return h;
@@ -310,8 +329,7 @@ static struct block_header *worklist_pop(void) {
 static void mark_block(struct block_header *h) {
     if (!h || h->mark) return;
     h->mark = 1;
-    if (h->kind != BLK_ATOMIC)
-        worklist_push(h);
+    if (h->kind != BLK_ATOMIC) worklist_push(h);
 }
 
 static void scan_block_body(struct block_header *h) {
@@ -324,6 +342,30 @@ static void scan_block_body(struct block_header *h) {
 
         struct block_header *target = find_block_containing((void *)(uintptr_t)addr);
         if (target) mark_block(target);
+    }
+}
+
+static void drain_worklist(void) {
+    while (worklist_top > 0) scan_block_body(worklist_pop());
+}
+
+/* If the worklist cannot grow, repeatedly rescan marked objects.  This needs
+ * no auxiliary storage: newly marked children are scanned by the same pass or
+ * by a later pass until no push fails. */
+static void recover_worklist_overflow(void) {
+    while (worklist_overflow) {
+        worklist_overflow = 0;
+        for (struct chunk *c = chunk_list; c; c = c->next) {
+            uintptr_t base = (uintptr_t)c->base;
+            uintptr_t end = base + c->used;
+            for (uintptr_t pos = chunk_first_block(c); pos < end; ) {
+                struct block_header *h = (struct block_header *)pos;
+                if (!valid_block_header(c, pos)) break;
+                if (h->mark && h->kind != BLK_ATOMIC) scan_block_body(h);
+                pos += h->size;
+            }
+        }
+        drain_worklist();
     }
 }
 
@@ -646,10 +688,8 @@ void GC_gcollect(void) {
     worklist_top = 0;
 
     scan_roots();
-    while (worklist_top > 0) {
-        struct block_header *h = worklist_pop();
-        scan_block_body(h);
-    }
+    drain_worklist();
+    recover_worklist_overflow();
 
     clear_disappearing_links();
     run_finalizers();
