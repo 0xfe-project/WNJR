@@ -4146,7 +4146,8 @@ void mark_escapes(Obj *fn) {
     // local of the word size would lose it.
     // Pointer locals stay in linear memory as well: the conservative GC scans
     // Wasm's shadow stack, not engine-held Wasm locals.
-    if (ty->kind == TY_PTR || ty->kind == TY_STRUCT || ty->kind == TY_UNION ||
+    if ((ty->kind == TY_PTR && strcmp(var->name, "__alloca_size__") != 0) ||
+        ty->kind == TY_STRUCT || ty->kind == TY_UNION ||
         ty->kind == TY_ARRAY || ty->kind == TY_VLA || ty->is_atomic ||
         (ty->size != 4 && ty->size != 8))
       var->in_frame = true;
