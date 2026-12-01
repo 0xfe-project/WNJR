@@ -1,4 +1,4 @@
-#include "../gc_test.h"
+#include "gc_test.h"
 int main(void) {
     void *p = GC_malloc(48);
     GC_CHECK(p != 0);

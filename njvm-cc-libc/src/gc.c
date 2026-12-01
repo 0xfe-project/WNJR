@@ -5,6 +5,7 @@
 #include <gc.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 /* pthread is optional; single-threaded mode uses no-op stubs. */
 #ifdef _REENTRANT
@@ -22,11 +23,6 @@ typedef int pthread_mutex_t;
 /* ═══════════════════════════════════════════════════════════════════════════
    SECTION 0: Includes, Externs, Constants
    ═════════════════════════════════════════════════════════════════════════ */
-
-/* Static pre-allocated heap for shared-memory environments where sbrk fails. */
-#define STATIC_HEAP_SIZE (8 * 1024 * 1024)  /* 8 MB */
-static char gc_static_heap[STATIC_HEAP_SIZE] __attribute__((aligned(16)));
-static size_t gc_static_used = 0;
 
 /* Test-only failure injection is always linked so embedded libc units do not
  * need the user's -DGC_TEST flags.  A negative countdown disables it. */
@@ -78,6 +74,7 @@ struct chunk {
     void *base;
     size_t used;        /* Bytes used so far in this chunk */
     size_t size;        /* Total chunk size */
+    size_t live_blocks; /* Blocks not on a free list */
 };
 
 /* Block header - precedes allocated object. */
@@ -91,6 +88,7 @@ struct block_header {
 #define BLK_NORMAL 0
 #define BLK_ATOMIC 1
 #define BLK_UNCOLLECTABLE 2
+#define BLK_FREE 3
 
 static struct chunk *chunk_list = NULL;
 static size_t heap_size = 0;
@@ -107,22 +105,25 @@ static int gc_disabled = 0;
    SECTION 3: Heap Allocation & Chunk Management
    ═════════════════════════════════════════════════════════════════════════ */
 
-/* Allocate a new chunk from static heap. */
+/* Allocate a non-moving chunk through dlmalloc.  dlmalloc backs this with
+ * sbrk/memory.grow and rounds the actual growth to Wasm pages. */
 static struct chunk *new_chunk(size_t min_size) {
+    size_t first = (sizeof(struct chunk) + BLOCK_ALIGN - 1) & ~(BLOCK_ALIGN - 1);
+    if (min_size > SIZE_MAX - first) return NULL;
+    size_t needed = first + min_size;
+    if (needed > SIZE_MAX - (CHUNK_SIZE - 1)) return NULL;
+    size_t chunk_sz = (needed < CHUNK_SIZE) ? CHUNK_SIZE :
+        ((needed + CHUNK_SIZE - 1) / CHUNK_SIZE) * CHUNK_SIZE;
     if (gc_test_alloc_should_fail()) return NULL;
 
-    size_t chunk_sz = (min_size < CHUNK_SIZE) ? CHUNK_SIZE : ((min_size + CHUNK_SIZE - 1) / CHUNK_SIZE) * CHUNK_SIZE;
-    
-    if (gc_static_used + chunk_sz > STATIC_HEAP_SIZE)
-        return NULL;  /* Out of static heap. */
-
-    void *mem = &gc_static_heap[gc_static_used];
-    gc_static_used += chunk_sz;
+    void *mem = malloc(chunk_sz);
+    if (!mem) return NULL;
 
     struct chunk *c = (struct chunk *)mem;
     c->next = chunk_list;
     c->base = mem;
     c->size = chunk_sz;
+    c->live_blocks = 0;
     c->used = (sizeof(struct chunk) + BLOCK_ALIGN - 1) & ~(BLOCK_ALIGN - 1);
     chunk_list = c;
     heap_size += chunk_sz;
@@ -158,7 +159,7 @@ static int valid_block_header(const struct chunk *c, uintptr_t pos) {
     if (pos < chunk_first_block(c) || pos > end || end - pos < sizeof(struct block_header))
         return 0;
     const struct block_header *h = (const struct block_header *)pos;
-    return h->kind < 3 && h->size >= sizeof(struct block_header) &&
+    return h->kind <= BLK_FREE && h->size >= sizeof(struct block_header) &&
            h->size <= end - pos;
 }
 
@@ -178,7 +179,7 @@ static struct block_header *find_block_containing(void *addr) {
         uintptr_t block_end = pos + h->size;
 
         if ((uintptr_t)addr >= block_start && (uintptr_t)addr < block_end)
-            return h;
+            return h->kind == BLK_FREE ? NULL : h;
 
         pos += h->size;
     }
@@ -187,9 +188,10 @@ static struct block_header *find_block_containing(void *addr) {
 
 /* Allocate a block of given size and kind. */
 static void *allocate_block(size_t size, int kind) {
-    if (size == 0) return NULL;
+    if (size == 0 || size > SIZE_MAX - sizeof(struct block_header)) return NULL;
 
     size_t total_size = size + sizeof(struct block_header);
+    if (total_size > SIZE_MAX - (BLOCK_ALIGN - 1)) return NULL;
     if (total_size % BLOCK_ALIGN) total_size += BLOCK_ALIGN - (total_size % BLOCK_ALIGN);
 
     pthread_mutex_lock(&gc_lock);
@@ -203,6 +205,7 @@ static void *allocate_block(size_t size, int kind) {
             h->mark = 0;
             h->free_next = NULL;
             c->used += total_size;
+            c->live_blocks++;
             free_bytes -= total_size;
             pthread_mutex_unlock(&gc_lock);
             void *ptr = header_to_ptr(h);
@@ -221,6 +224,7 @@ static void *allocate_block(size_t size, int kind) {
     h->mark = 0;
     h->free_next = NULL;
     c->used += total_size;
+    c->live_blocks++;
     free_bytes -= total_size;
 
     pthread_mutex_unlock(&gc_lock);
@@ -295,6 +299,21 @@ static void scan_roots(void) {
     }
 }
 
+static void add_to_free_list(struct chunk *c, struct block_header *h) {
+    h->kind = BLK_FREE;
+    c->live_blocks--;
+    int class = (h->size - 1) / 8;
+    if (h->size <= SMALL_THRESHOLD + sizeof(struct block_header) &&
+        class < NUM_SMALL_CLASSES) {
+        h->free_next = free_small[class];
+        free_small[class] = h;
+    } else {
+        h->free_next = free_large;
+        free_large = h;
+    }
+    free_bytes += h->size;
+}
+
 static void sweep(void) {
     for (struct chunk *c = chunk_list; c; c = c->next) {
         uintptr_t base = (uintptr_t)c->base;
@@ -305,28 +324,55 @@ static void sweep(void) {
 
             if (!valid_block_header(c, addr)) break;
 
-            if (h->mark) {
+            if (h->kind == BLK_FREE) {
+                /* Already reclaimed by an earlier collection or GC_free. */
+            } else if (h->mark) {
                 h->mark = 0;
                 live_bytes -= h->size;
             } else {
-                if (h->kind != BLK_UNCOLLECTABLE) {
-                    if (h->size <= SMALL_THRESHOLD + sizeof(struct block_header)) {
-                        int class = (h->size - 1) / 8;
-                        if (class < NUM_SMALL_CLASSES) {
-                            h->free_next = free_small[class];
-                            free_small[class] = h;
-                            free_bytes += h->size;
-                        }
-                    } else {
-                        h->free_next = free_large;
-                        free_large = h;
-                        free_bytes += h->size;
-                    }
-                }
+                if (h->kind != BLK_UNCOLLECTABLE) add_to_free_list(c, h);
             }
 
             addr += h->size;
         }
+    }
+}
+
+static int block_in_chunk(const struct block_header *h, const struct chunk *c) {
+    uintptr_t addr = (uintptr_t)h;
+    uintptr_t base = (uintptr_t)c->base;
+    return addr >= base && addr < base + c->size;
+}
+
+static void purge_chunk_from_free_lists(const struct chunk *c) {
+    for (int i = 0; i < NUM_SMALL_CLASSES; i++) {
+        struct block_header **link = &free_small[i];
+        while (*link) {
+            if (block_in_chunk(*link, c)) *link = (*link)->free_next;
+            else link = &(*link)->free_next;
+        }
+    }
+    struct block_header **link = &free_large;
+    while (*link) {
+        if (block_in_chunk(*link, c)) *link = (*link)->free_next;
+        else link = &(*link)->free_next;
+    }
+}
+
+static void release_empty_chunks(void) {
+    struct chunk **link = &chunk_list;
+    while (*link) {
+        struct chunk *c = *link;
+        uintptr_t first = chunk_first_block(c);
+        if (c->live_blocks != 0 || first == (uintptr_t)c->base + c->used) {
+            link = &c->next;
+            continue;
+        }
+        purge_chunk_from_free_lists(c);
+        *link = c->next;
+        heap_size -= c->size;
+        free_bytes -= c->size - (first - (uintptr_t)c->base);
+        free(c->base);
     }
 }
 
@@ -503,22 +549,15 @@ void *GC_realloc(void *ptr, size_t size) {
 void GC_free(void *ptr) {
     if (!ptr) return;
     struct block_header *h = ptr_to_header(ptr);
-    
     pthread_mutex_lock(&gc_lock);
-    
-    if (h->size <= SMALL_THRESHOLD + sizeof(struct block_header)) {
-        int class = (h->size - 1) / 8;
-        if (class < NUM_SMALL_CLASSES) {
-            h->free_next = free_small[class];
-            free_small[class] = h;
-            free_bytes += h->size;
-        }
-    } else {
-        h->free_next = free_large;
-        free_large = h;
-        free_bytes += h->size;
+    struct chunk *c = find_chunk(h);
+    uintptr_t pos = (uintptr_t)h;
+    if (!c || !valid_block_header(c, pos) ||
+        ptr != (void *)(pos + sizeof(struct block_header)) || h->kind == BLK_FREE) {
+        pthread_mutex_unlock(&gc_lock);
+        return;
     }
-    
+    add_to_free_list(c, h);
     pthread_mutex_unlock(&gc_lock);
 }
 
@@ -574,6 +613,7 @@ void GC_gcollect(void) {
     clear_disappearing_links();
     run_finalizers();
     sweep();
+    release_empty_chunks();
 
     pthread_mutex_unlock(&gc_lock);
 }
