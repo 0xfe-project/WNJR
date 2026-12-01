@@ -3529,15 +3529,17 @@ static Node *primary(Token **rest, Token *tok) {
     return node;
   }
 
-  // The thread-local-storage intrinsics. This runtime has one execution context,
+  // The TLS and stack intrinsics. This runtime has one main execution context,
   // so the TLS block is laid out with the globals and the frontend knows where it
   // starts, how large it is and how it is aligned: all three are constants here.
   if (equal(tok, "__builtin_wasm_tls_base") ||
       equal(tok, "__builtin_wasm_tls_size") ||
-      equal(tok, "__builtin_wasm_tls_align")) {
+      equal(tok, "__builtin_wasm_tls_align") ||
+      equal(tok, "__builtin_wasm_get_stack_pointer")) {
     Node *node = new_node(ND_TLS, start);
     node->fclass = equal(tok, "__builtin_wasm_tls_base") ? TLS_BASE
                    : equal(tok, "__builtin_wasm_tls_size") ? TLS_SIZE
+                   : equal(tok, "__builtin_wasm_get_stack_pointer") ? TLS_GET_STACK_PTR
                                                            : TLS_ALIGN;
     tok = skip(tok->next, "(");
     *rest = skip(tok, ")");
@@ -4142,8 +4144,10 @@ void mark_escapes(Obj *fn) {
     // (that is what makes it atomic), and a narrow integer is stored through a
     // store of its own width, which is where its truncation happens -- a wasm
     // local of the word size would lose it.
-    if (ty->kind == TY_STRUCT || ty->kind == TY_UNION || ty->kind == TY_ARRAY ||
-        ty->kind == TY_VLA || ty->is_atomic ||
+    // Pointer locals stay in linear memory as well: the conservative GC scans
+    // Wasm's shadow stack, not engine-held Wasm locals.
+    if (ty->kind == TY_PTR || ty->kind == TY_STRUCT || ty->kind == TY_UNION ||
+        ty->kind == TY_ARRAY || ty->kind == TY_VLA || ty->is_atomic ||
         (ty->size != 4 && ty->size != 8))
       var->in_frame = true;
     // The objects the compiler builds for itself are read and written through

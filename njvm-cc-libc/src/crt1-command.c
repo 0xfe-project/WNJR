@@ -1,7 +1,3 @@
-#ifdef _REENTRANT
-#include <stdatomic.h>
-#endif
-
 #include <wasi/api.h>
 #include <wasi/descriptor_table.h>
 #include <wasi/report-error.h>
@@ -38,9 +34,8 @@ __attribute__((export_name("_initialize"))) void _start(void)
   // optimizing based on the knowledge that `_start` is the program
   // entrypoint.
 #ifdef _REENTRANT
-  static volatile _Atomic int started = 0;
-  int expected = 0;
-  if (!atomic_compare_exchange_strong(&started, &expected, 1)) {
+  static volatile int started = 0;
+  if (!__sync_bool_compare_and_swap(&started, 0, 1)) {
     __builtin_trap();
   }
 #else

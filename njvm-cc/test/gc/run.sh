@@ -26,7 +26,18 @@ pass=0
 fail=0
 for name in $cases; do
     src="$here/$name.c"
-    if ! WNJR_CACHE=0 "$cc" -DGC_TEST -o "$work/$name.mp" "$src" >"$work/$name.compile" 2>&1; then
+    if [ "$name" = roots-thread ]; then
+        libc_srcs=$(cd "$root/njvm-cc-libc" && find . -name '*.c' | LC_ALL=C sort | sed 's|^\./||' \
+            | grep -v 'src/__init_tls.c' | grep -v 'src/malloc.c' \
+            | grep -v 'src/crt1-command.c' | grep -v 'src/__main_void.c' \
+            | sed "s|^|$root/njvm-cc-libc/|")
+        WNJR_CACHE=0 "$cc" -DGC_TEST -D_REENTRANT --import-memory --shared-memory \
+            -o "$work/$name.mp" "$src" "$here/../pthread/wasi_threads_stubs.c" $libc_srcs \
+            >"$work/$name.compile" 2>&1
+    else
+        WNJR_CACHE=0 "$cc" -DGC_TEST -o "$work/$name.mp" "$src" >"$work/$name.compile" 2>&1
+    fi
+    if [ "$?" -ne 0 ]; then
         echo "[FAIL] $name: compile"
         head -5 "$work/$name.compile"
         fail=$((fail + 1))

@@ -313,6 +313,7 @@ enum {
   TLS_ALIGN,
   TLS_SET_BASE,         // __builtin_wasm_set_tls_base(val): GlobalSet(__tls_base, val)
   TLS_SET_STACK_PTR,    // __builtin_wasm_set_stack_pointer(val): GlobalSet(__stack_pointer, val)
+  TLS_GET_STACK_PTR,    // __builtin_wasm_get_stack_pointer(): GlobalGet(__stack_pointer, val)
 
 };
 

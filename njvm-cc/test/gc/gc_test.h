@@ -16,8 +16,8 @@ static int gc_test_check_id;
 
 /* Overwrite stale pointer copies left in earlier stack frames. */
 __attribute__((noinline)) static void gc_test_scrub_stack(void) {
-    volatile uintptr_t words[512];
-    for (int i = 0; i < 512; i++) words[i] = 0;
+    volatile uintptr_t words[4096];
+    for (int i = 0; i < 4096; i++) words[i] = 0;
 }
 
 /* Two cycles reclaim objects retained by finalization in the first cycle. */

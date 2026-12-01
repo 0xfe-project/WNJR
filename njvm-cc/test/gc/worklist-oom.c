@@ -16,6 +16,11 @@ int main(void) {
     GC_CHECK(GC_get_live_bytes() == before);
     GC_test_set_allocation_failure(-1);
 
+    for (int i = 0; i < CHILD_COUNT; i++) {
+        GC_free(root[i]);
+        root[i] = 0;
+    }
+    GC_free(root);
     root = 0;
     gc_test_collect_twice();
     GC_CHECK(GC_get_live_bytes() == 0);

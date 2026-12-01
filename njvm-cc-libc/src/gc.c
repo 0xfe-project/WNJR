@@ -10,6 +10,7 @@
 /* pthread is optional; single-threaded mode uses no-op stubs. */
 #ifdef _REENTRANT
 #include <pthread.h>
+#include "pthread_impl.h"
 #else
 typedef int pthread_mutex_t;
 #define PTHREAD_MUTEX_INITIALIZER 0
@@ -17,6 +18,16 @@ typedef int pthread_mutex_t;
 #define pthread_mutex_unlock(x) ((void)(x))
 #endif
 #include <__macro_PAGESIZE.h>
+
+extern unsigned char __njvm_data_start;
+extern unsigned char __njvm_data_end;
+extern unsigned char __njvm_stack_base;
+extern unsigned char __njvm_stack_top;
+void __njvm_malloc_inspect_all(void (*handler)(void *, void *, size_t, void *), void *arg);
+
+static uintptr_t gc_current_stack_pointer(void) {
+    return (uintptr_t)__builtin_wasm_get_stack_pointer();
+}
 
 /* Linked allocation and STW synchronization will use wasm atomic wait32/notify. */
 
@@ -293,9 +304,14 @@ static struct block_header **worklist = NULL;
 static size_t worklist_top = 0;
 static size_t worklist_capacity = 0;
 static int worklist_overflow = 0;
+static int gc_defer_worklist_growth = 0;
 
 static void worklist_push(struct block_header *h) {
     if (worklist_top == worklist_capacity) {
+        if (gc_defer_worklist_growth) {
+            worklist_overflow = 1;
+            return;
+        }
         if (worklist_capacity > SIZE_MAX / 2 ||
             worklist_capacity * 2 > SIZE_MAX / sizeof(*worklist)) {
             worklist_overflow = 1;
@@ -371,14 +387,9 @@ static void recover_worklist_overflow(void) {
     }
 }
 
-static void scan_roots(void) {
-    uintptr_t scan_end = 0;
-    for (struct chunk *c = chunk_list; c; c = c->next) {
-        uintptr_t end = (uintptr_t)c->base + c->size;
-        if (end > scan_end) scan_end = end;
-    }
-
-    for (uintptr_t addr = 8; addr < scan_end; addr += 8) {
+static void scan_range(uintptr_t start, uintptr_t end) {
+    if (end <= start || start > UINTPTR_MAX - 7) return;
+    for (uintptr_t addr = (start + 7) & ~(uintptr_t)7; addr < end; addr += 8) {
         int in_gc_chunk = 0;
         for (struct chunk *c = chunk_list; c; c = c->next) {
             uintptr_t base = (uintptr_t)c->base;
@@ -392,10 +403,56 @@ static void scan_roots(void) {
 
         uintptr_t candidate = *(uintptr_t *)addr;
         uint32_t low32 = (uint32_t)candidate;
-
         struct block_header *h = find_block_containing((void *)(uintptr_t)low32);
         if (h) mark_block(h);
     }
+}
+
+static void scan_dlmalloc_block(void *start, void *end, size_t used, void *arg) {
+    (void)end;
+    (void)arg;
+    if (used) scan_range((uintptr_t)start, (uintptr_t)start + used);
+}
+
+static void scan_roots(void) {
+    size_t tls_size = (size_t)__builtin_wasm_tls_size();
+    uintptr_t data_start = (uintptr_t)&__njvm_data_start;
+    uintptr_t data_end = (uintptr_t)&__njvm_data_end;
+    if (tls_size <= data_end - data_start) data_start += tls_size;
+    scan_range(data_start, data_end);
+
+    uintptr_t tls_base = (uintptr_t)__builtin_wasm_tls_base();
+    scan_range(tls_base, tls_base + tls_size);
+
+#ifdef _REENTRANT
+    pthread_t self = (pthread_t)__get_tp();
+    if (self && self->self == self) {
+        __tl_lock();
+        pthread_t td = self;
+        do {
+            uintptr_t thread_tls = tls_base + (uintptr_t)td - (uintptr_t)self;
+            if (td != self) {
+                scan_range(thread_tls, thread_tls + tls_size);
+                uintptr_t stack_top = (uintptr_t)td->stack;
+                if (stack_top && td->stack_size <= stack_top)
+                    scan_range(stack_top - td->stack_size, stack_top);
+            }
+            td = td->next;
+        } while (td && td != self);
+        __tl_unlock();
+    }
+#endif
+
+    uintptr_t sp = gc_current_stack_pointer();
+    uintptr_t stack_base = (uintptr_t)&__njvm_stack_base;
+    uintptr_t stack_top = (uintptr_t)&__njvm_stack_top;
+    if (sp < stack_base) sp = stack_base;
+    if (sp > stack_top) sp = stack_top;
+    scan_range(sp, stack_top);
+
+    gc_defer_worklist_growth = 1;
+    __njvm_malloc_inspect_all(scan_dlmalloc_block, NULL);
+    gc_defer_worklist_growth = 0;
 }
 
 static void add_to_free_list(struct chunk *c, struct block_header *h) {

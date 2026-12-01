@@ -1526,6 +1526,8 @@ static E *gen_expr(Node *node) {
   // a tree and frees every node in it, so one node reached twice would be freed
   // twice.
   case ND_TLS: {
+    if (node->fclass == TLS_GET_STACK_PTR)
+      return as_type(e_global((uint32_t)sp_global, "I32"), ir_ty(node->ty));
     if (node->fclass == TLS_SET_BASE || node->fclass == TLS_SET_STACK_PTR) {
       // GlobalSet(__tls_base, val) or GlobalSet(__stack_pointer, val)
       uint32_t gidx = (node->fclass == TLS_SET_STACK_PTR) ? (uint32_t)sp_global
@@ -2168,6 +2170,10 @@ static void gen_stmt_inner(Node *node) {
 //                       so its body is empty and calling it does nothing
 static Obj *heap_base_obj;
 static Obj *heap_end_obj;
+static Obj *gc_data_start_obj;
+static Obj *gc_data_end_obj;
+static Obj *gc_stack_base_obj;
+static Obj *gc_stack_top_obj;
 static long data_end;
 
 static Obj *new_provided_object(const char *name) {
@@ -2193,11 +2199,19 @@ static Obj *new_provided_function(const char *name) {
 static Obj *add_provided_symbols(Obj *prog) {
   heap_base_obj = new_provided_object("__heap_base");
   heap_end_obj = new_provided_object("__heap_end");
+  gc_data_start_obj = new_provided_object("__njvm_data_start");
+  gc_data_end_obj = new_provided_object("__njvm_data_end");
+  gc_stack_base_obj = new_provided_object("__njvm_stack_base");
+  gc_stack_top_obj = new_provided_object("__njvm_stack_top");
   Obj *ctor = new_provided_function("__wasm_call_ctors");
   ctor_obj = ctor;
   ctor->next = heap_base_obj;
   heap_base_obj->next = heap_end_obj;
-  heap_end_obj->next = prog;
+  heap_end_obj->next = gc_data_start_obj;
+  gc_data_start_obj->next = gc_data_end_obj;
+  gc_data_end_obj->next = gc_stack_base_obj;
+  gc_stack_base_obj->next = gc_stack_top_obj;
+  gc_stack_top_obj->next = prog;
   return ctor;
 }
 
@@ -2563,6 +2577,10 @@ void njvm_emit_module(Obj *prog, Mp *m) {
   assign_global_offsets(prog);
   heap_base_obj->offset = (int)stack_top;
   heap_end_obj->offset = (int)MEMORY_END;
+  gc_data_start_obj->offset = GLOBAL_BASE;
+  gc_data_end_obj->offset = (int)data_end;
+  gc_stack_base_obj->offset = (int)stack_base;
+  gc_stack_top_obj->offset = (int)stack_top;
   build_symbols(prog);
   assign_lvar_offsets(prog);
   nlabel_recs = 0;

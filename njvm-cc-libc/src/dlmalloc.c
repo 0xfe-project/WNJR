@@ -62,6 +62,13 @@ static size_t dlmalloc_usable_size(void*);
 // Include the upstream dlmalloc's malloc.c.
 #include "malloc.c"
 
+// Expose in-use heap ranges to the conservative GC without exporting dlmalloc's
+// other implementation-specific entry points.
+void __njvm_malloc_inspect_all(
+    void (*handler)(void *, void *, size_t, void *), void *arg) {
+    dlmalloc_inspect_all(handler, arg);
+}
+
 // Export the public names.
 
 void *malloc(size_t size) {

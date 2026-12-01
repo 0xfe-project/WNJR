@@ -38,6 +38,7 @@ int main(void) {
     GC_CHECK(GC_get_live_bytes() > 0);
     GC_CHECK(((int *)global_root)[3] == 42);
 
+    GC_free(global_root);
     global_root = 0;
     gc_test_collect_twice();
     GC_CHECK(GC_get_live_bytes() == 0);
