@@ -123,7 +123,7 @@ static struct chunk *new_chunk(size_t min_size) {
     c->next = chunk_list;
     c->base = mem;
     c->size = chunk_sz;
-    c->used = sizeof(struct chunk);
+    c->used = (sizeof(struct chunk) + BLOCK_ALIGN - 1) & ~(BLOCK_ALIGN - 1);
     chunk_list = c;
     heap_size += chunk_sz;
     free_bytes += chunk_sz - c->used;
@@ -148,20 +148,33 @@ static inline struct block_header *ptr_to_header(void *ptr) {
     return (struct block_header *)((uintptr_t)ptr - sizeof(struct block_header));
 }
 
-/* Find block header containing address (for interior pointers). */
+static inline uintptr_t chunk_first_block(const struct chunk *c) {
+    return (uintptr_t)c->base + ((sizeof(struct chunk) + BLOCK_ALIGN - 1) & ~(BLOCK_ALIGN - 1));
+}
+
+static int valid_block_header(const struct chunk *c, uintptr_t pos) {
+    uintptr_t base = (uintptr_t)c->base;
+    uintptr_t end = base + c->used;
+    if (pos < chunk_first_block(c) || pos > end || end - pos < sizeof(struct block_header))
+        return 0;
+    const struct block_header *h = (const struct block_header *)pos;
+    return h->kind < 3 && h->size >= sizeof(struct block_header) &&
+           h->size <= end - pos;
+}
+
+/* Find block header containing an object or interior body address. */
 static struct block_header *find_block_containing(void *addr) {
     struct chunk *c = find_chunk(addr);
     if (!c) return NULL;
 
     uintptr_t base = (uintptr_t)c->base;
-    uintptr_t pos = base;
+    uintptr_t pos = chunk_first_block(c);
 
     while (pos < base + c->used) {
         struct block_header *h = (struct block_header *)pos;
-        if (h->kind >= 3 || h->size < sizeof(struct block_header) || h->size > CHUNK_SIZE)
-            break;
+        if (!valid_block_header(c, pos)) break;
 
-        uintptr_t block_start = pos;
+        uintptr_t block_start = pos + sizeof(struct block_header);
         uintptr_t block_end = pos + h->size;
 
         if ((uintptr_t)addr >= block_start && (uintptr_t)addr < block_end)
@@ -229,7 +242,10 @@ static void worklist_push(struct block_header *h) {
 }
 
 static struct block_header *worklist_pop(void) {
-    return (worklist_top > 0) ? worklist[--worklist_top] : NULL;
+    if (worklist_top <= 0) return NULL;
+    struct block_header *h = worklist[--worklist_top];
+    worklist[worklist_top] = NULL;
+    return h;
 }
 
 static void mark_block(struct block_header *h) {
@@ -247,7 +263,6 @@ static void scan_block_body(struct block_header *h) {
     for (size_t i = 0; i < body_words; i++) {
         uintptr_t candidate = body[i];
         uint32_t addr = (uint32_t)candidate;
-        if ((addr & 7) != 0) continue;
 
         struct block_header *target = find_block_containing((void *)(uintptr_t)addr);
         if (target) mark_block(target);
@@ -274,7 +289,6 @@ static void scan_roots(void) {
 
         uintptr_t candidate = *(uintptr_t *)addr;
         uint32_t low32 = (uint32_t)candidate;
-        if ((low32 & 7) != 0) continue;
 
         struct block_header *h = find_block_containing((void *)(uintptr_t)low32);
         if (h) mark_block(h);
@@ -286,13 +300,10 @@ static void sweep(void) {
         uintptr_t base = (uintptr_t)c->base;
         uintptr_t end = base + c->used;
 
-        for (uintptr_t addr = base; addr < end; ) {
+        for (uintptr_t addr = chunk_first_block(c); addr < end; ) {
             struct block_header *h = (struct block_header *)addr;
 
-            if (h->kind >= 3 || h->size < sizeof(struct block_header) || h->size > CHUNK_SIZE) {
-                addr += BLOCK_ALIGN;
-                continue;
-            }
+            if (!valid_block_header(c, addr)) break;
 
             if (h->mark) {
                 h->mark = 0;
