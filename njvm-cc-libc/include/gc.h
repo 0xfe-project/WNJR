@@ -88,9 +88,11 @@ int GC_unregister_disappearing_link(void **link);
 #define GC_SAFEPOINT() GC_noop1(0)
 void GC_noop1(int);
 
-/* Test/debug API: live bytes (reachable blocks' total size). */
+/* Test/debug API.  Implementations are always linked so tests can use them
+ * with the embedded libc; declarations require GC_TEST. */
 #ifdef GC_TEST
 size_t GC_get_live_bytes(void);
+void GC_test_set_allocation_failure(int countdown);
 #endif
 
 #ifdef __cplusplus

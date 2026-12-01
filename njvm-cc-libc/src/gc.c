@@ -28,6 +28,21 @@ typedef int pthread_mutex_t;
 static char gc_static_heap[STATIC_HEAP_SIZE] __attribute__((aligned(16)));
 static size_t gc_static_used = 0;
 
+/* Test-only failure injection is always linked so embedded libc units do not
+ * need the user's -DGC_TEST flags.  A negative countdown disables it. */
+static int gc_test_alloc_countdown = -1;
+
+void GC_test_set_allocation_failure(int countdown) {
+    gc_test_alloc_countdown = countdown;
+}
+
+static int gc_test_alloc_should_fail(void) {
+    if (gc_test_alloc_countdown < 0) return 0;
+    if (gc_test_alloc_countdown == 0) return 1;
+    gc_test_alloc_countdown--;
+    return 0;
+}
+
 #define CHUNK_SIZE (1024 * 1024)        /* 1 MB per chunk */
 #define BLOCK_ALIGN 16                  /* Align blocks to 16 bytes */
 #define SMALL_THRESHOLD 256             /* Blocks <= 256 bytes use size-class free lists */
@@ -94,6 +109,8 @@ static int gc_disabled = 0;
 
 /* Allocate a new chunk from static heap. */
 static struct chunk *new_chunk(size_t min_size) {
+    if (gc_test_alloc_should_fail()) return NULL;
+
     size_t chunk_sz = (min_size < CHUNK_SIZE) ? CHUNK_SIZE : ((min_size + CHUNK_SIZE - 1) / CHUNK_SIZE) * CHUNK_SIZE;
     
     if (gc_static_used + chunk_sz > STATIC_HEAP_SIZE)
@@ -565,8 +582,6 @@ void GC_noop1(int x) {
     (void)x;
 }
 
-#ifdef GC_TEST
 size_t GC_get_live_bytes(void) {
     return live_bytes;
 }
-#endif
