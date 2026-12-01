@@ -341,6 +341,7 @@ static bool inputs_include_libc(void) {
 }
 
 int main(int argc, char **argv) {
+  cache_set_program_path(argv[0]);
   init_macros();
   parse_args(argc, argv);
   // The command line is replayed per unit by start_unit; what parse_args did is

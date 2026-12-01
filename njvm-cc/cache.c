@@ -16,6 +16,10 @@
 // path, shadowing a header an entry already read. The entry records the paths it
 // read, not the names it asked for.
 //
+// A native compiler uses the usual user cache. A WASI compiler has no HOME by
+// default, so it uses .wcc-cache in the working directory: that directory is
+// already the preopen the source and the output use, and no host flags are needed.
+//
 // Off with WNJR_CACHE=0.
 
 #include "chibicc.h"
@@ -30,6 +34,11 @@
 
 static char *cache_dir;
 static bool cache_checked;
+static const char *program_path;
+
+void cache_set_program_path(const char *path) {
+  program_path = path;
+}
 
 static void ensure_cache_dir(void) {
   if (cache_checked)
@@ -45,9 +54,18 @@ static void ensure_cache_dir(void) {
     cache_dir = format("%s/wcc", xdg);
   } else {
     char *home = getenv("HOME");
-    if (!home)
+    if (home) {
+      cache_dir = format("%s/.cache/wcc", home);
+    }
+#ifdef __wasi__
+    else {
+      cache_dir = ".wcc-cache";
+    }
+#else
+    else {
       return;
-    cache_dir = format("%s/.cache/wcc", home);
+    }
+#endif
   }
   mkdir(cache_dir, 0755);
 }
@@ -82,16 +100,19 @@ static uint64_t hash_file(const char *path) {
   return h ? h : 1;
 }
 
-// The compiler binary, as a file that changes when the compiler changes: its
-// contents are megabytes and its identity is its size and mtime. Hashing it once
-// per unit would cost what the cache saves. Everything the compiler carries in
-// itself -- the embedded libc headers and sources -- is covered by this.
+// The compiler binary, as a file that changes when the compiler changes.
+// Everything the compiler carries in itself -- the embedded libc headers and
+// sources -- is covered by this. A native executable is identified by its size
+// and mtime. WASI has no /proc/self/exe, so hash the module named by argv[0]
+// once. If that module is outside the preopens, caching is disabled: a constant
+// signature would let a replacement compiler reuse the old compiler's entries.
 static uint64_t compiler_signature(void) {
   static uint64_t sig;
+  static bool checked;
 
-  if (!sig) {
+  if (!checked) {
+    checked = true;
     struct stat st;
-    sig = 1;
     if (stat("/proc/self/exe", &st) == 0) {
       uint64_t h = HASH_SEED;
       h = hash_bytes(&st.st_size, sizeof(st.st_size), h);
@@ -99,6 +120,11 @@ static uint64_t compiler_signature(void) {
       h = hash_bytes(&st.st_mtim.tv_nsec, sizeof(st.st_mtim.tv_nsec), h);
       sig = h ? h : 1;
     }
+#ifdef __wasi__
+    else if (program_path) {
+      sig = hash_file(program_path);
+    }
+#endif
   }
   return sig;
 }
@@ -123,7 +149,7 @@ static char *key_path_from_hash(uint64_t h) {
 // The source file is hashed, not dated: mtime has one-second resolution, and two
 // edits in the same second are the ordinary case while a test suite runs.
 static char *key_for_source(const char *path, const char *cmdline_defines) {
-  if (!cache_ready())
+  if (!cache_ready() || !compiler_signature())
     return NULL;
 
   struct stat st;
@@ -143,7 +169,7 @@ static char *key_for_source(const char *path, const char *cmdline_defines) {
 // A unit whose text the compiler carries rather than reads, so there is no file
 // to hash: its identity is its name in the table.
 static char *key_for_name(const char *name, const char *cmdline_defines) {
-  if (!cache_ready())
+  if (!cache_ready() || !compiler_signature())
     return NULL;
 
   uint64_t h = HASH_SEED;

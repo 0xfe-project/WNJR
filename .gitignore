@@ -1,6 +1,7 @@
 target
 # what njvm-cc/test/bootstrap.sh builds
 .bootstrap/
+.wcc-cache/
 /tmp
 __pycache__/
 *.py[cod]
