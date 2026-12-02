@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "njvm-io"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "njvm-link",
  "rmp-serde",
@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "njvm-link"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "njvm-tracked-alloc",
  "serde",
@@ -267,7 +267,7 @@ dependencies = [
 
 [[package]]
 name = "njvm-tracked-alloc"
-version = "0.9.2"
+version = "0.9.3"
 
 [[package]]
 name = "num-traits"
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "wnjr-core"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "njvm-link",
  "njvm-tracked-alloc",
@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "wnjr-wasi"
-version = "0.9.2"
+version = "0.9.3"
 dependencies = [
  "filetime",
  "wat",
