@@ -6,7 +6,7 @@
 //! - deep stack / call payloads live in operand slots after call scratch
 
 /// Explicit `fp[...]` frame-relative slot selected during preparation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FrameSlot(pub u16);
 
 impl FrameSlot {

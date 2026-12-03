@@ -22,7 +22,7 @@ struct ActiveTypeGroup {
     len: u32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TypeContext {
     types: Arc<[Arc<DefType>]>,
 }

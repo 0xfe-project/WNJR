@@ -37,6 +37,8 @@ pub(crate) mod arch;
 pub(crate) mod backend;
 pub(crate) mod build;
 pub(crate) mod debug;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub(crate) mod disk_cache;
 pub(crate) mod entities;
 mod exports;
 pub(crate) mod expr_eval;

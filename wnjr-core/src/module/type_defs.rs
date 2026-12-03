@@ -16,7 +16,7 @@ use tracked_alloc::string::String;
 use tracked_alloc::sync::Arc;
 
 /// A complete type definition from the type section.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct DefType {
     /// The composite type (function, struct, or array).
     pub(crate) composite: CompositeType,
@@ -136,14 +136,14 @@ fn validate_storage_type_references(
     Ok(())
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum CompositeType {
     Func(Arc<FunctionType>),
     Struct(StructType),
     Array(ArrayType),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FunctionType {
     params: collections::Vec<ValueType>,
     results: collections::Vec<ValueType>,
@@ -187,7 +187,7 @@ impl fmt::Display for FunctionType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct StructType {
     pub(crate) fields: collections::Vec<FieldType>,
 }
@@ -198,7 +198,7 @@ impl StructType {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ArrayType {
     pub(crate) element: FieldType,
 }
@@ -209,7 +209,7 @@ impl ArrayType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FieldType {
     pub(crate) storage: StorageType,
     pub(crate) mutable: bool,
@@ -221,7 +221,7 @@ impl FieldType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum StorageType {
     Val(ValueType),
     Packed(PackedType),
@@ -236,7 +236,7 @@ impl StorageType {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum PackedType {
     I8,
     I16,

@@ -32,14 +32,14 @@ impl MachineBlockId {
 }
 
 /// One local-function identifier in the machine-level call graph.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MachineFuncId(pub(crate) u32);
 
 /// One read-only constant-pool record referenced from machine IR.
 ///
 /// This is used for immutable helper metadata or other finalized constant data
 /// that should live beside code, not inside writable frame scratch.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MachineConstId(pub(crate) u32);
 
 /// One readable machine operand.
@@ -109,7 +109,7 @@ pub(crate) enum MachineFloatWidth {
 /// backend may encode those ops using a 32-bit subregister view such as
 /// `eax`/`rax` or `w0`/`x0`, but that is still one physical GP register slot,
 /// not a separate storage class.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum MachineStorageType {
     GpWord,
     GpI64,

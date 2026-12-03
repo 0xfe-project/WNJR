@@ -987,6 +987,39 @@ impl<'a> X86_64Backend<'a> {
         enc::GpMem::Base { base, disp }
     }
 
+    pub(super) fn materialize_const_ptr(
+        &mut self,
+        dst: X86Reg,
+        const_id: crate::vm::jit::machine::machine_ir::MachineConstId,
+        value: u64,
+    ) {
+        let start = self.core.text.len();
+        enc::movabs_ri_64(&mut self.core.text, dst, value);
+        self.core.const_pool_patches.push(
+            crate::vm::jit::arch::common::types::ConstPoolPatch {
+                literal_offset: start + 2,
+                const_id,
+                old_address: value,
+            },
+        );
+    }
+
+    pub(super) fn materialize_host_symbol(
+        &mut self,
+        dst: X86Reg,
+        symbol: crate::vm::jit::arch::common::types::HostSymbol,
+        value: u64,
+    ) {
+        let start = self.core.text.len();
+        enc::movabs_ri_64(&mut self.core.text, dst, value);
+        self.core.host_symbol_patches.push(
+            crate::vm::jit::arch::common::types::HostSymbolPatch {
+                literal_offset: start + 2,
+                symbol,
+            },
+        );
+    }
+
     pub(super) fn materialize_u64(&mut self, dst: X86Reg, value: u64) {
         if value == 0 {
             enc::xor_rr_32(&mut self.core.text, dst, dst);

@@ -279,6 +279,8 @@ pub(crate) struct ModuleInst {
     pub(crate) code_cache: tracked_alloc::sync::Arc<
         parking_lot::Mutex<Option<crate::vm::jit::runtime::code::PrecompiledModule>>,
     >,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) disk_cache: Option<crate::vm::jit::disk_cache::CacheIdentity>,
 }
 
 impl ModuleInst {
@@ -306,6 +308,8 @@ impl ModuleInst {
             native_buf: RefCell::new(None),
             #[cfg(all())]
             code_cache: tracked_alloc::sync::Arc::new(parking_lot::Mutex::new(None)),
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            disk_cache: None,
         }
     }
 
@@ -405,6 +409,8 @@ impl Default for ModuleInst {
             native_buf: RefCell::new(None),
             #[cfg(all())]
             code_cache: tracked_alloc::sync::Arc::new(parking_lot::Mutex::new(None)),
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            disk_cache: None,
         }
     }
 }

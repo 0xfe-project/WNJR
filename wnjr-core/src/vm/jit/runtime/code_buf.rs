@@ -229,6 +229,12 @@ impl CodeBuffer {
         self.base.cast::<u8>()
     }
 
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[inline]
+    pub(crate) fn as_slice(&self) -> &[u8] {
+        unsafe { core::slice::from_raw_parts(self.base, self.offset) }
+    }
+
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     #[inline]
     pub(crate) unsafe fn ptr(&self, offset: usize) -> *const u8 {

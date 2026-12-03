@@ -200,6 +200,38 @@ impl ThreadsConfig {
         })
     }
 
+    /// Build thread state from validated declarations without reading Wasm bytes.
+    pub fn from_module_declarations(
+        engine: Engine,
+        module: Arc<Module>,
+        shared_memory: SharedMemHandle,
+    ) -> Result<Self, WasmError> {
+        let shared: Vec<(String, String)> = module
+            .memory_imports()
+            .iter()
+            .filter(|memory| memory.shared)
+            .map(|memory| (memory.module.clone(), memory.name.clone()))
+            .collect();
+        if shared.is_empty() {
+            return Err(WasmError::invalid(
+                "wasi-threads needs the module to import its shared memory",
+            ));
+        }
+        if !module.has_function_export(THREAD_START_EXPORT) {
+            return Err(WasmError::invalid(
+                "module does not export wasi_thread_start, so no thread can start",
+            ));
+        }
+        Ok(Self {
+            engine,
+            module,
+            shared_memory,
+            memory_imports: Arc::new(shared),
+            context: WasiContextBuilder::new(),
+            registry: Arc::new(ThreadRegistry::new()),
+        })
+    }
+
     /// Give every worker a WASI context built from context.
     pub fn with_context(mut self, context: WasiContextBuilder) -> Self {
         self.context = context;
@@ -565,6 +597,51 @@ pub fn memory_imports_for(
             ));
         } else {
             let limits = Limits::new(memory.min as usize, memory.max.map(|m| m as usize))?;
+            imports.push(Import::memory_with_limits(
+                &memory.module,
+                &memory.name,
+                limits,
+            ));
+        }
+    }
+    Ok((imports, shared))
+}
+
+/// Provision memory imports from an already parsed module. This path performs
+/// no Wasm byte scanning and is used by native disk-cache hits.
+pub fn memory_imports_for_module(
+    module: &Module,
+) -> Result<(Vec<Import>, Option<SharedMemHandle>), WasmError> {
+    let mut imports = Vec::new();
+    let mut shared = None;
+    for memory in module.memory_imports() {
+        if memory.shared {
+            if memory.is64 {
+                return Err(WasmError::invalid(
+                    "shared memory64 is not supported; only wasm32 shared memories are",
+                ));
+            }
+            let max = memory
+                .max
+                .ok_or_else(|| WasmError::malformed("shared memory must declare a maximum"))?;
+            let handle = SharedMemHandle::new(Limits::new_shared(memory.min, max)?)?;
+            imports.push(Import::shared_memory(
+                &memory.module,
+                &memory.name,
+                handle.clone(),
+            ));
+            if shared.is_some() {
+                return Err(WasmError::invalid(
+                    "only one shared memory import is supported per module",
+                ));
+            }
+            shared = Some(handle);
+        } else {
+            let limits = if memory.is64 {
+                Limits::new_64(memory.min, memory.max)?
+            } else {
+                Limits::new(memory.min, memory.max)?
+            };
             imports.push(Import::memory_with_limits(
                 &memory.module,
                 &memory.name,

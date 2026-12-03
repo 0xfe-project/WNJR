@@ -323,6 +323,8 @@ struct OwnedFunctionArtifact {
     text: collections::Vec<u8>,
     local_ptr_patches: collections::Vec<LocalPtrPatch>,
     direct_call_patches: collections::Vec<DirectCallPatch>,
+    const_pool_patches: collections::Vec<crate::vm::jit::arch::common::types::ConstPoolPatch>,
+    host_symbol_patches: collections::Vec<crate::vm::jit::arch::common::types::HostSymbolPatch>,
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     body_local_error_offset: usize,
     internal_entry_offset: usize,
@@ -337,6 +339,8 @@ impl OwnedFunctionArtifact {
             text: artifact.text.finish(),
             local_ptr_patches: artifact.local_ptr_patches,
             direct_call_patches: artifact.direct_call_patches,
+            const_pool_patches: artifact.const_pool_patches,
+            host_symbol_patches: artifact.host_symbol_patches,
             #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             body_local_error_offset: artifact.body_local_error_offset,
             internal_entry_offset: artifact.internal_entry_offset,
@@ -350,6 +354,8 @@ impl OwnedFunctionArtifact {
             text: crate::vm::jit::arch::common::text_emitter::TextEmitter::from_owned(self.text),
             local_ptr_patches: self.local_ptr_patches,
             direct_call_patches: self.direct_call_patches,
+            const_pool_patches: self.const_pool_patches,
+            host_symbol_patches: self.host_symbol_patches,
             #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             body_local_error_offset: self.body_local_error_offset,
             internal_entry_offset: self.internal_entry_offset,
@@ -1037,11 +1043,14 @@ fn link_streaming_artifact(
     artifact: FunctionArtifact,
     emitted: &mut [Option<FunctionEmitSummary>],
     pending_direct_patches: &mut [collections::Vec<PendingPatch>],
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))] cache_image: &mut crate::vm::jit::disk_cache::NativeCacheImage,
 ) -> Result<(), WasmError> {
     let FunctionArtifact {
         text,
         local_ptr_patches,
         direct_call_patches,
+        const_pool_patches,
+        host_symbol_patches,
         #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         body_local_error_offset,
         internal_entry_offset,
@@ -1137,6 +1146,18 @@ fn link_streaming_artifact(
             .ok_or_else(|| WasmError::internal("pending direct callee address is missing"))?;
         patch_direct_call_code_buffer(executable, patch.function_base, &patch.patch, callee_addr)?;
     }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    cache_image.capture_function(
+        func_idx,
+        function_base,
+        text_len,
+        internal_entry_offset,
+        body_local_error_offset,
+        &local_ptr_patches,
+        &direct_call_patches,
+        &const_pool_patches,
+        &host_symbol_patches,
+    );
     Ok(())
 }
 
@@ -1156,6 +1177,8 @@ fn finish_native_compile_streaming(
         collections::vec![None; module.functions.len()];
     let mut pending_direct_patches =
         collections::vec![collections::Vec::new(); module.functions.len()];
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let mut cache_image = crate::vm::jit::disk_cache::NativeCacheImage::default();
 
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     let use_guard_pages = module
@@ -1296,6 +1319,8 @@ fn finish_native_compile_streaming(
             artifact,
             &mut emitted,
             &mut pending_direct_patches,
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            &mut cache_image,
         )?;
     }
 
@@ -1369,6 +1394,20 @@ fn finish_native_compile_streaming(
         .filter_map(|slot| slot.as_ref().map(|entry| entry.text_len))
         .sum();
     set_native_stats(groups, ssa_ops, mir_ops, bytes);
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if !store.cross_instance_inlined() && !store.import_tag_static_catch() {
+        cache_image.finish_functions(module.functions.len());
+        crate::vm::jit::disk_cache::save(
+            module,
+            effective_memory_facts(module, backend),
+            cache_image,
+            &executable,
+            &compiled_view.aligned_consts,
+            &compiled_view.abi,
+            function_info_table_offset,
+        );
+    }
 
     // The CompiledNativeModule owns the executable buffer, so instances that
     // share this compiled code share one mapping and it is released when the

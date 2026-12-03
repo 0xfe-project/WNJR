@@ -15,7 +15,7 @@
 use crate::config::{Config, ConfigError};
 
 /// An execution engine compiled into this build.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Tier {
     /// Compile each function to native code before running it.
     #[cfg(all())]

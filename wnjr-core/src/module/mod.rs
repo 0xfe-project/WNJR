@@ -22,6 +22,7 @@ pub(crate) mod type_defs;
 pub(crate) mod validator;
 
 use crate::error::WasmError;
+use crate::utils::limits::Limitable;
 
 /// One entry of a module's import section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,11 +45,22 @@ pub enum ImportKind {
     Tag,
 }
 
+/// Owned declaration of an imported linear memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemoryImportDecl {
+    pub module: String,
+    pub name: String,
+    pub min: usize,
+    pub max: Option<usize>,
+    pub shared: bool,
+    pub is64: bool,
+}
+
 /// A parsed, validated WebAssembly module, ready for instantiation.
 ///
 /// Validation is independent of the execution engine. Instantiation checks
 /// imports and runtime resource limits, but does not validate the code again.
-#[derive(Clone)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Module {
     name: String,
     binary_version: u32,
@@ -63,9 +75,13 @@ pub struct Module {
     start_func_index: Option<usize>,
     data_count: Option<usize>,
     #[cfg(all())]
+    #[serde(skip)]
     pub(crate) code: tracked_alloc::sync::Arc<
         parking_lot::Mutex<Option<crate::vm::jit::runtime::code::PrecompiledModule>>,
     >,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[serde(skip)]
+    pub(crate) disk_cache: Option<crate::vm::jit::disk_cache::CacheIdentity>,
 }
 
 // SAFETY: Module is immutable after parse and validation. Its type table is
@@ -85,6 +101,20 @@ impl Module {
         let module = parser::parse_module(name, bin)?;
         validator::Validator::new(&module).validate()?;
         Ok(module)
+    }
+
+    /// Load a module through the Linux x86_64 native-code disk cache.
+    /// Other targets use the ordinary parser and validator directly.
+    pub fn new_cached(name: &str, bin: &[u8], config: &crate::Config) -> Result<Self, WasmError> {
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            return crate::vm::jit::disk_cache::module(name, bin, config);
+        }
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        {
+            let _ = config;
+            Self::new(name, bin)
+        }
     }
 
     /// Parse a binary whose WebAssembly validity the caller has established.
@@ -208,6 +238,38 @@ impl Module {
             }
         }
         imports
+    }
+
+    /// Imported memories reconstructed from validated module declarations.
+    pub fn memory_imports(&self) -> collections::Vec<MemoryImportDecl> {
+        self.memories
+            .iter()
+            .filter_map(|memory| match memory.def() {
+                MemoryDef::Import { module, name, spec } => Some(MemoryImportDecl {
+                    module: module.clone(),
+                    name: name.clone(),
+                    min: memory.limits().min(),
+                    max: memory.limits().max(),
+                    shared: memory.limits().shared,
+                    is64: memory.limits().is64,
+                }),
+                MemoryDef::Local(_) => None,
+            })
+            .collect()
+    }
+
+    /// Whether the validated declarations contain this function import.
+    pub fn has_function_import(&self, module: &str, name: &str) -> bool {
+        self.functions.iter().any(|function| {
+            matches!(&function.def, FunctionDef::Import { module: m, name: n, .. } if m == module && n == name)
+        })
+    }
+
+    /// Whether the validated declarations export this function name.
+    pub fn has_function_export(&self, name: &str) -> bool {
+        self.functions
+            .iter()
+            .any(|function| function.export_names().iter().any(|export| export == name))
     }
 
     pub(crate) fn version(&self) -> u32 {

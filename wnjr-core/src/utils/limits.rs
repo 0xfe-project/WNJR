@@ -1,6 +1,6 @@
 use crate::WasmError;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Limits {
     min: usize,
     max: Option<usize>,
