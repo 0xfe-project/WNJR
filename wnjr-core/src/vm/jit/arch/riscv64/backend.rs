@@ -1809,6 +1809,7 @@ impl<'a> Riscv64Backend<'a> {
                         "riscv64 received non-identity reserved cache edge move",
                     ))
                 }
+                ParallelSource::VecTemp(_) => return Err(Self::unsupported_error()),
             }
             self.core.set_fp_reg_width(dst.reg, width)?;
             return Ok(());
@@ -1834,6 +1835,8 @@ impl<'a> Riscv64Backend<'a> {
             ParallelSource::FpTemp(id, width) => {
                 self.move_fp_to_gp(dst_gp, self.fp_scratch.reg(id), width);
             }
+            // riscv64 has no SIMD backend: no `v128` value reaches an edge.
+            ParallelSource::VecTemp(_) => return Err(Self::unsupported_error()),
         }
         Ok(())
     }

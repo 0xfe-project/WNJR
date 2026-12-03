@@ -5,10 +5,10 @@ use crate::{
     vm::{
         jit::backend::BackendConfig,
         jit::machine::machine_ir::{
-            fp_reg_index, is_fp_reg, MachineBlock, MachineBlockId, MachineFloatWidth,
-            MachineFuncId, MachineFunction, MachineFunctionAbi, MachineParamLoc, MachineReg,
-            MachineRegOwner, MachineStorageType, MachineTerminator, MachineTrapKind, MachineValue,
-            MACHINE_FIXED_REG_COUNT,
+            fp_reg_index, is_fp_reg, MachineBlock, MachineBlockId, MachineBlockParam,
+            MachineFloatWidth, MachineFuncId, MachineFunction, MachineFunctionAbi, MachineParamLoc,
+            MachineReg, MachineRegOwner, MachineStorageType, MachineTerminator, MachineTrapKind,
+            MachineValue, MACHINE_FIXED_REG_COUNT,
         },
     },
 };
@@ -469,6 +469,42 @@ impl<'a> CompilerCore<'a> {
             })
     }
 
+    /// The scalar float width of each edge argument that the edge's parallel
+    /// move will read out of an FP register.
+    ///
+    /// Only an argument that is actually moved needs one. An argument already
+    /// sitting in its parameter's register is skipped by `emit_parallel_moves`,
+    /// and a `v128` parameter is copied whole -- `fp_reg_widths` tracks scalar
+    /// F32/F64 occupancy only, so a register holding a vector has no entry to
+    /// read. Asking for either used to fail the whole function with "missing
+    /// float-width tracking" as soon as some *other* argument of the same edge
+    /// made it non-identity (a cached `v128` local riding along a branch whose
+    /// i32 local was renamed).
+    pub(crate) fn edge_arg_float_widths(
+        &self,
+        params: &[MachineBlockParam],
+        args: &[MachineValue],
+    ) -> Result<collections::Vec<Option<MachineFloatWidth>>, WasmError> {
+        args.iter()
+            .enumerate()
+            .map(|(index, arg)| match arg {
+                MachineValue::Reg(reg) if self.is_fp_reg(*reg) => {
+                    let param = params.get(index);
+                    if param.is_some_and(|param| {
+                        param.reg == *reg || param.ty == MachineStorageType::V128
+                    }) {
+                        Ok(None)
+                    } else {
+                        self.fp_reg_width(*reg).map(Some)
+                    }
+                }
+                MachineValue::ReservedReg(_) | MachineValue::Reg(_) | MachineValue::Imm64(_) => {
+                    Ok(None)
+                }
+            })
+            .collect()
+    }
+
     /// Returns a label for the edge. If the edge is an identity mapping
     /// (no copies needed), returns the target block's label directly.
     /// Otherwise, creates an edge stub.
@@ -494,15 +530,7 @@ impl<'a> CompilerCore<'a> {
             .get(target.as_usize())
             .ok_or_else(|| WasmError::internal("edge target block is out of range"))?;
         let label = self.new_label();
-        let arg_float_widths = args
-            .iter()
-            .map(|arg| match arg {
-                MachineValue::Reg(reg) if self.is_fp_reg(*reg) => self.fp_reg_width(*reg).map(Some),
-                MachineValue::ReservedReg(_) | MachineValue::Reg(_) | MachineValue::Imm64(_) => {
-                    Ok(None)
-                }
-            })
-            .collect::<Result<collections::Vec<_>, _>>()?;
+        let arg_float_widths = self.edge_arg_float_widths(&block.params, args)?;
         self.edge_stubs.push(EdgeStub {
             label,
             target,
