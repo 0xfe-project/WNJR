@@ -49,6 +49,17 @@ static void ensure_cache_dir(void) {
   if (env && !strcmp(env, "0"))
     return;
 
+#ifdef __wasi__
+  // On WASI, preopens are limited, so default to .wcc-cache in cwd.
+  // XDG_CACHE_HOME can override if the host mapped that path.
+  char *xdg = getenv("XDG_CACHE_HOME");
+  if (xdg && xdg[0] != '\0') {
+    cache_dir = format("%s/wcc", xdg);
+  } else {
+    cache_dir = ".wcc-cache";
+  }
+#else
+  // Native: use XDG_CACHE_HOME or HOME/.cache/wcc.
   char *xdg = getenv("XDG_CACHE_HOME");
   if (xdg && xdg[0] == '/') {
     cache_dir = format("%s/wcc", xdg);
@@ -56,18 +67,27 @@ static void ensure_cache_dir(void) {
     char *home = getenv("HOME");
     if (home) {
       cache_dir = format("%s/.cache/wcc", home);
-    }
-#ifdef __wasi__
-    else {
-      cache_dir = ".wcc-cache";
-    }
-#else
-    else {
+    } else {
       return;
     }
-#endif
   }
-  mkdir(cache_dir, 0755);
+#endif
+
+  // Create directory recursively: split path and create each level
+  char *path_copy = strdup(cache_dir);
+  char *p = path_copy;
+  if (*p == '/')
+    p++;
+  
+  for (; *p; p++) {
+    if (*p == '/') {
+      *p = '\0';
+      mkdir(path_copy, 0755);
+      *p = '/';
+    }
+  }
+  mkdir(path_copy, 0755);
+  free(path_copy);
 }
 
 static bool cache_ready(void) {
@@ -123,6 +143,10 @@ static uint64_t compiler_signature(void) {
 #ifdef __wasi__
     else if (program_path) {
       sig = hash_file(program_path);
+      // If the wasm module is outside preopens and can't be hashed, use a fixed
+      // non-zero signature: the cache works but won't track compiler changes.
+      if (!sig)
+        sig = 0x7761736d63616368ULL; // "wasmcach"
     }
 #endif
   }
