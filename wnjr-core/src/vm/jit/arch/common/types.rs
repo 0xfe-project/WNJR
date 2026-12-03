@@ -193,6 +193,10 @@ pub(crate) enum ParallelSource {
     GpTemp(u8),
     /// FP cycle-break temp. The `u8` is the scratch pool index.
     FpTemp(u8, MachineFloatWidth),
+    /// `v128` cycle-break temp: an FP scratch register holding a whole
+    /// vector. Separate from `FpTemp` because a vector has no scalar width,
+    /// and a backend that copied it with a scalar move would drop lanes.
+    VecTemp(u8),
 }
 
 impl From<u64> for ParallelSource {

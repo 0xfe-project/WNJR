@@ -252,12 +252,24 @@ fn lower_function_runtime(
     }
     let return_abi = derive_return_abi(&input.ssa.result_types, return_results, config);
 
+    // A `v128` local is zeroed even when wasm writes it before every read.
+    // Its frame slot holds a raw handle into the SIMD registry, and an entry
+    // block may fill the local's cache from that slot speculatively (an
+    // `ensure_cache` at function entry, before the write). For a scalar that
+    // load is a harmless stale value; for a `v128` it goes through
+    // `v128.from_raw`, which resolves the handle and fails on whatever an
+    // earlier call left in the frame -- "invalid v128 raw value". Raw handle 0
+    // is the interned zero vector, so one store makes that load valid.
     let init_locals = input
         .ssa
         .cell_info
         .iter()
         .enumerate()
-        .filter(|(_, info)| !info.is_param && info.reads_before_write)
+        .filter(|&(i, info)| {
+            !info.is_param
+                && (info.reads_before_write
+                    || input.ssa.cell_types.get(i) == Some(&ValueType::V128))
+        })
         .map(|(i, _)| i as u16)
         .collect();
 

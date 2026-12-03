@@ -486,7 +486,7 @@ pub(crate) fn emit_parallel_moves<'a, A: ArchBackend<'a>>(
             // Free the scratch after the temp is consumed by emit_source_move.
             let free_scratch = match src {
                 ParallelSource::GpTemp(id) => Some((id, false)),
-                ParallelSource::FpTemp(id, _) => Some((id, true)),
+                ParallelSource::FpTemp(id, _) | ParallelSource::VecTemp(id) => Some((id, true)),
                 _ => None,
             };
             backend.lower_source_move(dst, src)?;
@@ -512,7 +512,15 @@ pub(crate) fn emit_parallel_moves<'a, A: ArchBackend<'a>>(
             continue;
         };
 
-        if dst.ty.is_fp() {
+        if dst.ty == MachineStorageType::V128 {
+            let scratch_id = backend.alloc_fp_scratch();
+            backend.lower_fp_cycle_break(dst, src_reg, None, scratch_id)?;
+            for (_, source) in pending.iter_mut() {
+                if matches!(*source, ParallelSource::Reg { reg, .. } if reg == dst.reg) {
+                    *source = ParallelSource::VecTemp(scratch_id);
+                }
+            }
+        } else if dst.ty.is_fp() {
             let scratch_id = backend.alloc_fp_scratch();
             backend.lower_fp_cycle_break(dst, src_reg, float_width, scratch_id)?;
             for (_, source) in pending.iter_mut() {

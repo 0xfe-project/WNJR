@@ -1290,6 +1290,9 @@ impl<'a> super::backend::Arm64Backend<'a> {
         dst: MachineBlockParam,
         src: ParallelSource,
     ) -> Result<(), WasmError> {
+        if dst.ty == MachineStorageType::V128 {
+            return self.lower_v128_source_move(dst, src);
+        }
         match src {
             ParallelSource::Reg {
                 reg: src_reg,
@@ -1367,6 +1370,39 @@ impl<'a> super::backend::Arm64Backend<'a> {
                 });
                 self.core.set_fp_reg_width(dst.reg, width)?;
             }
+            ParallelSource::VecTemp(_) => {
+                return Err(WasmError::internal(
+                    "arm64 edge move received a v128 temp for a scalar destination",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// One edge move into a `v128` block parameter: a whole-register copy.
+    ///
+    /// `fmov d`/`fmov s` would keep only the low lanes, so a vector moves with
+    /// `orr vd.16b, vn.16b, vn.16b`. The only sources are another vector
+    /// register or the vector cycle-break temp.
+    fn lower_v128_source_move(
+        &mut self,
+        dst: MachineBlockParam,
+        src: ParallelSource,
+    ) -> Result<(), WasmError> {
+        let dst_fp = self.map_fp_reg(dst.reg)?;
+        let src_fp = match src {
+            ParallelSource::Reg { reg, .. } if self.core.is_fp_reg(reg) => self.map_fp_reg(reg)?,
+            ParallelSource::VecTemp(id) => self.fp_scratch.reg(id),
+            _ => {
+                return Err(WasmError::internal(
+                    "arm64 edge move into a v128 param needs a vector source register",
+                ))
+            }
+        };
+        if dst_fp != src_fp {
+            self.core
+                .text
+                .emit_u32(enc::orr_16b(dst_fp, src_fp, src_fp));
         }
         Ok(())
     }

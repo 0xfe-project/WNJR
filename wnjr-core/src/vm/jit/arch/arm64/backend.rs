@@ -14,8 +14,8 @@ use crate::{
         jit::machine::machine_ir::{
             MachineBlock, MachineBlockId, MachineBlockParam, MachineFloatWidth, MachineFuncId,
             MachineIndexExtend, MachineInst, MachineInstKind, MachineLoadExtension,
-            MachineMemWidth, MachineReg, MachineReturnAbi, MachineTerminator, MachineTrapKind,
-            MachineValue, MACHINE_CTX_REG, MACHINE_FP_REG, MACHINE_MEM0_BASE_REG,
+            MachineMemWidth, MachineReg, MachineReturnAbi, MachineStorageType, MachineTerminator,
+            MachineTrapKind, MachineValue, MACHINE_CTX_REG, MACHINE_FP_REG, MACHINE_MEM0_BASE_REG,
             MACHINE_MEM0_SIZE_REG,
         },
         jit::runtime::{code::NativeRootEntry, code_buf::CodeBuffer, context::ctx_offset},
@@ -1352,6 +1352,15 @@ impl<'a> ArchBackend<'a> for Arm64Backend<'a> {
     ) -> Result<(), WasmError> {
         let temp = self.fp_scratch.reg(scratch_id);
         let dst_fp = self.map_fp_reg(dst.reg)?;
+        if dst.ty == MachineStorageType::V128 {
+            // `fmov d` would keep only the low 64 bits; copy the whole vector.
+            let src_fp = self.map_fp_reg(src)?;
+            self.core.text.emit_u32(enc::orr_16b(temp, dst_fp, dst_fp));
+            self.core
+                .text
+                .emit_u32(enc::orr_16b(dst_fp, src_fp, src_fp));
+            return Ok(());
+        }
         let width = dst.ty.float_width().expect("FP param width");
         self.core.text.emit_u32(match width {
             MachineFloatWidth::F32 => enc::fmov_s(temp, dst_fp),
