@@ -16,7 +16,11 @@ tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../
 parking_lot = "0.12"
 
 wasm-encoder = { version = "0.246.2", default-features = false }
-serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc", "rc"] }
+
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
+sha2 = { version = "0.10", default-features = false }
+bincode = "1.3"
 
 [dev-dependencies]
 wat = "1.246.2"

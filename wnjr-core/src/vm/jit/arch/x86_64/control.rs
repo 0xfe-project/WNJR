@@ -553,7 +553,11 @@ impl<'a> X86_64Backend<'a> {
         enc::mov_rr_64(&mut self.core.text, C_ARG0, map_fixed_reg(MACHINE_CTX_REG));
         self.materialize_u64(C_ARG1, trap_code(kind));
         let call_scratch = self.gp_scratch.claim_rax().detach();
-        self.materialize_u64(*call_scratch, raise_trap as *const () as usize as u64);
+        self.materialize_host_symbol(
+            *call_scratch,
+            crate::vm::jit::arch::common::types::HostSymbol::RaiseTrap,
+            raise_trap as *const () as usize as u64,
+        );
         enc::call_reg(&mut self.core.text, *call_scratch);
         // JMP body_local_error_label — preserves RAX (the trap kind).
         let body_local_error_label = self.core.body_local_error_label;
@@ -911,9 +915,13 @@ impl<'a> X86_64Backend<'a> {
         // the active Wasm frame pointer, and the const-pool metadata record.
         enc::mov_rr_64(&mut self.core.text, C_ARG0, map_fixed_reg(MACHINE_CTX_REG));
         enc::mov_rr_64(&mut self.core.text, C_ARG1, map_fixed_reg(MACHINE_FP_REG));
-        self.materialize_u64(C_ARG2, metadata as u64);
+        self.materialize_const_ptr(C_ARG2, MachineConstId(const_idx as u32), metadata as u64);
         let call_scratch = self.gp_scratch.claim_rax().detach();
-        self.materialize_u64(*call_scratch, call_runtime_entry_ptr() as usize as u64);
+        self.materialize_host_symbol(
+            *call_scratch,
+            crate::vm::jit::arch::common::types::HostSymbol::RuntimeCallEntry,
+            call_runtime_entry_ptr() as usize as u64,
+        );
         enc::call_reg(&mut self.core.text, *call_scratch);
 
         // Nonzero helper status → propagate via body_local_error_label.

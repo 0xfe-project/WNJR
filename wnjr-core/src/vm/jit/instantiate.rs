@@ -360,6 +360,8 @@ impl JitInstanceLease {
             .map_err(InstanceInstantiationError::Complete)?;
         #[cfg(all())]
         let module_code_cache = tracked_alloc::sync::Arc::clone(&module.code);
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        let disk_cache = module.disk_cache.clone();
         let Module {
             types,
             functions: mod_functions,
@@ -870,6 +872,10 @@ impl JitInstanceLease {
         #[cfg(all())]
         {
             module_inst.code_cache = module_code_cache;
+        }
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        {
+            module_inst.disk_cache = disk_cache;
         }
         let (instance_id, instance_backref) = registry.reserve_instance();
         let lease_handle = instance_backref.clone();

@@ -31,6 +31,8 @@ pub(crate) trait CodegenModuleView: core::fmt::Debug {
 #[derive(Clone, Debug)]
 pub(crate) struct AlignedConstData {
     storage: Box<[u64]>,
+    len: usize,
+    align: u32,
 }
 
 impl AlignedConstData {
@@ -50,12 +52,28 @@ impl AlignedConstData {
                 record.bytes.len(),
             );
         }
-        Ok(Self { storage })
+        Ok(Self {
+            storage,
+            len: record.bytes.len(),
+            align: record.align,
+        })
     }
 
     #[inline]
     pub(crate) fn as_ptr(&self) -> *const u8 {
         self.storage.as_ptr().cast::<u8>()
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub(crate) fn cache_record(&self, id: MachineConstId) -> MachineConstData {
+        MachineConstData {
+            id,
+            align: self.align,
+            bytes: unsafe {
+                core::slice::from_raw_parts(self.storage.as_ptr().cast::<u8>(), self.len)
+            }
+            .to_vec(),
+        }
     }
 }
 
@@ -89,7 +107,7 @@ pub(crate) struct PrecompiledModule {
 }
 
 /// Memory facts that lowering reads from the instance, not the module.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct EffectiveMemoryFacts {
     /// Bounds checks were left to guard pages.
     pub(crate) use_guard_pages: bool,
@@ -223,6 +241,17 @@ impl CompiledNativeModule {
     #[inline]
     pub(crate) fn publish_local_call_infos(&self, base: *const u8) {
         self.dispatch_metadata.local_call_infos().publish(base);
+    }
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[inline]
+    pub(crate) unsafe fn code_ptr(&self, offset: usize) -> *const u8 {
+        unsafe {
+            self.code_buffer
+                .as_ref()
+                .expect("disk cache requires an owned code buffer")
+                .ptr(offset)
+        }
     }
 }
 

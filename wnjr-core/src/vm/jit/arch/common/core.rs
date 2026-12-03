@@ -22,7 +22,8 @@ use super::text_emitter::TextEmitter;
 #[cfg(debug_assertions)]
 use super::types::DebugRegion;
 use super::types::{
-    DirectCallPatch, EdgeStub, FunctionArtifact, LocalPtrPatch, PendingLocalPtrPatch,
+    ConstPoolPatch, DirectCallPatch, EdgeStub, FunctionArtifact, HostSymbolPatch, LocalPtrPatch,
+    PendingLocalPtrPatch,
 };
 
 /// Function body source for a backend emission pass.
@@ -70,6 +71,8 @@ pub(crate) struct CompilerCore<'a> {
     pub resolved_ptr_patches: collections::Vec<LocalPtrPatch>,
     pub local_ptr_patches: collections::Vec<PendingLocalPtrPatch>,
     pub direct_call_patches: collections::Vec<DirectCallPatch>,
+    pub const_pool_patches: collections::Vec<ConstPoolPatch>,
+    pub host_symbol_patches: collections::Vec<HostSymbolPatch>,
     pub deferred_traps: collections::Vec<(usize, MachineTrapKind)>,
     pub fp_reg_widths: collections::Vec<Option<MachineFloatWidth>>,
     #[cfg(any())]
@@ -159,6 +162,8 @@ impl<'a> CompilerCore<'a> {
             resolved_ptr_patches: collections::Vec::new(),
             local_ptr_patches: collections::Vec::new(),
             direct_call_patches: collections::Vec::new(),
+            const_pool_patches: collections::Vec::new(),
+            host_symbol_patches: collections::Vec::new(),
             deferred_traps: collections::Vec::new(),
             fp_reg_widths,
             #[cfg(any())]
@@ -621,6 +626,8 @@ impl<'a> CompilerCore<'a> {
             text: self.text,
             local_ptr_patches,
             direct_call_patches: self.direct_call_patches,
+            const_pool_patches: self.const_pool_patches,
+            host_symbol_patches: self.host_symbol_patches,
             #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             body_local_error_offset,
             internal_entry_offset,

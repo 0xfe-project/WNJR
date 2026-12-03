@@ -15,7 +15,7 @@
 use crate::vm::engine::Tier;
 
 /// Tunable sizes and limits for one engine.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct Config {
     tier: Tier,
     code_arena_bytes: usize,

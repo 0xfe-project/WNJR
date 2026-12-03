@@ -178,28 +178,27 @@ fn run_cli(args: &[String]) -> i32 {
         }
         // Memories the module imports: a shared one is provided by the host so
         // every wasi-threads worker can be given the same bytes.
-        let (memory_imports, shared_memory) = match wnjr_wasi::memory_imports_for(&data) {
-            Ok(provided) => provided,
-            Err(err) => {
-                eprintln!("Error: {err}");
-                return 1;
-            }
-        };
-        // One parsed module for the main instance and every wasi-threads
-        // worker: its clones share the compiled code, so workers do not JIT.
-        let module = match wnjr_core::Module::new(module_name, &data) {
+        let module = match wnjr_core::Module::new_cached(module_name, &data, engine.config()) {
             Ok(module) => std::sync::Arc::new(module),
             Err(err) => {
                 eprintln!("Error parsing module: {}", err);
                 return 1;
             }
         };
+        let (memory_imports, shared_memory) = match wnjr_wasi::memory_imports_for_module(&module) {
+            Ok(provided) => provided,
+            Err(err) => {
+                eprintln!("Error: {err}");
+                return 1;
+            }
+        };
+        // One module for the main instance and every wasi-threads worker:
+        // clones share native code, so workers do not JIT.
         let threads = match shared_memory {
-            Some(handle) if wnjr_wasi::imports_thread_spawn(&data).unwrap_or(false) => {
-                match ThreadsConfig::from_module(
+            Some(handle) if module.has_function_import("wasi", "thread-spawn") => {
+                match ThreadsConfig::from_module_declarations(
                     engine.clone(),
                     std::sync::Arc::clone(&module),
-                    &data,
                     handle,
                 ) {
                     Ok(config) => Some(config.with_context(ctx_builder.clone())),
@@ -320,7 +319,7 @@ fn parse_byte_size(text: &str) -> Option<u32> {
 
 fn print_native_stats() {
     let s = jit_stats_snapshot();
-    if s.groups > 0 {
+    {
         let arch = if cfg!(target_arch = "aarch64") {
             "arm64"
         } else if cfg!(target_arch = "x86_64") {
@@ -335,8 +334,8 @@ fn print_native_stats() {
             "unknown"
         };
         eprintln!(
-            "[{arch}] (func:{}, ssa:{}, mir:{}, code:{})",
-            s.groups, s.ssa_ops, s.mir_ops, s.bytes_emitted
+            "[{arch}] (func:{}, ssa:{}, mir:{}, code:{}, compiles:{})",
+            s.groups, s.ssa_ops, s.mir_ops, s.bytes_emitted, s.compiles
         );
     }
 }

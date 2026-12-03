@@ -18,7 +18,8 @@ pub(crate) mod preview1;
 pub mod threads;
 
 pub use threads::{
-    imported_memories, imports_thread_spawn, memory_imports_for, thread_spawn_import, MemoryImport,
+    imported_memories, imports_thread_spawn, memory_imports_for, memory_imports_for_module,
+    thread_spawn_import, MemoryImport,
     ThreadRegistry, ThreadsConfig, THREAD_START_EXPORT, WASI_THREADS_MODULE,
 };
 

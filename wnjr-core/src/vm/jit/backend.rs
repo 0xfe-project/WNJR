@@ -19,7 +19,7 @@
 /// concrete target registers. Middle and MachineIR may use the volatility
 /// counts to decide which values can die at a local call and which values may
 /// rely on callee preservation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct BackendConfig {
     /// Size in bytes of one GP budget unit on the target backend.
     ///

@@ -304,6 +304,8 @@ pub(crate) fn parse_module(name: &str, bin: &[u8]) -> Result<Module, WasmError> 
         data_count,
         #[cfg(all())]
         code: tracked_alloc::sync::Arc::new(parking_lot::Mutex::new(None)),
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        disk_cache: None,
     })
 }
 

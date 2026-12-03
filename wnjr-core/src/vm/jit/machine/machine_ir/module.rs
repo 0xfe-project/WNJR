@@ -6,7 +6,7 @@ use super::types::{MachineBlockId, MachineConstId, MachineFuncId, MachineReg};
 use crate::vm::jit::backend::BackendConfig;
 
 /// One read-only constant-pool record referenced from machine IR.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MachineConstData {
     pub id: MachineConstId,
     pub align: u32,

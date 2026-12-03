@@ -11,13 +11,13 @@ use super::types::{MachineFuncId, MachineReg, MachineStorageType};
 use crate::vm::jit::middle::frame::FrameSlot;
 
 /// One frame-relative region in the machine module ABI.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MachineFrameRegion {
     pub base_slot: u16,
     pub slots: u16,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum MachineParamLoc {
     Frame {
         param_index: u16,
@@ -147,7 +147,7 @@ pub(crate) enum MachineReturnValue {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) enum MachineReturnAbi {
     None,
     ScalarGp { ty: MachineStorageType },
@@ -163,7 +163,7 @@ impl Default for MachineReturnAbi {
 }
 
 /// One per-function ABI record derived from the shared frame plan.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MachineFunctionAbi {
     pub id: MachineFuncId,
     pub param_locs: collections::Vec<MachineParamLoc>,
@@ -184,7 +184,7 @@ pub(crate) struct MachineFunctionAbi {
 }
 
 /// Module-wide ABI metadata carried alongside MachineIR.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MachineModuleAbi {
     /// The ARM64 and x86_64 inline memory0 bulk paths require proof of a
     /// 32-bit index.

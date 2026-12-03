@@ -34,6 +34,19 @@ pub(crate) struct Bytecode {
     end: usize,
 }
 
+impl serde::Serialize for Bytecode {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(self)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Bytecode {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let bytes = <collections::Vec<u8>>::deserialize(deserializer)?;
+        Ok(Self::from(bytes.as_slice()))
+    }
+}
+
 impl From<&[u8]> for Bytecode {
     fn from(data: &[u8]) -> Self {
         let end = data.len();
@@ -84,7 +97,7 @@ impl Default for Bytecode {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ConstExpr {
     data: Arc<[u8]>,
 }
@@ -117,15 +130,17 @@ impl Default for ConstExpr {
 // FunctionSpec
 // ---------------------------------------------------------------------------
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FunctionSpec {
     func_type: Arc<FunctionType>,
     type_index: u32,
     locals: collections::Vec<ValueType>,
     code: Bytecode,
     #[cfg(all())]
+    #[serde(skip)]
     native_code: UnsafeCell<Option<NativeCode>>,
     #[cfg(all())]
+    #[serde(skip)]
     native_cache: UnsafeCell<NativeCodeCache>,
 }
 
@@ -222,7 +237,7 @@ impl FunctionSpec {
 // Function (import vs local enum)
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum FunctionDef {
     Local(FunctionSpec),
     Import {
@@ -233,7 +248,7 @@ pub(crate) enum FunctionDef {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Function {
     export_names: collections::Vec<String>,
     pub(crate) def: FunctionDef,
@@ -311,7 +326,7 @@ impl Function {
 // TableSpec / Table
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TableSpec {
     value_type: ValueType,
     limits: Limits,
@@ -368,7 +383,7 @@ impl TableSpec {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum TableDef {
     Local(TableSpec),
     Import {
@@ -378,7 +393,7 @@ pub(crate) enum TableDef {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Table {
     export_names: collections::Vec<String>,
     def: TableDef,
@@ -457,7 +472,7 @@ impl Limitable for Table {
 // MemorySpec / Memory
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct MemorySpec {
     limits: Limits,
 }
@@ -483,7 +498,7 @@ impl MemorySpec {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum MemoryDef {
     Local(MemorySpec),
     Import {
@@ -493,7 +508,7 @@ pub(crate) enum MemoryDef {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Memory {
     export_names: collections::Vec<String>,
     def: MemoryDef,
@@ -552,7 +567,7 @@ impl Limitable for Memory {
 // GlobalSpec / Global
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct GlobalSpec {
     value_type: ValueType,
     mutable: bool,
@@ -581,7 +596,7 @@ impl GlobalSpec {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum GlobalDef {
     Local(GlobalSpec),
     Import {
@@ -592,7 +607,7 @@ pub(crate) enum GlobalDef {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Global {
     export_names: collections::Vec<String>,
     def: GlobalDef,
@@ -665,7 +680,7 @@ impl Global {
 // TagSpec / Tag
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct TagSpec {
     func_type: Arc<FunctionType>,
     type_index: u32,
@@ -688,7 +703,7 @@ impl TagSpec {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum TagDef {
     Local(TagSpec),
     Import {
@@ -699,7 +714,7 @@ pub(crate) enum TagDef {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Tag {
     export_names: collections::Vec<String>,
     def: TagDef,
@@ -754,7 +769,7 @@ impl Tag {
 // ElementInit / Element
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum ElementInit {
     FunctionIndexes(collections::Vec<usize>),
     InitExprs {
@@ -772,7 +787,7 @@ impl ElementInit {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Element {
     Active {
         table_index: usize,
@@ -825,7 +840,7 @@ impl Element {
 // Data
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Data {
     Active {
         memory_index: usize,

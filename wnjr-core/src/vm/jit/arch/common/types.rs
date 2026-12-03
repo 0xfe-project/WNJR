@@ -52,6 +52,28 @@ pub(crate) struct PendingLocalPtrPatch {
     pub target_label: usize,
 }
 
+/// Process-independent identity of a host helper whose absolute address is
+/// embedded in x86_64 native text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum HostSymbol {
+    RaiseTrap,
+    RuntimeCallEntry,
+    PreservedEntry,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ConstPoolPatch {
+    pub literal_offset: usize,
+    pub const_id: crate::vm::jit::machine::machine_ir::MachineConstId,
+    pub old_address: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HostSymbolPatch {
+    pub literal_offset: usize,
+    pub symbol: HostSymbol,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct DirectCallPatch {
     pub callee: MachineFuncId,
@@ -143,6 +165,8 @@ pub(crate) struct FunctionArtifact {
     pub text: TextEmitter,
     pub local_ptr_patches: collections::Vec<LocalPtrPatch>,
     pub direct_call_patches: collections::Vec<DirectCallPatch>,
+    pub const_pool_patches: collections::Vec<ConstPoolPatch>,
+    pub host_symbol_patches: collections::Vec<HostSymbolPatch>,
     /// Offset within `text` of the function's `body_local_error_label`.
     /// Used by the guard-page signal handler to redirect a faulting PC to
     /// the trap propagation tail.
