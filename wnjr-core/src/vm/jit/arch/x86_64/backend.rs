@@ -792,6 +792,13 @@ impl<'a> ArchBackend<'a> for X86_64Backend<'a> {
     ) -> Result<(), WasmError> {
         let temp = self.fp_scratch.reg(scratch_id);
         let dst_fp = self.map_fp_reg(dst.reg)? as u8;
+        if dst.ty == MachineStorageType::V128 {
+            // `movaps` copies all 128 bits; a vector has no scalar width to track.
+            let src_fp = self.map_fp_reg(src)? as u8;
+            enc::movaps_rr(&mut self.core.text, temp as u8, dst_fp);
+            enc::movaps_rr(&mut self.core.text, dst_fp, src_fp);
+            return Ok(());
+        }
         let width = dst.ty.float_width().expect("FP param width");
         match width {
             MachineFloatWidth::F32 => enc::movaps_rr(&mut self.core.text, temp as u8, dst_fp),
@@ -1125,6 +1132,9 @@ impl<'a> X86_64Backend<'a> {
         dst: MachineBlockParam,
         src: ParallelSource,
     ) -> Result<(), WasmError> {
+        if dst.ty == MachineStorageType::V128 {
+            return self.lower_v128_source_move(dst, src);
+        }
         match src {
             ParallelSource::Reg {
                 reg: src_reg,
@@ -1236,6 +1246,38 @@ impl<'a> X86_64Backend<'a> {
                 };
                 self.core.set_fp_reg_width(dst.reg, width)?;
             }
+            ParallelSource::VecTemp(_) => {
+                return Err(WasmError::internal(
+                    "x86_64 edge move received a v128 temp for a scalar destination",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// One edge move into a `v128` block parameter: a whole-register copy.
+    ///
+    /// A vector only ever lives in an XMM register here, so the only sources
+    /// are another XMM register or the vector cycle-break temp.
+    fn lower_v128_source_move(
+        &mut self,
+        dst: MachineBlockParam,
+        src: ParallelSource,
+    ) -> Result<(), WasmError> {
+        let dst_fp = self.map_fp_reg(dst.reg)? as u8;
+        let src_fp = match src {
+            ParallelSource::Reg { reg, .. } if self.core.is_fp_reg(reg) => {
+                self.map_fp_reg(reg)? as u8
+            }
+            ParallelSource::VecTemp(id) => self.fp_scratch.reg(id) as u8,
+            _ => {
+                return Err(WasmError::internal(
+                    "x86_64 edge move into a v128 param needs a vector source register",
+                ))
+            }
+        };
+        if dst_fp != src_fp {
+            enc::movaps_rr(&mut self.core.text, dst_fp, src_fp);
         }
         Ok(())
     }
