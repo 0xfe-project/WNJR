@@ -1940,10 +1940,27 @@ fn lower_indirect_dispatch_cluster(
     let local_call_target_param = indirect_temps.lane0;
     let local_call_entry_param = indirect_temps.lane2;
 
-    lower.emit_save_dirty_cached_cells()?;
-    if transfer.is_tail() {
-        lower.emit_repack_tail_call_args_to_frame_prefix(transfer.source_args())?;
+    let holds_dispatch_index = matches!(
+        source,
+        IndirectCallSource::Table {
+            index: IndirectCallIndex::DispatchLane,
+            ..
+        }
+    );
+    if holds_dispatch_index {
+        lower.reserve_nonlinear_dynamic_reg(indirect_temps.lane0)?;
     }
+    let prep_result = (|| -> Result<(), WasmError> {
+        lower.emit_save_dirty_cached_cells()?;
+        if transfer.is_tail() {
+            lower.emit_repack_tail_call_args_to_frame_prefix(transfer.source_args())?;
+        }
+        Ok(())
+    })();
+    if holds_dispatch_index {
+        lower.release_nonlinear_dynamic_reg(indirect_temps.lane0);
+    }
+    prep_result?;
 
     match source {
         IndirectCallSource::Table {
