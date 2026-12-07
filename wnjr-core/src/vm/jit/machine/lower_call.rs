@@ -97,6 +97,26 @@ impl<'a> BlockLowerContext<'a> {
                 callee_total_frame_slots,
             )?;
         }
+        if !load_args_from_frame {
+            // Publish frame-passed arguments while register-passed call
+            // arguments remain live in their registers, then check whether any
+            // dirty v128 cached local needs a free GP scratch register to spill.
+            self.publish_frame_call_args(args, &param_locs)?;
+            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+            if self.has_dirty_v128_cached_cell() && self.borrow_free_gp_dynamic_regs(1).is_err() {
+                self.publish_reg_call_args_to_frame(args, &param_locs)?;
+                self.ensure_no_live_values(
+                    "prepared SSA-IR call fallback reached native lowering with live linear SSA values; values must be published before the call",
+                )?;
+                load_args_from_frame = true;
+            }
+        }
+        // Flush dirty cached locals BEFORE `prepare_internal_call_args` marks
+        // live register-passed call arguments dead/free: `emit_store_frame_v128`
+        // borrows `gp_dynamic[0..]` to convert `v128` -> raw handle and would
+        // otherwise clobber an unreleased argument register before the call.
+        let (cache_success_args, cache_continuation_params) =
+            self.prepare_cached_cells_for_local_call()?;
         let machine_args = if load_args_from_frame {
             self.prepare_internal_call_args_from_frame(args, &param_locs, args.frame_base)?
         } else {
@@ -105,8 +125,6 @@ impl<'a> BlockLowerContext<'a> {
         self.ensure_no_live_values(
             "prepared SSA-IR call reached native lowering with live linear SSA values; values must be published before the call",
         )?;
-        let (cache_success_args, cache_continuation_params) =
-            self.prepare_cached_cells_for_local_call()?;
 
         // Note: zero-init of the callee's non-param locals is performed by
         // the callee itself at function entry, only for slots flagged by the
@@ -643,6 +661,43 @@ impl<'a> BlockLowerContext<'a> {
         Ok(call_args)
     }
 
+    fn publish_frame_call_args(
+        &mut self,
+        args: &SsaCallArgs,
+        param_locs: &[MachineParamLoc],
+    ) -> Result<(), WasmError> {
+        for loc in param_locs {
+            if let MachineParamLoc::Frame { param_index, .. } = *loc {
+                if let Some(arg) = call_live_arg(args, param_index) {
+                    self.publish_value_to_frame_slot(arg.value, arg.frame_slot)?;
+                }
+            }
+        }
+        self.release_dead_values()?;
+        Ok(())
+    }
+
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    fn publish_reg_call_args_to_frame(
+        &mut self,
+        args: &SsaCallArgs,
+        param_locs: &[MachineParamLoc],
+    ) -> Result<(), WasmError> {
+        for loc in param_locs {
+            let param_index = match *loc {
+                MachineParamLoc::Frame { .. } => continue,
+                MachineParamLoc::GpArg { param_index, .. }
+                | MachineParamLoc::GpArgPair { param_index, .. }
+                | MachineParamLoc::FpArg { param_index, .. } => param_index,
+            };
+            if let Some(arg) = call_live_arg(args, param_index) {
+                self.publish_value_to_frame_slot(arg.value, arg.frame_slot)?;
+            }
+        }
+        self.release_dead_values()?;
+        Ok(())
+    }
+
     fn prepare_internal_call_args(
         &mut self,
         args: &SsaCallArgs,
@@ -651,11 +706,7 @@ impl<'a> BlockLowerContext<'a> {
         let mut call_args = self.empty_call_args(args, param_locs, args.frame_base);
         for loc in param_locs {
             match *loc {
-                MachineParamLoc::Frame { param_index, .. } => {
-                    if let Some(arg) = call_live_arg(args, param_index) {
-                        self.publish_value_to_frame_slot(arg.value, arg.frame_slot)?;
-                    }
-                }
+                MachineParamLoc::Frame { .. } => {}
                 MachineParamLoc::GpArg {
                     param_index,
                     lane,

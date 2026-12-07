@@ -18,6 +18,20 @@ use super::{
 };
 
 impl<'a> BlockLowerContext<'a> {
+    /// Return whether any live cached local holds a dirty `v128` value that
+    /// will borrow a free GP dynamic register to intern its raw handle when
+    /// flushed to its frame slot.
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    pub(super) fn has_dirty_v128_cached_cell(&self) -> bool {
+        (0..self.cached_cells().len()).any(|index| {
+            self.is_cache_live(index)
+                && self.is_cache_dirty(index)
+                && self
+                    .bound_cached_cell(index)
+                    .is_some_and(|cached| matches!(cached.ty, MachineStorageType::V128))
+        })
+    }
+
     /// Save only cached locals that have been written since the last save.
     pub(super) fn emit_save_dirty_cached_cells(&mut self) -> Result<(), WasmError> {
         for index in 0..self.cached_cells().len() {

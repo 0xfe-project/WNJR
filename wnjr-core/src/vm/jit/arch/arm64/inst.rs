@@ -4471,16 +4471,18 @@ impl<'a> super::backend::Arm64Backend<'a> {
             // bulk op can therefore receive one of its inputs in the same
             // physical register that the C ABI uses for an earlier argument.
             // Stage all three inputs before bounds checks or argument setup
-            // clobber any of them.
+            // clobber any of them, and stage `len` first so
+            // `emit_stage_host_i32_fp` can borrow a GP scratch register without
+            // touching `abi::C_ARG2` (`x2`) before the host frame saves it.
+            let len_stage_idx = self.fp_scratch.alloc();
+            let len_stage = self.fp_scratch.reg(len_stage_idx);
+            self.emit_stage_host_i32_fp(len_stage, len)?;
             let dest_stage_idx = self.gp_scratch.alloc();
             let value_stage_idx = self.gp_scratch.alloc();
-            let len_stage_idx = self.fp_scratch.alloc();
             let dest_stage = self.gp_scratch.reg(dest_stage_idx);
             let value_stage = self.gp_scratch.reg(value_stage_idx);
-            let len_stage = self.fp_scratch.reg(len_stage_idx);
             self.emit_stage_host_i32_gp(dest_stage, dest)?;
             self.emit_stage_host_i32_gp(value_stage, val)?;
-            self.emit_stage_host_i32_fp(len_stage, len)?;
 
             let compact_frame = self.emit_infallible_host_frame_open();
             self.lower_mem0_bulk_bounds(dest, len, dest_stage, len_stage, compact_frame)?;
@@ -4526,15 +4528,15 @@ impl<'a> super::backend::Arm64Backend<'a> {
             && self.core.compiled.memory0_is64() == Some(false)
             && self.core.compiled.memory0_is_shared() != Some(true)
         {
+            let len_stage_idx = self.fp_scratch.alloc();
+            let len_stage = self.fp_scratch.reg(len_stage_idx);
+            self.emit_stage_host_i32_fp(len_stage, len)?;
             let dest_stage_idx = self.gp_scratch.alloc();
             let src_stage_idx = self.gp_scratch.alloc();
-            let len_stage_idx = self.fp_scratch.alloc();
             let dest_stage = self.gp_scratch.reg(dest_stage_idx);
             let src_stage = self.gp_scratch.reg(src_stage_idx);
-            let len_stage = self.fp_scratch.reg(len_stage_idx);
             self.emit_stage_host_i32_gp(dest_stage, dest)?;
             self.emit_stage_host_i32_gp(src_stage, src)?;
-            self.emit_stage_host_i32_fp(len_stage, len)?;
 
             let compact_frame = self.emit_infallible_host_frame_open();
             self.lower_mem0_bulk_bounds(dest, len, dest_stage, len_stage, compact_frame)?;
@@ -4608,10 +4610,11 @@ impl<'a> super::backend::Arm64Backend<'a> {
                 self.core.text.emit_u32(enc::fmov_s_from_gp(dst, src));
             }
             MachineValue::Imm64(value) => {
-                materialize_u64_into(&mut self.core.text, abi::C_ARG2, value as u32 as u64);
-                self.core
-                    .text
-                    .emit_u32(enc::fmov_s_from_gp(dst, abi::C_ARG2));
+                let tmp_idx = self.gp_scratch.alloc();
+                let tmp = self.gp_scratch.reg(tmp_idx);
+                materialize_u64_into(&mut self.core.text, tmp, value as u32 as u64);
+                self.core.text.emit_u32(enc::fmov_s_from_gp(dst, tmp));
+                self.gp_scratch.free_index(tmp_idx);
             }
             MachineValue::ReservedReg(_) => {
                 return Err(WasmError::internal(
