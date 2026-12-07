@@ -912,7 +912,10 @@ impl<'a> BlockLowerContext<'a> {
             != 0
     }
 
-    fn reserve_nonlinear_dynamic_reg(&mut self, reg: MachineReg) -> Result<(), WasmError> {
+    pub(super) fn reserve_nonlinear_dynamic_reg(
+        &mut self,
+        reg: MachineReg,
+    ) -> Result<(), WasmError> {
         let index = self.dynamic_index(reg)?;
         let owners = self
             .nonlinear_dynamic_reg_owners
@@ -924,7 +927,7 @@ impl<'a> BlockLowerContext<'a> {
         Ok(())
     }
 
-    fn release_nonlinear_dynamic_reg(&mut self, reg: MachineReg) {
+    pub(super) fn release_nonlinear_dynamic_reg(&mut self, reg: MachineReg) {
         let Ok(index) = self.dynamic_index(reg) else {
             debug_assert!(false, "non-dynamic register had a dynamic owner");
             return;
