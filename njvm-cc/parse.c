@@ -585,19 +585,23 @@ static Type *declspec(Token **rest, Token *tok, VarAttr *attr) {
       break;
     case LONG:
     case LONG + INT:
-    case LONG + LONG:
-    case LONG + LONG + INT:
     case SIGNED + LONG:
     case SIGNED + LONG + INT:
+      ty = ty_long;
+      break;
+    case LONG + LONG:
+    case LONG + LONG + INT:
     case SIGNED + LONG + LONG:
     case SIGNED + LONG + LONG + INT:
-      ty = ty_long;
+      ty = ty_llong;
       break;
     case UNSIGNED + LONG:
     case UNSIGNED + LONG + INT:
+      ty = ty_ulong;
+      break;
     case UNSIGNED + LONG + LONG:
     case UNSIGNED + LONG + LONG + INT:
-      ty = ty_ulong;
+      ty = ty_ullong;
       break;
     case FLOAT:
       ty = ty_float;
@@ -1663,18 +1667,36 @@ static Type *builtin_va_list_type(void) {
   if (ty)
     return ty;
 
-  struct { char *name; Type *ty; } fields[] = {
-    {"gp_offset", ty_uint},
-    {"fp_offset", ty_uint},
-    {"overflow_arg_area", pointer_to(ty_void)},
-    {"reg_save_area", pointer_to(ty_void)},
-  };
+  // Apple Darwin ARM64 passes variadic arguments on the stack; va_list is char *.
+  if (target.kind == TGT_DARWIN_ARM64 || target.kind == TGT_IOS_ARM64) {
+    ty = pointer_to(ty_char);
+    return ty;
+  }
+
+  typedef struct { char *name; Type *ty; } VaField;
+  VaField fields[5];
+  int nfields = 0;
+
+  if (target.kind == TGT_LINUX_ARM64) {
+    // AAPCS64 __va_list: 32 bytes, 8-byte aligned.
+    fields[nfields++] = (VaField){"__stack", pointer_to(ty_void)};
+    fields[nfields++] = (VaField){"__gr_top", pointer_to(ty_void)};
+    fields[nfields++] = (VaField){"__vr_top", pointer_to(ty_void)};
+    fields[nfields++] = (VaField){"__gr_offs", ty_int};
+    fields[nfields++] = (VaField){"__vr_offs", ty_int};
+  } else {
+    // SysV AMD64 (24 bytes, align 8) and Wasm32 (16 bytes, align 4).
+    fields[nfields++] = (VaField){"gp_offset", ty_uint};
+    fields[nfields++] = (VaField){"fp_offset", ty_uint};
+    fields[nfields++] = (VaField){"overflow_arg_area", pointer_to(ty_void)};
+    fields[nfields++] = (VaField){"reg_save_area", pointer_to(ty_void)};
+  }
 
   Type *elem = struct_type();
   Member head = {};
   Member *cur = &head;
 
-  for (int i = 0; i < sizeof(fields) / sizeof(*fields); i++) {
+  for (int i = 0; i < nfields; i++) {
     Member *mem = calloc(1, sizeof(Member));
     if (!mem)
       error("out of memory");
@@ -1687,9 +1709,10 @@ static Type *builtin_va_list_type(void) {
     cur = cur->next = mem;
   }
 
+  int va_align = MAX(4, target.ptr_align);
   elem->members = head.next;
-  elem->size = align_to(cur->offset + cur->ty->size, 8);
-  elem->align = 8;
+  elem->size = align_to(cur->offset + cur->ty->size, va_align);
+  elem->align = va_align;
 
   // The type is the struct, not a pointer to it: "va_list ap;" has to be
   // storage for a cursor, so that va_copy is a struct copy with an independent

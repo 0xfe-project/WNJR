@@ -1256,33 +1256,30 @@ static char *format_time(struct tm *tm) {
 void init_macros(void) {
   macros = (HashMap){};
 
-  // Define predefined macros
-  define_macro("_LP64", "1");
+  // Common predefined macros
   define_macro("__C99_MACRO_WITH_VA_ARGS", "1");
-  define_macro("__LP64__", "1");
   define_macro("__SIZEOF_DOUBLE__", "8");
   define_macro("__SIZEOF_FLOAT__", "4");
   define_macro("__SIZEOF_INT__", "4");
-  define_macro("__SIZEOF_LONG_DOUBLE__", "8");
   define_macro("__SIZEOF_LONG_LONG__", "8");
-  define_macro("__SIZEOF_LONG__", "8");
-  define_macro("__SIZEOF_POINTER__", "8");
-  define_macro("__SIZEOF_PTRDIFF_T__", "8");
   define_macro("__SIZEOF_SHORT__", "2");
-  define_macro("__SIZEOF_SIZE_T__", "8");
-  // size_t is the pointer width, eight bytes, because the data model is LP64: an
-  // object's size is an address difference, and a library that stores sizes and
-  // pointers in one word (dlmalloc) requires the two to be the same width. The
-  // WASI ABI's four-byte lengths are the ABI's own type, __wasi_size_t, not this.
+  define_macro("__SIZEOF_LONG__", format("%d", target.long_size));
+  define_macro("__SIZEOF_POINTER__", format("%d", target.ptr_size));
+  define_macro("__SIZEOF_PTRDIFF_T__", format("%d", target.ptr_size));
+  define_macro("__SIZEOF_SIZE_T__", format("%d", target.ptr_size));
+  define_macro("__SIZEOF_LONG_DOUBLE__", format("%d", target.ldouble_size));
   define_macro("__SIZE_TYPE__", "unsigned long");
   define_macro("__SSIZE_TYPE__", "long");
+  define_macro("__PTRDIFF_TYPE__", "long");
+  define_macro("__INTPTR_TYPE__", "long");
+  define_macro("__UINTPTR_TYPE__", "unsigned long");
   define_macro("__STDC_HOSTED__", "1");
   define_macro("__STDC_NO_COMPLEX__", "1");
   define_macro("__STDC_UTF_16__", "1");
   define_macro("__STDC_UTF_32__", "1");
   define_macro("__STDC_VERSION__", "201112L");
   define_macro("__STDC__", "1");
-  define_macro("__USER_LABEL_PREFIX__", "");
+  define_macro("__USER_LABEL_PREFIX__", (char *)target.user_label_prefix);
   define_macro("__alignof__", "_Alignof");
   define_macro("__chibicc__", "1");
   define_macro("__const__", "const");
@@ -1290,52 +1287,96 @@ void init_macros(void) {
   define_macro("__signed__", "signed");
   define_macro("__typeof__", "typeof");
   define_macro("__volatile__", "volatile");
-
-  // The target is wasm32-wasip1-threads, not the host the compiler happens to
-  // run on, so nothing here says x86_64 or linux: a compiler that claimed to be
-  // both a wasm toolchain and an ELF one would take the wrong branch of
-  // whatever it compiled. The widths above stay LP64 on purpose — this
-  // frontend's pointers are eight bytes with the GC tag in the high half, which
-  // is the whole reason it does not use a prebuilt wasi-libc.
-  define_macro("__wasm", "1");
-  define_macro("__wasm__", "1");
-  define_macro("__wasm32", "1");
-  define_macro("__wasm32__", "1");
-  define_macro("__wasi__", "1");
-  define_macro("__wasip1__", "1");
-  // A fact about the target, not an option: wasm memory has no mmap, and
-  // interface code in a libc has to be told so before it includes <sys/mman.h>.
-  // Defining it here is why no build recipe has to spell it out.
-  define_macro("HAVE_MMAP", "0");
   define_macro("__ORDER_LITTLE_ENDIAN__", "1234");
   define_macro("__ORDER_BIG_ENDIAN__", "4321");
   define_macro("__ORDER_PDP_ENDIAN__", "3412");
   define_macro("__BYTE_ORDER__", "1234");
 
-  // The limits, which <bits/alltypes.h> derives its own from (__LONG_MAX is
-  // __LONG_MAX__ there). A compiler that leaves them out makes every header that
-  // uses one expand it to its own name and fail as an undefined variable.
+  // Data model macros and width-dependent limits
   define_macro("__CHAR_BIT__", "8");
   define_macro("__SCHAR_MAX__", "127");
   define_macro("__SHRT_MAX__", "32767");
   define_macro("__INT_MAX__", "2147483647");
-  define_macro("__LONG_MAX__", "9223372036854775807L");
   define_macro("__LONG_LONG_MAX__", "9223372036854775807LL");
   define_macro("__WCHAR_MAX__", "4294967295U");
   define_macro("__WCHAR_MIN__", "0U");
   define_macro("__WINT_MAX__", "4294967295U");
   define_macro("__WINT_MIN__", "0U");
-  define_macro("__SIZE_MAX__", "18446744073709551615UL");
-  define_macro("__PTRDIFF_MAX__", "9223372036854775807L");
-  define_macro("__INTMAX_MAX__", "9223372036854775807L");
-  define_macro("__UINTMAX_MAX__", "18446744073709551615UL");
-  define_macro("__INTPTR_MAX__", "9223372036854775807L");
-  define_macro("__UINTPTR_MAX__", "18446744073709551615UL");
-  define_macro("__INTMAX_TYPE__", "long");
-  define_macro("__UINTMAX_TYPE__", "unsigned long");
-  define_macro("__INTPTR_TYPE__", "long");
-  define_macro("__UINTPTR_TYPE__", "unsigned long");
-  define_macro("__PTRDIFF_TYPE__", "long");
+
+  if (target.ptr_size == 4) {
+    define_macro("__ILP32__", "1");
+    define_macro("__LONG_MAX__", "2147483647L");
+    define_macro("__SIZE_MAX__", "4294967295UL");
+    define_macro("__PTRDIFF_MAX__", "2147483647L");
+    define_macro("__INTPTR_MAX__", "2147483647L");
+    define_macro("__UINTPTR_MAX__", "4294967295UL");
+    define_macro("__INTMAX_TYPE__", "long long");
+    define_macro("__UINTMAX_TYPE__", "unsigned long long");
+    define_macro("__INTMAX_MAX__", "9223372036854775807LL");
+    define_macro("__UINTMAX_MAX__", "18446744073709551615ULL");
+  } else {
+    define_macro("_LP64", "1");
+    define_macro("__LP64__", "1");
+    define_macro("__LONG_MAX__", "9223372036854775807L");
+    define_macro("__SIZE_MAX__", "18446744073709551615UL");
+    define_macro("__PTRDIFF_MAX__", "9223372036854775807L");
+    define_macro("__INTPTR_MAX__", "9223372036854775807L");
+    define_macro("__UINTPTR_MAX__", "18446744073709551615UL");
+    define_macro("__INTMAX_TYPE__", "long");
+    define_macro("__UINTMAX_TYPE__", "unsigned long");
+    define_macro("__INTMAX_MAX__", "9223372036854775807L");
+    define_macro("__UINTMAX_MAX__", "18446744073709551615UL");
+  }
+
+  // Target platform identification macros
+  switch (target.kind) {
+  case TGT_WASM32:
+    define_macro("__wasm", "1");
+    define_macro("__wasm__", "1");
+    define_macro("__wasm32", "1");
+    define_macro("__wasm32__", "1");
+    define_macro("__wasi__", "1");
+    define_macro("__wasip1__", "1");
+    define_macro("HAVE_MMAP", "0");
+    break;
+  case TGT_LINUX_X86_64:
+    define_macro("__x86_64__", "1");
+    define_macro("__x86_64", "1");
+    define_macro("__amd64__", "1");
+    define_macro("__amd64", "1");
+    define_macro("__linux__", "1");
+    define_macro("__linux", "1");
+    define_macro("linux", "1");
+    define_macro("__unix__", "1");
+    define_macro("__unix", "1");
+    define_macro("__ELF__", "1");
+    break;
+  case TGT_LINUX_ARM64:
+    define_macro("__aarch64__", "1");
+    define_macro("__linux__", "1");
+    define_macro("__linux", "1");
+    define_macro("linux", "1");
+    define_macro("__unix__", "1");
+    define_macro("__unix", "1");
+    define_macro("__ELF__", "1");
+    break;
+  case TGT_DARWIN_ARM64:
+    define_macro("__aarch64__", "1");
+    define_macro("__arm64__", "1");
+    define_macro("__APPLE__", "1");
+    define_macro("__MACH__", "1");
+    define_macro("TARGET_OS_OSX", "1");
+    define_macro("TARGET_OS_IPHONE", "0");
+    break;
+  case TGT_IOS_ARM64:
+    define_macro("__aarch64__", "1");
+    define_macro("__arm64__", "1");
+    define_macro("__APPLE__", "1");
+    define_macro("__MACH__", "1");
+    define_macro("TARGET_OS_OSX", "0");
+    define_macro("TARGET_OS_IPHONE", "1");
+    break;
+  }
   define_macro("__WCHAR_TYPE__", "unsigned int");
   define_macro("__WINT_TYPE__", "unsigned int");
   define_macro("__CHAR16_TYPE__", "unsigned short");

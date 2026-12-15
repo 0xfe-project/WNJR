@@ -11,9 +11,9 @@
 int clz32(int x) { return __builtin_clz(x); }
 int ctz32(int x) { return __builtin_ctz(x); }
 int pop32(unsigned int x) { return __builtin_popcount(x); }
-int clz64(long x) { return __builtin_clzll(x); }
-int ctz64(long x) { return __builtin_ctzll(x); }
-int pop64(unsigned long x) { return __builtin_popcountll(x); }
+int clz64(long long x) { return __builtin_clzll(x); }
+int ctz64(long long x) { return __builtin_ctzll(x); }
+int pop64(unsigned long long x) { return __builtin_popcountll(x); }
 
 int is_nan(double d) { return __builtin_isnan(d); }
 

@@ -7,17 +7,17 @@
 // No host compiler has the three wasm intrinsics, so this case carries expected
 // results instead of an oracle. Every function answers 0 or 1 except get.
 _Thread_local int counter = 7;
-_Thread_local long wide = 1234567890123;
+_Thread_local long long wide = 1234567890123LL;
 int plain = 5;
 
 int get(void) { return counter; }
 void bump(void) { counter += 10; }
 void reset(void) { counter = 7; }
 int *addr(void) { return &counter; }
-long wideget(void) { return wide; }
+long long wideget(void) { return wide; }
 int same_as_plain(void) { return counter == plain; }
 
-int wide_ok(void) { return wideget() == 1234567890123L; }
+int wide_ok(void) { return wideget() == 1234567890123LL; }
 int addr_stable(void) { int *a = addr(); bump(); int v = *a; reset(); return v == 17; }
 
 // The three intrinsics: the base is an address inside the data area, the size

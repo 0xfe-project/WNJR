@@ -25,7 +25,7 @@ int umul_wrap(unsigned a, unsigned b) {
 }
 
 // The same three at 64 bits, through int wrappers for the driver.
-long ladd_flags(long a, long b) { long r; return __builtin_add_overflow(a, b, &r); }
-long lmul_flags(long a, long b) { long r; return __builtin_mul_overflow(a, b, &r); }
+long long ladd_flags(long long a, long long b) { long long r; return __builtin_add_overflow(a, b, &r); }
+long long lmul_flags(long long a, long long b) { long long r; return __builtin_mul_overflow(a, b, &r); }
 int ladd_w(int a, int b) { return (int)ladd_flags(a, b); }
 int lmul_w(int a, int b) { return (int)lmul_flags(a, b); }

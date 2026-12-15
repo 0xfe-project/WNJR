@@ -4960,300 +4960,300 @@ static const char libc_files_text_324[] = "/**\n * <wasi/api.h>. This file conta
     ";\n_Static_assert(_Alignof(uint16_t) == 2, \"non-wasi data layout\");\n_Static_assert(_Alignof(int32_t) == 4, \"non-wasi data layout\");\n_Static_assert(_Alignof(uint32_t) == 4, \"non-wasi data layout\");\n_Sta"
     "tic_assert(_Alignof(int64_t) == 8, \"non-wasi data layout\");\n_Static_assert(_Alignof(uint64_t) == 8, \"non-wasi data layout\");\n// A C pointer in this data model is eight bytes: the low half is an addres"
     "s in the\n// memory and the high half carries a collector tag. The ABI's structures still\n// spell an address as four bytes (see __wasi_iovec_t and __wasi_ciovec_t below),\n// so a structure that crosse"
-    "s the boundary holds a uint32_t where the original\n// header holds a pointer, and the caller truncates on the way in.\n_Static_assert(_Alignof(void *) == 8, \"non-wasi data layout\");\n\n#ifdef __cplusplus"
-    "\nextern \"C\" {\n#endif\n\n// TODO: Encoding this in witx.\n#define __WASI_DIRCOOKIE_START (UINT64_C(0))\n// Four bytes by the ABI's own definition, not by the C data model's: a size_t is\n// the pointer widt"
-    "h here (eight, see above), and the structures that cross the\n// boundary still hold four-byte lengths.\ntypedef uint32_t __wasi_size_t;\n\n_Static_assert(sizeof(__wasi_size_t) == 4, \"witx calculated size"
-    "\");\n_Static_assert(_Alignof(__wasi_size_t) == 4, \"witx calculated align\");\n\n/**\n * Non-negative file size or length of a region within a file.\n */\ntypedef uint64_t __wasi_filesize_t;\n\n_Static_assert(s"
-    "izeof(__wasi_filesize_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_filesize_t) == 8, \"witx calculated align\");\n\n/**\n * Timestamp in nanoseconds.\n */\ntypedef uint64_t __wasi_timesta"
-    "mp_t;\n\n_Static_assert(sizeof(__wasi_timestamp_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_timestamp_t) == 8, \"witx calculated align\");\n\n/**\n * Identifiers for clocks.\n */\ntypedef "
-    "uint32_t __wasi_clockid_t;\n\n/**\n * The clock measuring real time. Time value zero corresponds with\n * 1970-01-01T00:00:00Z.\n */\n#define __WASI_CLOCKID_REALTIME (UINT32_C(0))\n\n/**\n * The store-wide mon"
-    "otonic clock, which is defined as a clock measuring\n * real time, whose value cannot be adjusted and which cannot have negative\n * clock jumps. The epoch of this clock is undefined. The absolute time\n"
-    " * value of this clock therefore has no meaning.\n */\n#define __WASI_CLOCKID_MONOTONIC (UINT32_C(1))\n\n/**\n * The CPU-time clock associated with the current process.\n */\n#define __WASI_CLOCKID_PROCESS_C"
-    "PUTIME_ID (UINT32_C(2))\n\n/**\n * The CPU-time clock associated with the current thread.\n */\n#define __WASI_CLOCKID_THREAD_CPUTIME_ID (UINT32_C(3))\n\n_Static_assert(sizeof(__wasi_clockid_t) == 4, \"witx c"
-    "alculated size\");\n_Static_assert(_Alignof(__wasi_clockid_t) == 4, \"witx calculated align\");\n\n/**\n * Error codes returned by functions.\n * Not all of these error codes are returned by the functions pro"
-    "vided by this\n * API; some are used in higher-level library layers, and others are provided\n * merely for alignment with POSIX.\n */\ntypedef uint16_t __wasi_errno_t;\n\n/**\n * No error occurred. System c"
-    "all completed successfully.\n */\n#define __WASI_ERRNO_SUCCESS (UINT16_C(0))\n\n/**\n * Argument list too long.\n */\n#define __WASI_ERRNO_2BIG (UINT16_C(1))\n\n/**\n * Permission denied.\n */\n#define __WASI_ERR"
-    "NO_ACCES (UINT16_C(2))\n\n/**\n * Address in use.\n */\n#define __WASI_ERRNO_ADDRINUSE (UINT16_C(3))\n\n/**\n * Address not available.\n */\n#define __WASI_ERRNO_ADDRNOTAVAIL (UINT16_C(4))\n\n/**\n * Address famil"
-    "y not supported.\n */\n#define __WASI_ERRNO_AFNOSUPPORT (UINT16_C(5))\n\n/**\n * Resource unavailable, or operation would block.\n */\n#define __WASI_ERRNO_AGAIN (UINT16_C(6))\n\n/**\n * Connection already in p"
-    "rogress.\n */\n#define __WASI_ERRNO_ALREADY (UINT16_C(7))\n\n/**\n * Bad file descriptor.\n */\n#define __WASI_ERRNO_BADF (UINT16_C(8))\n\n/**\n * Bad message.\n */\n#define __WASI_ERRNO_BADMSG (UINT16_C(9))\n\n/**"
-    "\n * Device or resource busy.\n */\n#define __WASI_ERRNO_BUSY (UINT16_C(10))\n\n/**\n * Operation canceled.\n */\n#define __WASI_ERRNO_CANCELED (UINT16_C(11))\n\n/**\n * No child processes.\n */\n#define __WASI_ER"
-    "RNO_CHILD (UINT16_C(12))\n\n/**\n * Connection aborted.\n */\n#define __WASI_ERRNO_CONNABORTED (UINT16_C(13))\n\n/**\n * Connection refused.\n */\n#define __WASI_ERRNO_CONNREFUSED (UINT16_C(14))\n\n/**\n * Connect"
-    "ion reset.\n */\n#define __WASI_ERRNO_CONNRESET (UINT16_C(15))\n\n/**\n * Resource deadlock would occur.\n */\n#define __WASI_ERRNO_DEADLK (UINT16_C(16))\n\n/**\n * Destination address required.\n */\n#define __W"
-    "ASI_ERRNO_DESTADDRREQ (UINT16_C(17))\n\n/**\n * Mathematics argument out of domain of function.\n */\n#define __WASI_ERRNO_DOM (UINT16_C(18))\n\n/**\n * Reserved.\n */\n#define __WASI_ERRNO_DQUOT (UINT16_C(19))"
-    "\n\n/**\n * File exists.\n */\n#define __WASI_ERRNO_EXIST (UINT16_C(20))\n\n/**\n * Bad address.\n */\n#define __WASI_ERRNO_FAULT (UINT16_C(21))\n\n/**\n * File too large.\n */\n#define __WASI_ERRNO_FBIG (UINT16_C(2"
-    "2))\n\n/**\n * Host is unreachable.\n */\n#define __WASI_ERRNO_HOSTUNREACH (UINT16_C(23))\n\n/**\n * Identifier removed.\n */\n#define __WASI_ERRNO_IDRM (UINT16_C(24))\n\n/**\n * Illegal byte sequence.\n */\n#define"
-    " __WASI_ERRNO_ILSEQ (UINT16_C(25))\n\n/**\n * Operation in progress.\n */\n#define __WASI_ERRNO_INPROGRESS (UINT16_C(26))\n\n/**\n * Interrupted function.\n */\n#define __WASI_ERRNO_INTR (UINT16_C(27))\n\n/**\n * "
-    "Invalid argument.\n */\n#define __WASI_ERRNO_INVAL (UINT16_C(28))\n\n/**\n * I/O error.\n */\n#define __WASI_ERRNO_IO (UINT16_C(29))\n\n/**\n * Socket is connected.\n */\n#define __WASI_ERRNO_ISCONN (UINT16_C(30)"
-    ")\n\n/**\n * Is a directory.\n */\n#define __WASI_ERRNO_ISDIR (UINT16_C(31))\n\n/**\n * Too many levels of symbolic links.\n */\n#define __WASI_ERRNO_LOOP (UINT16_C(32))\n\n/**\n * File descriptor value too large."
-    "\n */\n#define __WASI_ERRNO_MFILE (UINT16_C(33))\n\n/**\n * Too many links.\n */\n#define __WASI_ERRNO_MLINK (UINT16_C(34))\n\n/**\n * Message too large.\n */\n#define __WASI_ERRNO_MSGSIZE (UINT16_C(35))\n\n/**\n * "
-    "Reserved.\n */\n#define __WASI_ERRNO_MULTIHOP (UINT16_C(36))\n\n/**\n * Filename too long.\n */\n#define __WASI_ERRNO_NAMETOOLONG (UINT16_C(37))\n\n/**\n * Network is down.\n */\n#define __WASI_ERRNO_NETDOWN (UIN"
-    "T16_C(38))\n\n/**\n * Connection aborted by network.\n */\n#define __WASI_ERRNO_NETRESET (UINT16_C(39))\n\n/**\n * Network unreachable.\n */\n#define __WASI_ERRNO_NETUNREACH (UINT16_C(40))\n\n/**\n * Too many file"
-    "s open in system.\n */\n#define __WASI_ERRNO_NFILE (UINT16_C(41))\n\n/**\n * No buffer space available.\n */\n#define __WASI_ERRNO_NOBUFS (UINT16_C(42))\n\n/**\n * No such device.\n */\n#define __WASI_ERRNO_NODEV"
-    " (UINT16_C(43))\n\n/**\n * No such file or directory.\n */\n#define __WASI_ERRNO_NOENT (UINT16_C(44))\n\n/**\n * Executable file format error.\n */\n#define __WASI_ERRNO_NOEXEC (UINT16_C(45))\n\n/**\n * No locks a"
-    "vailable.\n */\n#define __WASI_ERRNO_NOLCK (UINT16_C(46))\n\n/**\n * Reserved.\n */\n#define __WASI_ERRNO_NOLINK (UINT16_C(47))\n\n/**\n * Not enough space.\n */\n#define __WASI_ERRNO_NOMEM (UINT16_C(48))\n\n/**\n *"
-    " No message of the desired type.\n */\n#define __WASI_ERRNO_NOMSG (UINT16_C(49))\n\n/**\n * Protocol not available.\n */\n#define __WASI_ERRNO_NOPROTOOPT (UINT16_C(50))\n\n/**\n * No space left on device.\n */\n#"
-    "define __WASI_ERRNO_NOSPC (UINT16_C(51))\n\n/**\n * Function not supported.\n */\n#define __WASI_ERRNO_NOSYS (UINT16_C(52))\n\n/**\n * The socket is not connected.\n */\n#define __WASI_ERRNO_NOTCONN (UINT16_C(5"
-    "3))\n\n/**\n * Not a directory or a symbolic link to a directory.\n */\n#define __WASI_ERRNO_NOTDIR (UINT16_C(54))\n\n/**\n * Directory not empty.\n */\n#define __WASI_ERRNO_NOTEMPTY (UINT16_C(55))\n\n/**\n * Stat"
-    "e not recoverable.\n */\n#define __WASI_ERRNO_NOTRECOVERABLE (UINT16_C(56))\n\n/**\n * Not a socket.\n */\n#define __WASI_ERRNO_NOTSOCK (UINT16_C(57))\n\n/**\n * Not supported, or operation not supported on soc"
-    "ket.\n */\n#define __WASI_ERRNO_NOTSUP (UINT16_C(58))\n\n/**\n * Inappropriate I/O control operation.\n */\n#define __WASI_ERRNO_NOTTY (UINT16_C(59))\n\n/**\n * No such device or address.\n */\n#define __WASI_ERR"
-    "NO_NXIO (UINT16_C(60))\n\n/**\n * Value too large to be stored in data type.\n */\n#define __WASI_ERRNO_OVERFLOW (UINT16_C(61))\n\n/**\n * Previous owner died.\n */\n#define __WASI_ERRNO_OWNERDEAD (UINT16_C(62)"
-    ")\n\n/**\n * Operation not permitted.\n */\n#define __WASI_ERRNO_PERM (UINT16_C(63))\n\n/**\n * Broken pipe.\n */\n#define __WASI_ERRNO_PIPE (UINT16_C(64))\n\n/**\n * Protocol error.\n */\n#define __WASI_ERRNO_PROTO"
-    " (UINT16_C(65))\n\n/**\n * Protocol not supported.\n */\n#define __WASI_ERRNO_PROTONOSUPPORT (UINT16_C(66))\n\n/**\n * Protocol wrong type for socket.\n */\n#define __WASI_ERRNO_PROTOTYPE (UINT16_C(67))\n\n/**\n *"
-    " Result too large.\n */\n#define __WASI_ERRNO_RANGE (UINT16_C(68))\n\n/**\n * Read-only file system.\n */\n#define __WASI_ERRNO_ROFS (UINT16_C(69))\n\n/**\n * Invalid seek.\n */\n#define __WASI_ERRNO_SPIPE (UINT1"
-    "6_C(70))\n\n/**\n * No such process.\n */\n#define __WASI_ERRNO_SRCH (UINT16_C(71))\n\n/**\n * Reserved.\n */\n#define __WASI_ERRNO_STALE (UINT16_C(72))\n\n/**\n * Connection timed out.\n */\n#define __WASI_ERRNO_TI"
-    "MEDOUT (UINT16_C(73))\n\n/**\n * Text file busy.\n */\n#define __WASI_ERRNO_TXTBSY (UINT16_C(74))\n\n/**\n * Cross-device link.\n */\n#define __WASI_ERRNO_XDEV (UINT16_C(75))\n\n/**\n * Extension: Capabilities ins"
-    "ufficient.\n */\n#define __WASI_ERRNO_NOTCAPABLE (UINT16_C(76))\n\n_Static_assert(sizeof(__wasi_errno_t) == 2, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_errno_t) == 2, \"witx calculated align"
-    "\");\n\n/**\n * File descriptor rights, determining which actions may be performed.\n */\ntypedef uint64_t __wasi_rights_t;\n\n/**\n * The right to invoke `fd_datasync`.\n * If `path_open` is set, includes the "
-    "right to invoke\n * `path_open` with `fdflags::dsync`.\n */\n#define __WASI_RIGHTS_FD_DATASYNC ((__wasi_rights_t)(1 << 0))\n\n/**\n * The right to invoke `fd_read` and `sock_recv`.\n * If `rights::fd_seek` i"
-    "s set, includes the right to invoke `fd_pread`.\n */\n#define __WASI_RIGHTS_FD_READ ((__wasi_rights_t)(1 << 1))\n\n/**\n * The right to invoke `fd_seek`. This flag implies `rights::fd_tell`.\n */\n#define __"
-    "WASI_RIGHTS_FD_SEEK ((__wasi_rights_t)(1 << 2))\n\n/**\n * The right to invoke `fd_fdstat_set_flags`.\n */\n#define __WASI_RIGHTS_FD_FDSTAT_SET_FLAGS ((__wasi_rights_t)(1 << 3))\n\n/**\n * The right to invoke"
-    " `fd_sync`.\n * If `path_open` is set, includes the right to invoke\n * `path_open` with `fdflags::rsync` and `fdflags::dsync`.\n */\n#define __WASI_RIGHTS_FD_SYNC ((__wasi_rights_t)(1 << 4))\n\n/**\n * The "
-    "right to invoke `fd_seek` in such a way that the file offset\n * remains unaltered (i.e., `whence::cur` with offset zero), or to\n * invoke `fd_tell`.\n */\n#define __WASI_RIGHTS_FD_TELL ((__wasi_rights_t"
-    ")(1 << 5))\n\n/**\n * The right to invoke `fd_write` and `sock_send`.\n * If `rights::fd_seek` is set, includes the right to invoke `fd_pwrite`.\n */\n#define __WASI_RIGHTS_FD_WRITE ((__wasi_rights_t)(1 << "
-    "6))\n\n/**\n * The right to invoke `fd_advise`.\n */\n#define __WASI_RIGHTS_FD_ADVISE ((__wasi_rights_t)(1 << 7))\n\n/**\n * The right to invoke `fd_allocate`.\n */\n#define __WASI_RIGHTS_FD_ALLOCATE ((__wasi_r"
-    "ights_t)(1 << 8))\n\n/**\n * The right to invoke `path_create_directory`.\n */\n#define __WASI_RIGHTS_PATH_CREATE_DIRECTORY ((__wasi_rights_t)(1 << 9))\n\n/**\n * If `path_open` is set, the right to invoke `p"
-    "ath_open` with `oflags::creat`.\n */\n#define __WASI_RIGHTS_PATH_CREATE_FILE ((__wasi_rights_t)(1 << 10))\n\n/**\n * The right to invoke `path_link` with the file descriptor as the\n * source directory.\n */"
-    "\n#define __WASI_RIGHTS_PATH_LINK_SOURCE ((__wasi_rights_t)(1 << 11))\n\n/**\n * The right to invoke `path_link` with the file descriptor as the\n * target directory.\n */\n#define __WASI_RIGHTS_PATH_LINK_TA"
-    "RGET ((__wasi_rights_t)(1 << 12))\n\n/**\n * The right to invoke `path_open`.\n */\n#define __WASI_RIGHTS_PATH_OPEN ((__wasi_rights_t)(1 << 13))\n\n/**\n * The right to invoke `fd_readdir`.\n */\n#define __WASI"
-    "_RIGHTS_FD_READDIR ((__wasi_rights_t)(1 << 14))\n\n/**\n * The right to invoke `path_readlink`.\n */\n#define __WASI_RIGHTS_PATH_READLINK ((__wasi_rights_t)(1 << 15))\n\n/**\n * The right to invoke `path_rena"
-    "me` with the file descriptor as the source\n * directory.\n */\n#define __WASI_RIGHTS_PATH_RENAME_SOURCE ((__wasi_rights_t)(1 << 16))\n\n/**\n * The right to invoke `path_rename` with the file descriptor as"
-    " the target\n * directory.\n */\n#define __WASI_RIGHTS_PATH_RENAME_TARGET ((__wasi_rights_t)(1 << 17))\n\n/**\n * The right to invoke `path_filestat_get`.\n */\n#define __WASI_RIGHTS_PATH_FILESTAT_GET ((__was"
-    "i_rights_t)(1 << 18))\n\n/**\n * The right to change a file's size (there is no `path_filestat_set_size`).\n * If `path_open` is set, includes the right to invoke `path_open` with\n * `oflags::trunc`.\n */\n"
-    "#define __WASI_RIGHTS_PATH_FILESTAT_SET_SIZE ((__wasi_rights_t)(1 << 19))\n\n/**\n * The right to invoke `path_filestat_set_times`.\n */\n#define __WASI_RIGHTS_PATH_FILESTAT_SET_TIMES ((__wasi_rights_t)(1 "
-    "<< 20))\n\n/**\n * The right to invoke `fd_filestat_get`.\n */\n#define __WASI_RIGHTS_FD_FILESTAT_GET ((__wasi_rights_t)(1 << 21))\n\n/**\n * The right to invoke `fd_filestat_set_size`.\n */\n#define __WASI_RIG"
-    "HTS_FD_FILESTAT_SET_SIZE ((__wasi_rights_t)(1 << 22))\n\n/**\n * The right to invoke `fd_filestat_set_times`.\n */\n#define __WASI_RIGHTS_FD_FILESTAT_SET_TIMES ((__wasi_rights_t)(1 << 23))\n\n/**\n * The righ"
-    "t to invoke `path_symlink`.\n */\n#define __WASI_RIGHTS_PATH_SYMLINK ((__wasi_rights_t)(1 << 24))\n\n/**\n * The right to invoke `path_remove_directory`.\n */\n#define __WASI_RIGHTS_PATH_REMOVE_DIRECTORY ((_"
-    "_wasi_rights_t)(1 << 25))\n\n/**\n * The right to invoke `path_unlink_file`.\n */\n#define __WASI_RIGHTS_PATH_UNLINK_FILE ((__wasi_rights_t)(1 << 26))\n\n/**\n * If `rights::fd_read` is set, includes the righ"
-    "t to invoke `poll_oneoff` to\n * subscribe to `eventtype::fd_read`. If `rights::fd_write` is set, includes the\n * right to invoke `poll_oneoff` to subscribe to `eventtype::fd_write`.\n */\n#define __WASI"
-    "_RIGHTS_POLL_FD_READWRITE ((__wasi_rights_t)(1 << 27))\n\n/**\n * The right to invoke `sock_shutdown`.\n */\n#define __WASI_RIGHTS_SOCK_SHUTDOWN ((__wasi_rights_t)(1 << 28))\n\n/**\n * The right to invoke `so"
-    "ck_accept`.\n */\n#define __WASI_RIGHTS_SOCK_ACCEPT ((__wasi_rights_t)(1 << 29))\n\n/**\n * A file descriptor handle.\n */\ntypedef int __wasi_fd_t;\n\n_Static_assert(sizeof(__wasi_fd_t) == 4, \"witx calculated"
-    " size\");\n_Static_assert(_Alignof(__wasi_fd_t) == 4, \"witx calculated align\");\n\n/**\n * A region of memory for scatter/gather reads.\n */\ntypedef struct __wasi_iovec_t {\n  /**\n   * The address of the buf"
-    "fer to be filled. Four bytes wide: this structure is\n   * read by the host, and the ABI spells an address as a 32-bit number.\n   */\n  uint32_t buf;\n\n  /**\n   * The length of the buffer to be filled.\n "
-    "  */\n  __wasi_size_t buf_len;\n\n} __wasi_iovec_t;\n\n_Static_assert(sizeof(__wasi_iovec_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_iovec_t) == 4, \"witx calculated align\");\n_Static_a"
-    "ssert(offsetof(__wasi_iovec_t, buf) == 0, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_iovec_t, buf_len) == 4,\n               \"witx calculated offset\");\n\n/**\n * A region of memory for sca"
-    "tter/gather writes.\n */\ntypedef struct __wasi_ciovec_t {\n  /**\n   * The address of the buffer to be written. Four bytes wide, for the same reason\n   * as in __wasi_iovec_t.\n   */\n  uint32_t buf;\n\n  /*"
-    "*\n   * The length of the buffer to be written.\n   */\n  __wasi_size_t buf_len;\n\n} __wasi_ciovec_t;\n\n_Static_assert(sizeof(__wasi_ciovec_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_"
-    "ciovec_t) == 4, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_ciovec_t, buf) == 0, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_ciovec_t, buf_len) == 4,\n               \"witx ca"
-    "lculated offset\");\n\n/**\n * Relative offset within a file.\n */\ntypedef int64_t __wasi_filedelta_t;\n\n_Static_assert(sizeof(__wasi_filedelta_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wa"
-    "si_filedelta_t) == 8, \"witx calculated align\");\n\n/**\n * The position relative to which to set the offset of the file descriptor.\n */\ntypedef uint8_t __wasi_whence_t;\n\n/**\n * Seek relative to start-of-"
-    "file.\n */\n#define __WASI_WHENCE_SET (UINT8_C(0))\n\n/**\n * Seek relative to current position.\n */\n#define __WASI_WHENCE_CUR (UINT8_C(1))\n\n/**\n * Seek relative to end-of-file.\n */\n#define __WASI_WHENCE_E"
-    "ND (UINT8_C(2))\n\n_Static_assert(sizeof(__wasi_whence_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_whence_t) == 1, \"witx calculated align\");\n\n/**\n * A reference to the offset of a d"
-    "irectory entry.\n *\n * The value 0 signifies the start of the directory.\n */\ntypedef uint64_t __wasi_dircookie_t;\n\n_Static_assert(sizeof(__wasi_dircookie_t) == 8, \"witx calculated size\");\n_Static_asser"
-    "t(_Alignof(__wasi_dircookie_t) == 8, \"witx calculated align\");\n\n/**\n * The type for the `dirent::d_namlen` field of `dirent` struct.\n */\ntypedef uint32_t __wasi_dirnamlen_t;\n\n_Static_assert(sizeof(__w"
-    "asi_dirnamlen_t) == 4, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_dirnamlen_t) == 4, \"witx calculated align\");\n\n/**\n * File serial number that is unique within its file system.\n */\ntypede"
-    "f uint64_t __wasi_inode_t;\n\n_Static_assert(sizeof(__wasi_inode_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_inode_t) == 8, \"witx calculated align\");\n\n/**\n * The type of a file desc"
-    "riptor or file.\n */\ntypedef uint8_t __wasi_filetype_t;\n\n/**\n * The type of the file descriptor or file is unknown or is different from any\n * of the other types specified.\n */\n#define __WASI_FILETYPE_"
-    "UNKNOWN (UINT8_C(0))\n\n/**\n * The file descriptor or file refers to a block device inode.\n */\n#define __WASI_FILETYPE_BLOCK_DEVICE (UINT8_C(1))\n\n/**\n * The file descriptor or file refers to a character"
-    " device inode.\n */\n#define __WASI_FILETYPE_CHARACTER_DEVICE (UINT8_C(2))\n\n/**\n * The file descriptor or file refers to a directory inode.\n */\n#define __WASI_FILETYPE_DIRECTORY (UINT8_C(3))\n\n/**\n * The"
-    " file descriptor or file refers to a regular file inode.\n */\n#define __WASI_FILETYPE_REGULAR_FILE (UINT8_C(4))\n\n/**\n * The file descriptor or file refers to a datagram socket.\n */\n#define __WASI_FILET"
-    "YPE_SOCKET_DGRAM (UINT8_C(5))\n\n/**\n * The file descriptor or file refers to a byte-stream socket.\n */\n#define __WASI_FILETYPE_SOCKET_STREAM (UINT8_C(6))\n\n/**\n * The file refers to a symbolic link inod"
-    "e.\n */\n#define __WASI_FILETYPE_SYMBOLIC_LINK (UINT8_C(7))\n\n_Static_assert(sizeof(__wasi_filetype_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_filetype_t) == 1, \"witx calculated ali"
-    "gn\");\n\n/**\n * A directory entry.\n */\ntypedef struct __wasi_dirent_t {\n  /**\n   * The offset of the next directory entry stored in this directory.\n   */\n  __wasi_dircookie_t d_next;\n\n  /**\n   * The ser"
-    "ial number of the file referred to by this directory entry.\n   */\n  __wasi_inode_t d_ino;\n\n  /**\n   * The length of the name of the directory entry.\n   */\n  __wasi_dirnamlen_t d_namlen;\n\n  /**\n   * Th"
-    "e type of the file referred to by this directory entry.\n   */\n  __wasi_filetype_t d_type;\n\n} __wasi_dirent_t;\n\n_Static_assert(sizeof(__wasi_dirent_t) == 24, \"witx calculated size\");\n_Static_assert(_Al"
-    "ignof(__wasi_dirent_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_dirent_t, d_next) == 0,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_dirent_t, d_ino) "
-    "== 8, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_dirent_t, d_namlen) == 16,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_dirent_t, d_type) == 20,\n           "
-    "    \"witx calculated offset\");\n\n/**\n * File or memory access pattern advisory information.\n */\ntypedef uint8_t __wasi_advice_t;\n\n/**\n * The application has no advice to give on its behavior with respe"
-    "ct to the\n * specified data.\n */\n#define __WASI_ADVICE_NORMAL (UINT8_C(0))\n\n/**\n * The application expects to access the specified data sequentially from lower\n * offsets to higher offsets.\n */\n#defin"
-    "e __WASI_ADVICE_SEQUENTIAL (UINT8_C(1))\n\n/**\n * The application expects to access the specified data in a random order.\n */\n#define __WASI_ADVICE_RANDOM (UINT8_C(2))\n\n/**\n * The application expects to"
-    " access the specified data in the near future.\n */\n#define __WASI_ADVICE_WILLNEED (UINT8_C(3))\n\n/**\n * The application expects that it will not access the specified data in the\n * near future.\n */\n#de"
-    "fine __WASI_ADVICE_DONTNEED (UINT8_C(4))\n\n/**\n * The application expects to access the specified data once and then not reuse\n * it thereafter.\n */\n#define __WASI_ADVICE_NOREUSE (UINT8_C(5))\n\n_Static_"
-    "assert(sizeof(__wasi_advice_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_advice_t) == 1, \"witx calculated align\");\n\n/**\n * File descriptor flags.\n */\ntypedef uint16_t __wasi_fdflag"
-    "s_t;\n\n/**\n * Append mode: Data written to the file is always appended to the file's end.\n */\n#define __WASI_FDFLAGS_APPEND ((__wasi_fdflags_t)(1 << 0))\n\n/**\n * Write according to synchronized I/O data"
-    " integrity completion. Only the data\n * stored in the file is synchronized.\n */\n#define __WASI_FDFLAGS_DSYNC ((__wasi_fdflags_t)(1 << 1))\n\n/**\n * Non-blocking mode.\n */\n#define __WASI_FDFLAGS_NONBLOCK"
-    " ((__wasi_fdflags_t)(1 << 2))\n\n/**\n * Synchronized read I/O operations.\n */\n#define __WASI_FDFLAGS_RSYNC ((__wasi_fdflags_t)(1 << 3))\n\n/**\n * Write according to synchronized I/O file integrity complet"
-    "ion. In\n * addition to synchronizing the data stored in the file, the implementation\n * may also synchronously update the file's metadata.\n */\n#define __WASI_FDFLAGS_SYNC ((__wasi_fdflags_t)(1 << 4))\n"
-    "\n/**\n * File descriptor attributes.\n */\ntypedef struct __wasi_fdstat_t {\n  /**\n   * File type.\n   */\n  __wasi_filetype_t fs_filetype;\n\n  /**\n   * File descriptor flags.\n   */\n  __wasi_fdflags_t fs_fla"
-    "gs;\n\n  /**\n   * Rights that apply to this file descriptor.\n   */\n  __wasi_rights_t fs_rights_base;\n\n  /**\n   * Maximum set of rights that may be installed on new file descriptors that\n   * are created"
-    " through this file descriptor, e.g., through `path_open`.\n   */\n  __wasi_rights_t fs_rights_inheriting;\n\n} __wasi_fdstat_t;\n\n_Static_assert(sizeof(__wasi_fdstat_t) == 24, \"witx calculated size\");\n_Sta"
-    "tic_assert(_Alignof(__wasi_fdstat_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_fdstat_t, fs_filetype) == 0,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__was"
-    "i_fdstat_t, fs_flags) == 2,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_fdstat_t, fs_rights_base) == 8,\n               \"witx calculated offset\");\n_Static_assert(offsetof(_"
-    "_wasi_fdstat_t, fs_rights_inheriting) == 16,\n               \"witx calculated offset\");\n\n/**\n * Identifier for a device containing a file system. Can be used in combination\n * with `inode` to uniquely "
-    "identify a file or directory in the filesystem.\n */\ntypedef uint64_t __wasi_device_t;\n\n_Static_assert(sizeof(__wasi_device_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_device_t) =="
-    " 8, \"witx calculated align\");\n\n/**\n * Which file time attributes to adjust.\n */\ntypedef uint16_t __wasi_fstflags_t;\n\n/**\n * Adjust the last data access timestamp to the value stored in\n * `filestat::a"
-    "tim`.\n */\n#define __WASI_FSTFLAGS_ATIM ((__wasi_fstflags_t)(1 << 0))\n\n/**\n * Adjust the last data access timestamp to the time of clock\n * `clockid::realtime`.\n */\n#define __WASI_FSTFLAGS_ATIM_NOW ((_"
-    "_wasi_fstflags_t)(1 << 1))\n\n/**\n * Adjust the last data modification timestamp to the value stored in\n * `filestat::mtim`.\n */\n#define __WASI_FSTFLAGS_MTIM ((__wasi_fstflags_t)(1 << 2))\n\n/**\n * Adjust"
-    " the last data modification timestamp to the time of clock\n * `clockid::realtime`.\n */\n#define __WASI_FSTFLAGS_MTIM_NOW ((__wasi_fstflags_t)(1 << 3))\n\n/**\n * Flags determining the method of how paths "
-    "are resolved.\n */\ntypedef uint32_t __wasi_lookupflags_t;\n\n/**\n * As long as the resolved path corresponds to a symbolic link, it is expanded.\n */\n#define __WASI_LOOKUPFLAGS_SYMLINK_FOLLOW ((__wasi_loo"
-    "kupflags_t)(1 << 0))\n\n/**\n * Open flags used by `path_open`.\n */\ntypedef uint16_t __wasi_oflags_t;\n\n/**\n * Create file if it does not exist.\n */\n#define __WASI_OFLAGS_CREAT ((__wasi_oflags_t)(1 << 0))"
-    "\n\n/**\n * Fail if not a directory.\n */\n#define __WASI_OFLAGS_DIRECTORY ((__wasi_oflags_t)(1 << 1))\n\n/**\n * Fail if file already exists.\n */\n#define __WASI_OFLAGS_EXCL ((__wasi_oflags_t)(1 << 2))\n\n/**\n "
-    "* Truncate file to size 0.\n */\n#define __WASI_OFLAGS_TRUNC ((__wasi_oflags_t)(1 << 3))\n\n/**\n * Number of hard links to an inode.\n */\ntypedef uint64_t __wasi_linkcount_t;\n\n_Static_assert(sizeof(__wasi_"
-    "linkcount_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_linkcount_t) == 8, \"witx calculated align\");\n\n/**\n * File attributes.\n */\ntypedef struct __wasi_filestat_t {\n  /**\n   * Devic"
-    "e ID of device containing the file.\n   */\n  __wasi_device_t dev;\n\n  /**\n   * File serial number.\n   */\n  __wasi_inode_t ino;\n\n  /**\n   * File type.\n   */\n  __wasi_filetype_t filetype;\n\n  /**\n   * Numb"
-    "er of hard links to the file.\n   */\n  __wasi_linkcount_t nlink;\n\n  /**\n   * For regular files, the file size in bytes. For symbolic links, the length\n   * in bytes of the pathname contained in the sym"
-    "bolic link.\n   */\n  __wasi_filesize_t size;\n\n  /**\n   * Last data access timestamp.\n   */\n  __wasi_timestamp_t atim;\n\n  /**\n   * Last data modification timestamp.\n   */\n  __wasi_timestamp_t mtim;\n\n  /"
-    "**\n   * Last file status change timestamp.\n   */\n  __wasi_timestamp_t ctim;\n\n} __wasi_filestat_t;\n\n_Static_assert(sizeof(__wasi_filestat_t) == 64, \"witx calculated size\");\n_Static_assert(_Alignof(__wa"
-    "si_filestat_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_filestat_t, dev) == 0, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, ino) == 8, \"witx calculated o"
-    "ffset\");\n_Static_assert(offsetof(__wasi_filestat_t, filetype) == 16,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, nlink) == 24,\n               \"witx calculated "
-    "offset\");\n_Static_assert(offsetof(__wasi_filestat_t, size) == 32,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, atim) == 40,\n               \"witx calculated offs"
-    "et\");\n_Static_assert(offsetof(__wasi_filestat_t, mtim) == 48,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, ctim) == 56,\n               \"witx calculated offset\")"
-    ";\n\n/**\n * User-provided value that may be attached to objects that is retained when\n * extracted from the implementation.\n */\ntypedef uint64_t __wasi_userdata_t;\n\n_Static_assert(sizeof(__wasi_userdata"
-    "_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_userdata_t) == 8, \"witx calculated align\");\n\n/**\n * Type of a subscription to an event or its occurrence.\n */\ntypedef uint8_t __wasi_e"
-    "venttype_t;\n\n/**\n * The time value of clock `subscription_clock::id` has\n * reached timestamp `subscription_clock::timeout`.\n */\n#define __WASI_EVENTTYPE_CLOCK (UINT8_C(0))\n\n/**\n * File descriptor `su"
-    "bscription_fd_readwrite::file_descriptor` has data\n * available for reading. This event always triggers for regular files.\n */\n#define __WASI_EVENTTYPE_FD_READ (UINT8_C(1))\n\n/**\n * File descriptor `su"
-    "bscription_fd_readwrite::file_descriptor` has capacity\n * available for writing. This event always triggers for regular files.\n */\n#define __WASI_EVENTTYPE_FD_WRITE (UINT8_C(2))\n\n_Static_assert(sizeof"
-    "(__wasi_eventtype_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_eventtype_t) == 1, \"witx calculated align\");\n\n/**\n * The state of the file descriptor subscribed to with\n * `eventtyp"
-    "e::fd_read` or `eventtype::fd_write`.\n */\ntypedef uint16_t __wasi_eventrwflags_t;\n\n/**\n * The peer of this socket has closed or disconnected.\n */\n#define __WASI_EVENTRWFLAGS_FD_READWRITE_HANGUP       "
-    "                         \\\n  ((__wasi_eventrwflags_t)(1 << 0))\n\n/**\n * The contents of an `event` when type is `eventtype::fd_read` or\n * `eventtype::fd_write`.\n */\ntypedef struct __wasi_event_fd_read"
-    "write_t {\n  /**\n   * The number of bytes available for reading or writing.\n   */\n  __wasi_filesize_t nbytes;\n\n  /**\n   * The state of the file descriptor.\n   */\n  __wasi_eventrwflags_t flags;\n\n} __was"
-    "i_event_fd_readwrite_t;\n\n_Static_assert(sizeof(__wasi_event_fd_readwrite_t) == 16,\n               \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_event_fd_readwrite_t) == 8,\n               \"wi"
-    "tx calculated align\");\n_Static_assert(offsetof(__wasi_event_fd_readwrite_t, nbytes) == 0,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_event_fd_readwrite_t, flags) == 8,\n  "
-    "             \"witx calculated offset\");\n\n/**\n * An event that occurred.\n */\ntypedef struct __wasi_event_t {\n  /**\n   * User-provided value that got attached to `subscription::userdata`.\n   */\n  __wasi"
-    "_userdata_t userdata;\n\n  /**\n   * If non-zero, an error that occurred while processing the subscription\n   * request.\n   */\n  __wasi_errno_t error;\n\n  /**\n   * The type of event that occured\n   */\n  _"
-    "_wasi_eventtype_t type;\n\n  /**\n   * The contents of the event, if it is an `eventtype::fd_read` or\n   * `eventtype::fd_write`. `eventtype::clock` events ignore this field.\n   */\n  __wasi_event_fd_read"
-    "write_t fd_readwrite;\n\n} __wasi_event_t;\n\n_Static_assert(sizeof(__wasi_event_t) == 32, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_event_t) == 8, \"witx calculated align\");\n_Static_assert(o"
-    "ffsetof(__wasi_event_t, userdata) == 0,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_event_t, error) == 8, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_event_t"
-    ", type) == 10, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_event_t, fd_readwrite) == 16,\n               \"witx calculated offset\");\n\n/**\n * Flags determining how to interpret the timestam"
-    "p provided in\n * `subscription_clock::timeout`.\n */\ntypedef uint16_t __wasi_subclockflags_t;\n\n/**\n * If set, treat the timestamp provided in\n * `subscription_clock::timeout` as an absolute timestamp o"
-    "f clock\n * `subscription_clock::id`. If clear, treat the timestamp\n * provided in `subscription_clock::timeout` relative to the\n * current time value of clock `subscription_clock::id`.\n */\n#define __W"
-    "ASI_SUBCLOCKFLAGS_SUBSCRIPTION_CLOCK_ABSTIME                        \\\n  ((__wasi_subclockflags_t)(1 << 0))\n\n/**\n * The contents of a `subscription` when type is `eventtype::clock`.\n */\ntypedef struct "
-    "__wasi_subscription_clock_t {\n  /**\n   * The clock against which to compare the timestamp.\n   */\n  __wasi_clockid_t id;\n\n  /**\n   * The absolute or relative timestamp.\n   */\n  __wasi_timestamp_t timeo"
-    "ut;\n\n  /**\n   * The amount of time that the implementation may wait additionally\n   * to coalesce with other events.\n   */\n  __wasi_timestamp_t precision;\n\n  /**\n   * Flags specifying whether the time"
-    "out is absolute or relative\n   */\n  __wasi_subclockflags_t flags;\n\n} __wasi_subscription_clock_t;\n\n_Static_assert(sizeof(__wasi_subscription_clock_t) == 32,\n               \"witx calculated size\");\n_St"
-    "atic_assert(_Alignof(__wasi_subscription_clock_t) == 8,\n               \"witx calculated align\");\n_Static_assert(offsetof(__wasi_subscription_clock_t, id) == 0,\n               \"witx calculated offset\")"
-    ";\n_Static_assert(offsetof(__wasi_subscription_clock_t, timeout) == 8,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_subscription_clock_t, precision) == 16,\n               \"w"
-    "itx calculated offset\");\n_Static_assert(offsetof(__wasi_subscription_clock_t, flags) == 24,\n               \"witx calculated offset\");\n\n/**\n * The contents of a `subscription` when type is type is\n * `"
-    "eventtype::fd_read` or `eventtype::fd_write`.\n */\ntypedef struct __wasi_subscription_fd_readwrite_t {\n  /**\n   * The file descriptor on which to wait for it to become ready for reading or\n   * writing"
-    ".\n   */\n  __wasi_fd_t file_descriptor;\n\n} __wasi_subscription_fd_readwrite_t;\n\n_Static_assert(sizeof(__wasi_subscription_fd_readwrite_t) == 4,\n               \"witx calculated size\");\n_Static_assert(_A"
-    "lignof(__wasi_subscription_fd_readwrite_t) == 4,\n               \"witx calculated align\");\n_Static_assert(offsetof(__wasi_subscription_fd_readwrite_t, file_descriptor) ==\n                   0,\n        "
-    "       \"witx calculated offset\");\n\n/**\n * The contents of a `subscription`.\n */\ntypedef union __wasi_subscription_u_u_t {\n  __wasi_subscription_clock_t clock;\n  __wasi_subscription_fd_readwrite_t fd_r"
-    "ead;\n  __wasi_subscription_fd_readwrite_t fd_write;\n} __wasi_subscription_u_u_t;\ntypedef struct __wasi_subscription_u_t {\n  uint8_t tag;\n  __wasi_subscription_u_u_t u;\n} __wasi_subscription_u_t;\n\n_Sta"
-    "tic_assert(sizeof(__wasi_subscription_u_t) == 40, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_subscription_u_t) == 8, \"witx calculated align\");\n\n/**\n * Subscription to an event.\n */\ntypede"
-    "f struct __wasi_subscription_t {\n  /**\n   * User-provided value that is attached to the subscription in the\n   * implementation and returned through `event::userdata`.\n   */\n  __wasi_userdata_t userda"
-    "ta;\n\n  /**\n   * The type of the event to which to subscribe, and its contents\n   */\n  __wasi_subscription_u_t u;\n\n} __wasi_subscription_t;\n\n_Static_assert(sizeof(__wasi_subscription_t) == 48, \"witx ca"
-    "lculated size\");\n_Static_assert(_Alignof(__wasi_subscription_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_subscription_t, userdata) == 0,\n               \"witx calculated offset\");"
-    "\n_Static_assert(offsetof(__wasi_subscription_t, u) == 8,\n               \"witx calculated offset\");\n\n/**\n * Exit code generated by a process when exiting.\n */\ntypedef uint32_t __wasi_exitcode_t;\n\n_Stat"
-    "ic_assert(sizeof(__wasi_exitcode_t) == 4, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_exitcode_t) == 4, \"witx calculated align\");\n\n/**\n * Flags provided to `sock_recv`.\n */\ntypedef uint16_"
-    "t __wasi_riflags_t;\n\n/**\n * Returns the message without removing it from the socket's receive queue.\n */\n#define __WASI_RIFLAGS_RECV_PEEK ((__wasi_riflags_t)(1 << 0))\n\n/**\n * On byte-stream sockets, b"
-    "lock until the full amount of data can be returned.\n */\n#define __WASI_RIFLAGS_RECV_WAITALL ((__wasi_riflags_t)(1 << 1))\n\n/**\n * Flags returned by `sock_recv`.\n */\ntypedef uint16_t __wasi_roflags_t;\n\n"
-    "/**\n * Returned by `sock_recv`: Message data has been truncated.\n */\n#define __WASI_ROFLAGS_RECV_DATA_TRUNCATED ((__wasi_roflags_t)(1 << 0))\n\n/**\n * Flags provided to `sock_send`. As there are current"
-    "ly no flags\n * defined, it must be set to zero.\n */\ntypedef uint16_t __wasi_siflags_t;\n\n_Static_assert(sizeof(__wasi_siflags_t) == 2, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_siflags_t)"
-    " == 2, \"witx calculated align\");\n\n/**\n * Which channels on a socket to shut down.\n */\ntypedef uint8_t __wasi_sdflags_t;\n\n/**\n * Disables further receive operations.\n */\n#define __WASI_SDFLAGS_RD ((__w"
-    "asi_sdflags_t)(1 << 0))\n\n/**\n * Disables further send operations.\n */\n#define __WASI_SDFLAGS_WR ((__wasi_sdflags_t)(1 << 1))\n\n/**\n * Identifiers for preopened capabilities.\n */\ntypedef uint8_t __wasi_"
-    "preopentype_t;\n\n/**\n * A pre-opened directory.\n */\n#define __WASI_PREOPENTYPE_DIR (UINT8_C(0))\n\n_Static_assert(sizeof(__wasi_preopentype_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__was"
-    "i_preopentype_t) == 1, \"witx calculated align\");\n\n/**\n * The contents of a $prestat when type is `preopentype::dir`.\n */\ntypedef struct __wasi_prestat_dir_t {\n  /**\n   * The length of the directory na"
-    "me for use with `fd_prestat_dir_name`.\n   */\n  __wasi_size_t pr_name_len;\n\n} __wasi_prestat_dir_t;\n\n_Static_assert(sizeof(__wasi_prestat_dir_t) == 4, \"witx calculated size\");\n_Static_assert(_Alignof(_"
-    "_wasi_prestat_dir_t) == 4, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_prestat_dir_t, pr_name_len) == 0,\n               \"witx calculated offset\");\n\n/**\n * Information about a pre-opened c"
-    "apability.\n */\ntypedef union __wasi_prestat_u_t {\n  __wasi_prestat_dir_t dir;\n} __wasi_prestat_u_t;\ntypedef struct __wasi_prestat_t {\n  uint8_t tag;\n  __wasi_prestat_u_t u;\n} __wasi_prestat_t;\n\n_Stati"
-    "c_assert(sizeof(__wasi_prestat_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_prestat_t) == 4, \"witx calculated align\");\n\n/**\n * @defgroup wasi_snapshot_preview1\n * @{\n */\n\n/**\n * Re"
-    "ad command-line argument data.\n * The size of the array should match that returned by `args_sizes_get`.\n * Each argument is expected to be `\\0` terminated.\n */\n__wasi_errno_t __wasi_args_get(uint8_t *"
-    "*argv, uint8_t *argv_buf)\n    __attribute__((__warn_unused_result__));\n/**\n * Return command-line argument data sizes.\n * @return\n * Returns the number of arguments and the size of the argument string"
-    "\n * data, or an error.\n */\n__wasi_errno_t __wasi_args_sizes_get(__wasi_size_t *retptr0,\n                                     __wasi_size_t *retptr1)\n    __attribute__((__warn_unused_result__));\n/**\n *"
-    " Read environment variable data.\n * The sizes of the buffers should match that returned by `environ_sizes_get`.\n * Key/value pairs are expected to be joined with `=`s, and terminated with\n * `\\0`s.\n *"
-    "/\n__wasi_errno_t __wasi_environ_get(uint8_t **environ, uint8_t *environ_buf)\n    __attribute__((__warn_unused_result__));\n/**\n * Return environment variable data sizes.\n * @return\n * Returns the numbe"
-    "r of environment variable arguments and the size of the\n * environment variable data.\n */\n__wasi_errno_t __wasi_environ_sizes_get(__wasi_size_t *retptr0,\n                                        __wasi"
-    "_size_t *retptr1)\n    __attribute__((__warn_unused_result__));\n/**\n * Return the resolution of a clock.\n * Implementations are required to provide a non-zero value for supported\n * clocks. For unsuppo"
-    "rted clocks, return `errno::inval`. Note: This is similar\n * to `clock_getres` in POSIX.\n * @return\n * The resolution of the clock, or an error if one happened.\n */\n__wasi_errno_t __wasi_clock_res_get"
-    "(\n    /**\n     * The clock for which to return the resolution.\n     */\n    __wasi_clockid_t id, __wasi_timestamp_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Return the time value o"
-    "f a clock.\n * Note: This is similar to `clock_gettime` in POSIX.\n * @return\n * The time value of the clock.\n */\n__wasi_errno_t __wasi_clock_time_get(\n    /**\n     * The clock for which to return the t"
-    "ime.\n     */\n    __wasi_clockid_t id,\n    /**\n     * The maximum lag (exclusive) that the returned time value may have,\n     * compared to its actual value.\n     */\n    __wasi_timestamp_t precision, _"
-    "_wasi_timestamp_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Provide file advisory information on a file descriptor.\n * Note: This is similar to `posix_fadvise` in POSIX.\n */\n__wasi"
-    "_errno_t\n__wasi_fd_advise(__wasi_fd_t fd,\n                 /**\n                  * The offset within the file to which the advisory applies.\n                  */\n                 __wasi_filesize_t off"
-    "set,\n                 /**\n                  * The length of the region to which the advisory applies.\n                  */\n                 __wasi_filesize_t len,\n                 /**\n                "
-    "  * The advice.\n                  */\n                 __wasi_advice_t advice)\n    __attribute__((__warn_unused_result__));\n/**\n * Force the allocation of space in a file.\n * Note: This is similar to `"
-    "posix_fallocate` in POSIX.\n */\n__wasi_errno_t\n__wasi_fd_allocate(__wasi_fd_t fd,\n                   /**\n                    * The offset at which to start the allocation.\n                    */\n      "
-    "             __wasi_filesize_t offset,\n                   /**\n                    * The length of the area that is allocated.\n                    */\n                   __wasi_filesize_t len)\n    __att"
-    "ribute__((__warn_unused_result__));\n/**\n * Close a file descriptor.\n * Note: This is similar to `close` in POSIX.\n */\n__wasi_errno_t __wasi_fd_close(__wasi_fd_t fd)\n    __attribute__((__warn_unused_re"
-    "sult__));\n/**\n * Synchronize the data of a file to disk.\n * Note: This is similar to `fdatasync` in POSIX.\n */\n__wasi_errno_t __wasi_fd_datasync(__wasi_fd_t fd)\n    __attribute__((__warn_unused_result"
-    "__));\n/**\n * Get the attributes of a file descriptor.\n * Note: This returns similar flags to `fsync(fd, F_GETFL)` in POSIX, as well as\n * additional fields.\n * @return\n * The buffer where the file des"
-    "criptor's attributes are stored.\n */\n__wasi_errno_t __wasi_fd_fdstat_get(__wasi_fd_t fd, __wasi_fdstat_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Adjust the flags associated with "
-    "a file descriptor.\n * Note: This is similar to `fcntl(fd, F_SETFL, flags)` in POSIX.\n */\n__wasi_errno_t\n__wasi_fd_fdstat_set_flags(__wasi_fd_t fd,\n                           /**\n                      "
-    "      * The desired values of the file descriptor flags.\n                            */\n                           __wasi_fdflags_t flags)\n    __attribute__((__warn_unused_result__));\n/**\n * Adjust th"
-    "e rights associated with a file descriptor.\n * This can only be used to remove rights, and returns `errno::notcapable` if\n * called in a way that would attempt to add rights\n */\n__wasi_errno_t\n__wasi_"
-    "fd_fdstat_set_rights(__wasi_fd_t fd,\n                            /**\n                             * The desired rights of the file descriptor.\n                             */\n                         "
-    "   __wasi_rights_t fs_rights_base,\n                            __wasi_rights_t fs_rights_inheriting)\n    __attribute__((__warn_unused_result__));\n/**\n * Return the attributes of an open file.\n * @retu"
-    "rn\n * The buffer where the file's attributes are stored.\n */\n__wasi_errno_t __wasi_fd_filestat_get(__wasi_fd_t fd,\n                                      __wasi_filestat_t *retptr0)\n    __attribute__(("
-    "__warn_unused_result__));\n/**\n * Adjust the size of an open file. If this increases the file's size, the extra\n * bytes are filled with zeros. Note: This is similar to `ftruncate` in POSIX.\n */\n__wasi"
-    "_errno_t __wasi_fd_filestat_set_size(__wasi_fd_t fd,\n                                           /**\n                                            * The desired file size.\n                               "
-    "             */\n                                           __wasi_filesize_t size)\n    __attribute__((__warn_unused_result__));\n/**\n * Adjust the timestamps of an open file or directory.\n * Note: This"
-    " is similar to `futimens` in POSIX.\n */\n__wasi_errno_t __wasi_fd_filestat_set_times(\n    __wasi_fd_t fd,\n    /**\n     * The desired values of the data access timestamp.\n     */\n    __wasi_timestamp_t "
-    "atim,\n    /**\n     * The desired values of the data modification timestamp.\n     */\n    __wasi_timestamp_t mtim,\n    /**\n     * A bitmask indicating which timestamps to adjust.\n     */\n    __wasi_fstf"
-    "lags_t fst_flags) __attribute__((__warn_unused_result__));\n/**\n * Read from a file descriptor, without using and updating the file descriptor's\n * offset. Note: This is similar to `preadv` in POSIX.\n "
-    "* @return\n * The number of bytes read.\n */\n__wasi_errno_t\n__wasi_fd_pread(__wasi_fd_t fd,\n                /**\n                 * List of scatter/gather vectors in which to store data.\n                "
-    " */\n                const __wasi_iovec_t *iovs,\n                /**\n                 * The length of the array pointed to by `iovs`.\n                 */\n                size_t iovs_len,\n              "
-    "  /**\n                 * The offset within the file at which to read.\n                 */\n                __wasi_filesize_t offset, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));"
-    "\n/**\n * Return a description of the given preopened file descriptor.\n * @return\n * The buffer where the description is stored.\n */\n__wasi_errno_t __wasi_fd_prestat_get(__wasi_fd_t fd, __wasi_prestat_t"
-    " *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Return a description of the given preopened file descriptor.\n */\n__wasi_errno_t __wasi_fd_prestat_dir_name(\n    __wasi_fd_t fd,\n    /**\n "
-    "    * A buffer into which to write the preopened directory name.\n     */\n    uint8_t *path, __wasi_size_t path_len)\n    __attribute__((__warn_unused_result__));\n/**\n * Write to a file descriptor, with"
-    "out using and updating the file descriptor's\n * offset. Note: This is similar to `pwritev` in POSIX.\n * @return\n * The number of bytes written.\n */\n__wasi_errno_t\n__wasi_fd_pwrite(__wasi_fd_t fd,\n    "
-    "             /**\n                  * List of scatter/gather vectors from which to retrieve data.\n                  */\n                 const __wasi_ciovec_t *iovs,\n                 /**\n               "
-    "   * The length of the array pointed to by `iovs`.\n                  */\n                 size_t iovs_len,\n                 /**\n                  * The offset within the file at which to write.\n       "
-    "           */\n                 __wasi_filesize_t offset, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Read from a file descriptor.\n * Note: This is similar to `readv` in"
-    " POSIX.\n * @return\n * The number of bytes read.\n */\n__wasi_errno_t\n__wasi_fd_read(__wasi_fd_t fd,\n               /**\n                * List of scatter/gather vectors to which to store data.\n          "
-    "      */\n               const __wasi_iovec_t *iovs,\n               /**\n                * The length of the array pointed to by `iovs`.\n                */\n               size_t iovs_len, __wasi_size_t "
-    "*retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Read directory entries from a directory.\n * When successful, the contents of the output buffer consist of a sequence of\n * directory entri"
-    "es. Each directory entry consists of a `dirent` object,\n * followed by `dirent::d_namlen` bytes holding the name of the directory\n * entry.\n * This function fills the output buffer as much as possible"
-    ", potentially\n * truncating the last directory entry. This allows the caller to grow its\n * read buffer size in case it's too small to fit a single large directory\n * entry, or skip the oversized dire"
-    "ctory entry.\n * @return\n * The number of bytes stored in the read buffer. If less than the size of the\n * read buffer, the end of the directory has been reached.\n */\n__wasi_errno_t\n__wasi_fd_readdir(_"
-    "_wasi_fd_t fd,\n                  /**\n                   * The buffer where directory entries are stored\n                   */\n                  uint8_t *buf, __wasi_size_t buf_len,\n                  /"
-    "**\n                   * The location within the directory to start reading\n                   */\n                  __wasi_dircookie_t cookie, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_r"
-    "esult__));\n/**\n * Atomically replace a file descriptor by renumbering another file descriptor.\n * Due to the strong focus on thread safety, this environment does not provide\n * a mechanism to duplicat"
-    "e or renumber a file descriptor to an arbitrary\n * number, like `dup2()`. This would be prone to race conditions, as an actual\n * file descriptor with the same number could be allocated by a different"
-    "\n * thread at the same time.\n * This function provides a way to atomically renumber file descriptors, which\n * would disappear if `dup2()` were to be removed entirely.\n */\n__wasi_errno_t __wasi_fd_ren"
-    "umber(__wasi_fd_t fd,\n                                  /**\n                                   * The file descriptor to overwrite.\n                                   */\n                               "
-    "   __wasi_fd_t to)\n    __attribute__((__warn_unused_result__));\n/**\n * Move the offset of a file descriptor.\n * Note: This is similar to `lseek` in POSIX.\n * @return\n * The new offset of the file desc"
-    "riptor, relative to the start of the file.\n */\n__wasi_errno_t __wasi_fd_seek(__wasi_fd_t fd,\n                              /**\n                               * The number of bytes to move.\n           "
-    "                    */\n                              __wasi_filedelta_t offset,\n                              /**\n                               * The base from which the offset is relative.\n         "
-    "                      */\n                              __wasi_whence_t whence,\n                              __wasi_filesize_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Synchronize"
-    " the data and metadata of a file to disk.\n * Note: This is similar to `fsync` in POSIX.\n */\n__wasi_errno_t __wasi_fd_sync(__wasi_fd_t fd)\n    __attribute__((__warn_unused_result__));\n/**\n * Return the"
-    " current offset of a file descriptor.\n * Note: This is similar to `lseek(fd, 0, SEEK_CUR)` in POSIX.\n * @return\n * The current offset of the file descriptor, relative to the start of the file.\n */\n__w"
-    "asi_errno_t __wasi_fd_tell(__wasi_fd_t fd, __wasi_filesize_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Write to a file descriptor.\n * Note: This is similar to `writev` in POSIX.\n *"
-    "/\n__wasi_errno_t\n__wasi_fd_write(__wasi_fd_t fd,\n                /**\n                 * List of scatter/gather vectors from which to retrieve data.\n                 */\n                const __wasi_cio"
-    "vec_t *iovs,\n                /**\n                 * The length of the array pointed to by `iovs`.\n                 */\n                size_t iovs_len, __wasi_size_t *retptr0)\n    __attribute__((__warn"
-    "_unused_result__));\n/**\n * Create a directory.\n * Note: This is similar to `mkdirat` in POSIX.\n */\n__wasi_errno_t\n__wasi_path_create_directory(__wasi_fd_t fd,\n                             /**\n        "
-    "                      * The path at which to create the directory.\n                              */\n                             const char *path)\n    __attribute__((__warn_unused_result__));\n/**\n * R"
-    "eturn the attributes of a file or directory.\n * Note: This is similar to `stat` in POSIX.\n * @return\n * The buffer where the file's attributes are stored.\n */\n__wasi_errno_t __wasi_path_filestat_get(\n"
-    "    __wasi_fd_t fd,\n    /**\n     * Flags determining the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t flags,\n    /**\n     * The path of the file or directory to inspect.\n     *"
-    "/\n    const char *path, __wasi_filestat_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Adjust the timestamps of a file or directory.\n * Note: This is similar to `utimensat` in POSIX.\n"
-    " */\n__wasi_errno_t __wasi_path_filestat_set_times(\n    __wasi_fd_t fd,\n    /**\n     * Flags determining the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t flags,\n    /**\n     * T"
-    "he path of the file or directory to operate on.\n     */\n    const char *path,\n    /**\n     * The desired values of the data access timestamp.\n     */\n    __wasi_timestamp_t atim,\n    /**\n     * The de"
-    "sired values of the data modification timestamp.\n     */\n    __wasi_timestamp_t mtim,\n    /**\n     * A bitmask indicating which timestamps to adjust.\n     */\n    __wasi_fstflags_t fst_flags) __attribu"
-    "te__((__warn_unused_result__));\n/**\n * Create a hard link.\n * Note: This is similar to `linkat` in POSIX.\n */\n__wasi_errno_t __wasi_path_link(\n    __wasi_fd_t old_fd,\n    /**\n     * Flags determining "
-    "the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t old_flags,\n    /**\n     * The source path from which to link.\n     */\n    const char *old_path,\n    /**\n     * The working dire"
-    "ctory at which the resolution of the new path starts.\n     */\n    __wasi_fd_t new_fd,\n    /**\n     * The destination path at which to create the hard link.\n     */\n    const char *new_path) __attribut"
-    "e__((__warn_unused_result__));\n/**\n * Open a file or directory.\n * The returned file descriptor is not guaranteed to be the lowest-numbered\n * file descriptor not currently open; it is randomized to p"
-    "revent\n * applications from depending on making assumptions about indexes, since this\n * is error-prone in multi-threaded contexts. The returned file descriptor is\n * guaranteed to be less than 2**31."
-    "\n * Note: This is similar to `openat` in POSIX.\n * @return\n * The file descriptor of the file that has been opened.\n */\n__wasi_errno_t __wasi_path_open(\n    __wasi_fd_t fd,\n    /**\n     * Flags determ"
-    "ining the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t dirflags,\n    /**\n     * The relative path of the file or directory to open, relative to the\n     * `path_open::fd` direc"
-    "tory.\n     */\n    const char *path,\n    /**\n     * The method by which to open the file.\n     */\n    __wasi_oflags_t oflags,\n    /**\n     * The initial rights of the newly created file descriptor. The"
-    "\n     * implementation is allowed to return a file descriptor with fewer rights\n     * than specified, if and only if those rights do not apply to the type of\n     * file being opened.\n     * The *bas"
-    "e* rights are rights that will apply to operations using the file\n     * descriptor itself, while the *inheriting* rights are rights that apply to\n     * file descriptors derived from it.\n     */\n    "
-    "__wasi_rights_t fs_rights_base, __wasi_rights_t fs_rights_inheriting,\n    __wasi_fdflags_t fdflags, __wasi_fd_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Read the contents of a sym"
-    "bolic link.\n * Note: This is similar to `readlinkat` in POSIX.\n * @return\n * The number of bytes placed in the buffer.\n */\n__wasi_errno_t __wasi_path_readlink(\n    __wasi_fd_t fd,\n    /**\n     * The p"
-    "ath of the symbolic link from which to read.\n     */\n    const char *path,\n    /**\n     * The buffer to which to write the contents of the symbolic link.\n     */\n    uint8_t *buf, __wasi_size_t buf_le"
-    "n, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Remove a directory.\n * Return `errno::notempty` if the directory is not empty.\n * Note: This is similar to `unlinkat(fd, "
-    "path, AT_REMOVEDIR)` in POSIX.\n */\n__wasi_errno_t\n__wasi_path_remove_directory(__wasi_fd_t fd,\n                             /**\n                              * The path to a directory to remove.\n     "
-    "                         */\n                             const char *path)\n    __attribute__((__warn_unused_result__));\n/**\n * Rename a file or directory.\n * Note: This is similar to `renameat` in POS"
-    "IX.\n */\n__wasi_errno_t __wasi_path_rename(\n    __wasi_fd_t fd,\n    /**\n     * The source path of the file or directory to rename.\n     */\n    const char *old_path,\n    /**\n     * The working directory"
-    " at which the resolution of the new path starts.\n     */\n    __wasi_fd_t new_fd,\n    /**\n     * The destination path to which to rename the file or directory.\n     */\n    const char *new_path) __attri"
-    "bute__((__warn_unused_result__));\n/**\n * Create a symbolic link.\n * Note: This is similar to `symlinkat` in POSIX.\n */\n__wasi_errno_t __wasi_path_symlink(\n    /**\n     * The contents of the symbolic l"
-    "ink.\n     */\n    const char *old_path, __wasi_fd_t fd,\n    /**\n     * The destination path at which to create the symbolic link.\n     */\n    const char *new_path) __attribute__((__warn_unused_result__"
-    "));\n/**\n * Unlink a file.\n * Return `errno::isdir` if the path refers to a directory.\n * Note: This is similar to `unlinkat(fd, path, 0)` in POSIX.\n */\n__wasi_errno_t __wasi_path_unlink_file(__wasi_fd"
-    "_t fd,\n                                       /**\n                                        * The path to a file to unlink.\n                                        */\n                                   "
-    "    const char *path)\n    __attribute__((__warn_unused_result__));\n/**\n * Concurrently poll for the occurrence of a set of events.\n * @return\n * The number of events stored.\n */\n__wasi_errno_t __wasi_"
-    "poll_oneoff(\n    /**\n     * The events to which to subscribe.\n     */\n    const __wasi_subscription_t *in,\n    /**\n     * The events that have occurred.\n     */\n    __wasi_event_t *out,\n    /**\n     *"
-    " Both the number of subscriptions and events.\n     */\n    __wasi_size_t nsubscriptions, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Terminate the process normally. An e"
-    "xit code of 0 indicates successful\n * termination of the program. The meanings of other values is dependent on\n * the environment.\n */\n_Noreturn void __wasi_proc_exit(\n    /**\n     * The exit code ret"
-    "urned by the process.\n     */\n    __wasi_exitcode_t rval);\n/**\n * Temporarily yield execution of the calling thread.\n * Note: This is similar to `sched_yield` in POSIX.\n */\n__wasi_errno_t __wasi_sched"
-    "_yield(void) __attribute__((__warn_unused_result__));\n/**\n * Write high-quality random data into a buffer.\n * This function blocks when the implementation is unable to immediately\n * provide sufficien"
-    "t high-quality random data.\n * This function may execute slowly, so when large mounts of random data are\n * required, it's advisable to use this function to seed a pseudo-random\n * number generator, r"
-    "ather than to provide the random data directly.\n */\n__wasi_errno_t __wasi_random_get(\n    /**\n     * The buffer to fill with random data.\n     */\n    uint8_t *buf, __wasi_size_t buf_len)\n    __attribu"
-    "te__((__warn_unused_result__));\n/**\n * Accept a new incoming connection.\n * Note: This is similar to `accept` in POSIX.\n * @return\n * New socket connection\n */\n__wasi_errno_t __wasi_sock_accept(\n    /"
-    "**\n     * The listening socket.\n     */\n    __wasi_fd_t fd,\n    /**\n     * The desired values of the file descriptor flags.\n     */\n    __wasi_fdflags_t flags, __wasi_fd_t *retptr0)\n    __attribute__("
-    "(__warn_unused_result__));\n/**\n * Receive a message from a socket.\n * Note: This is similar to `recv` in POSIX, though it also supports reading\n * the data into multiple buffers in the manner of `read"
-    "v`.\n * @return\n * Number of bytes stored in ri_data and message flags.\n */\n__wasi_errno_t\n__wasi_sock_recv(__wasi_fd_t fd,\n                 /**\n                  * List of scatter/gather vectors to wh"
-    "ich to store data.\n                  */\n                 const __wasi_iovec_t *ri_data,\n                 /**\n                  * The length of the array pointed to by `ri_data`.\n                  */\n "
-    "                size_t ri_data_len,\n                 /**\n                  * Message flags.\n                  */\n                 __wasi_riflags_t ri_flags, __wasi_size_t *retptr0,\n                 __"
-    "wasi_roflags_t *retptr1)\n    __attribute__((__warn_unused_result__));\n/**\n * Send a message on a socket.\n * Note: This is similar to `send` in POSIX, though it also supports writing\n * the data from m"
-    "ultiple buffers in the manner of `writev`.\n * @return\n * Number of bytes transmitted.\n */\n__wasi_errno_t\n__wasi_sock_send(__wasi_fd_t fd,\n                 /**\n                  * List of scatter/gathe"
-    "r vectors to which to retrieve data\n                  */\n                 const __wasi_ciovec_t *si_data,\n                 /**\n                  * The length of the array pointed to by `si_data`.\n    "
-    "              */\n                 size_t si_data_len,\n                 /**\n                  * Message flags.\n                  */\n                 __wasi_siflags_t si_flags, __wasi_size_t *retptr0)\n "
-    "   __attribute__((__warn_unused_result__));\n/**\n * Shut down socket send and receive channels.\n * Note: This is similar to `shutdown` in POSIX.\n */\n__wasi_errno_t\n__wasi_sock_shutdown(__wasi_fd_t fd,\n"
-    "                     /**\n                      * Which channels on the socket to shut down.\n                      */\n                     __wasi_sdflags_t how)\n    __attribute__((__warn_unused_result_"
-    "_));\n/** @} */\n\n#ifdef _REENTRANT\n/**\n * Request a new thread to be created by the host.\n *\n * The host will create a new instance of the current module sharing its\n * memory, find an exported entry f"
-    "unction--`wasi_thread_start`--, and call the\n * entry function with `start_arg` in the new thread.\n *\n * @see https://github.com/WebAssembly/wasi-threads/#readme\n */\nint32_t __wasi_thread_spawn(\n    /"
-    "**\n     * A pointer to an opaque struct to be passed to the module's entry\n     * function.\n     */\n    void *start_arg) __attribute__((__warn_unused_result__));\n#endif\n\n#ifdef __cplusplus\n}\n#endif //"
-    " __cplusplus\n\n#endif // __wasip1__\n\n#endif // __wasi_wasip1_h\n";
+    "s the boundary holds a uint32_t where the original\n// header holds a pointer, and the caller truncates on the way in.\n_Static_assert(_Alignof(void *) == __SIZEOF_POINTER__, \"non-wasi data layout\");\n\n#"
+    "ifdef __cplusplus\nextern \"C\" {\n#endif\n\n// TODO: Encoding this in witx.\n#define __WASI_DIRCOOKIE_START (UINT64_C(0))\n// Four bytes by the ABI's own definition, not by the C data model's: a size_t is\n//"
+    " the pointer width here (eight, see above), and the structures that cross the\n// boundary still hold four-byte lengths.\ntypedef uint32_t __wasi_size_t;\n\n_Static_assert(sizeof(__wasi_size_t) == 4, \"wit"
+    "x calculated size\");\n_Static_assert(_Alignof(__wasi_size_t) == 4, \"witx calculated align\");\n\n/**\n * Non-negative file size or length of a region within a file.\n */\ntypedef uint64_t __wasi_filesize_t;\n"
+    "\n_Static_assert(sizeof(__wasi_filesize_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_filesize_t) == 8, \"witx calculated align\");\n\n/**\n * Timestamp in nanoseconds.\n */\ntypedef uint64"
+    "_t __wasi_timestamp_t;\n\n_Static_assert(sizeof(__wasi_timestamp_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_timestamp_t) == 8, \"witx calculated align\");\n\n/**\n * Identifiers for clo"
+    "cks.\n */\ntypedef uint32_t __wasi_clockid_t;\n\n/**\n * The clock measuring real time. Time value zero corresponds with\n * 1970-01-01T00:00:00Z.\n */\n#define __WASI_CLOCKID_REALTIME (UINT32_C(0))\n\n/**\n * T"
+    "he store-wide monotonic clock, which is defined as a clock measuring\n * real time, whose value cannot be adjusted and which cannot have negative\n * clock jumps. The epoch of this clock is undefined. T"
+    "he absolute time\n * value of this clock therefore has no meaning.\n */\n#define __WASI_CLOCKID_MONOTONIC (UINT32_C(1))\n\n/**\n * The CPU-time clock associated with the current process.\n */\n#define __WASI_"
+    "CLOCKID_PROCESS_CPUTIME_ID (UINT32_C(2))\n\n/**\n * The CPU-time clock associated with the current thread.\n */\n#define __WASI_CLOCKID_THREAD_CPUTIME_ID (UINT32_C(3))\n\n_Static_assert(sizeof(__wasi_clockid"
+    "_t) == 4, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_clockid_t) == 4, \"witx calculated align\");\n\n/**\n * Error codes returned by functions.\n * Not all of these error codes are returned by "
+    "the functions provided by this\n * API; some are used in higher-level library layers, and others are provided\n * merely for alignment with POSIX.\n */\ntypedef uint16_t __wasi_errno_t;\n\n/**\n * No error o"
+    "ccurred. System call completed successfully.\n */\n#define __WASI_ERRNO_SUCCESS (UINT16_C(0))\n\n/**\n * Argument list too long.\n */\n#define __WASI_ERRNO_2BIG (UINT16_C(1))\n\n/**\n * Permission denied.\n */\n#"
+    "define __WASI_ERRNO_ACCES (UINT16_C(2))\n\n/**\n * Address in use.\n */\n#define __WASI_ERRNO_ADDRINUSE (UINT16_C(3))\n\n/**\n * Address not available.\n */\n#define __WASI_ERRNO_ADDRNOTAVAIL (UINT16_C(4))\n\n/**"
+    "\n * Address family not supported.\n */\n#define __WASI_ERRNO_AFNOSUPPORT (UINT16_C(5))\n\n/**\n * Resource unavailable, or operation would block.\n */\n#define __WASI_ERRNO_AGAIN (UINT16_C(6))\n\n/**\n * Connec"
+    "tion already in progress.\n */\n#define __WASI_ERRNO_ALREADY (UINT16_C(7))\n\n/**\n * Bad file descriptor.\n */\n#define __WASI_ERRNO_BADF (UINT16_C(8))\n\n/**\n * Bad message.\n */\n#define __WASI_ERRNO_BADMSG ("
+    "UINT16_C(9))\n\n/**\n * Device or resource busy.\n */\n#define __WASI_ERRNO_BUSY (UINT16_C(10))\n\n/**\n * Operation canceled.\n */\n#define __WASI_ERRNO_CANCELED (UINT16_C(11))\n\n/**\n * No child processes.\n */\n"
+    "#define __WASI_ERRNO_CHILD (UINT16_C(12))\n\n/**\n * Connection aborted.\n */\n#define __WASI_ERRNO_CONNABORTED (UINT16_C(13))\n\n/**\n * Connection refused.\n */\n#define __WASI_ERRNO_CONNREFUSED (UINT16_C(14)"
+    ")\n\n/**\n * Connection reset.\n */\n#define __WASI_ERRNO_CONNRESET (UINT16_C(15))\n\n/**\n * Resource deadlock would occur.\n */\n#define __WASI_ERRNO_DEADLK (UINT16_C(16))\n\n/**\n * Destination address required"
+    ".\n */\n#define __WASI_ERRNO_DESTADDRREQ (UINT16_C(17))\n\n/**\n * Mathematics argument out of domain of function.\n */\n#define __WASI_ERRNO_DOM (UINT16_C(18))\n\n/**\n * Reserved.\n */\n#define __WASI_ERRNO_DQU"
+    "OT (UINT16_C(19))\n\n/**\n * File exists.\n */\n#define __WASI_ERRNO_EXIST (UINT16_C(20))\n\n/**\n * Bad address.\n */\n#define __WASI_ERRNO_FAULT (UINT16_C(21))\n\n/**\n * File too large.\n */\n#define __WASI_ERRNO"
+    "_FBIG (UINT16_C(22))\n\n/**\n * Host is unreachable.\n */\n#define __WASI_ERRNO_HOSTUNREACH (UINT16_C(23))\n\n/**\n * Identifier removed.\n */\n#define __WASI_ERRNO_IDRM (UINT16_C(24))\n\n/**\n * Illegal byte sequ"
+    "ence.\n */\n#define __WASI_ERRNO_ILSEQ (UINT16_C(25))\n\n/**\n * Operation in progress.\n */\n#define __WASI_ERRNO_INPROGRESS (UINT16_C(26))\n\n/**\n * Interrupted function.\n */\n#define __WASI_ERRNO_INTR (UINT1"
+    "6_C(27))\n\n/**\n * Invalid argument.\n */\n#define __WASI_ERRNO_INVAL (UINT16_C(28))\n\n/**\n * I/O error.\n */\n#define __WASI_ERRNO_IO (UINT16_C(29))\n\n/**\n * Socket is connected.\n */\n#define __WASI_ERRNO_ISC"
+    "ONN (UINT16_C(30))\n\n/**\n * Is a directory.\n */\n#define __WASI_ERRNO_ISDIR (UINT16_C(31))\n\n/**\n * Too many levels of symbolic links.\n */\n#define __WASI_ERRNO_LOOP (UINT16_C(32))\n\n/**\n * File descriptor"
+    " value too large.\n */\n#define __WASI_ERRNO_MFILE (UINT16_C(33))\n\n/**\n * Too many links.\n */\n#define __WASI_ERRNO_MLINK (UINT16_C(34))\n\n/**\n * Message too large.\n */\n#define __WASI_ERRNO_MSGSIZE (UINT1"
+    "6_C(35))\n\n/**\n * Reserved.\n */\n#define __WASI_ERRNO_MULTIHOP (UINT16_C(36))\n\n/**\n * Filename too long.\n */\n#define __WASI_ERRNO_NAMETOOLONG (UINT16_C(37))\n\n/**\n * Network is down.\n */\n#define __WASI_E"
+    "RRNO_NETDOWN (UINT16_C(38))\n\n/**\n * Connection aborted by network.\n */\n#define __WASI_ERRNO_NETRESET (UINT16_C(39))\n\n/**\n * Network unreachable.\n */\n#define __WASI_ERRNO_NETUNREACH (UINT16_C(40))\n\n/**"
+    "\n * Too many files open in system.\n */\n#define __WASI_ERRNO_NFILE (UINT16_C(41))\n\n/**\n * No buffer space available.\n */\n#define __WASI_ERRNO_NOBUFS (UINT16_C(42))\n\n/**\n * No such device.\n */\n#define _"
+    "_WASI_ERRNO_NODEV (UINT16_C(43))\n\n/**\n * No such file or directory.\n */\n#define __WASI_ERRNO_NOENT (UINT16_C(44))\n\n/**\n * Executable file format error.\n */\n#define __WASI_ERRNO_NOEXEC (UINT16_C(45))\n\n"
+    "/**\n * No locks available.\n */\n#define __WASI_ERRNO_NOLCK (UINT16_C(46))\n\n/**\n * Reserved.\n */\n#define __WASI_ERRNO_NOLINK (UINT16_C(47))\n\n/**\n * Not enough space.\n */\n#define __WASI_ERRNO_NOMEM (UINT"
+    "16_C(48))\n\n/**\n * No message of the desired type.\n */\n#define __WASI_ERRNO_NOMSG (UINT16_C(49))\n\n/**\n * Protocol not available.\n */\n#define __WASI_ERRNO_NOPROTOOPT (UINT16_C(50))\n\n/**\n * No space left"
+    " on device.\n */\n#define __WASI_ERRNO_NOSPC (UINT16_C(51))\n\n/**\n * Function not supported.\n */\n#define __WASI_ERRNO_NOSYS (UINT16_C(52))\n\n/**\n * The socket is not connected.\n */\n#define __WASI_ERRNO_NO"
+    "TCONN (UINT16_C(53))\n\n/**\n * Not a directory or a symbolic link to a directory.\n */\n#define __WASI_ERRNO_NOTDIR (UINT16_C(54))\n\n/**\n * Directory not empty.\n */\n#define __WASI_ERRNO_NOTEMPTY (UINT16_C("
+    "55))\n\n/**\n * State not recoverable.\n */\n#define __WASI_ERRNO_NOTRECOVERABLE (UINT16_C(56))\n\n/**\n * Not a socket.\n */\n#define __WASI_ERRNO_NOTSOCK (UINT16_C(57))\n\n/**\n * Not supported, or operation not"
+    " supported on socket.\n */\n#define __WASI_ERRNO_NOTSUP (UINT16_C(58))\n\n/**\n * Inappropriate I/O control operation.\n */\n#define __WASI_ERRNO_NOTTY (UINT16_C(59))\n\n/**\n * No such device or address.\n */\n#"
+    "define __WASI_ERRNO_NXIO (UINT16_C(60))\n\n/**\n * Value too large to be stored in data type.\n */\n#define __WASI_ERRNO_OVERFLOW (UINT16_C(61))\n\n/**\n * Previous owner died.\n */\n#define __WASI_ERRNO_OWNERD"
+    "EAD (UINT16_C(62))\n\n/**\n * Operation not permitted.\n */\n#define __WASI_ERRNO_PERM (UINT16_C(63))\n\n/**\n * Broken pipe.\n */\n#define __WASI_ERRNO_PIPE (UINT16_C(64))\n\n/**\n * Protocol error.\n */\n#define _"
+    "_WASI_ERRNO_PROTO (UINT16_C(65))\n\n/**\n * Protocol not supported.\n */\n#define __WASI_ERRNO_PROTONOSUPPORT (UINT16_C(66))\n\n/**\n * Protocol wrong type for socket.\n */\n#define __WASI_ERRNO_PROTOTYPE (UINT"
+    "16_C(67))\n\n/**\n * Result too large.\n */\n#define __WASI_ERRNO_RANGE (UINT16_C(68))\n\n/**\n * Read-only file system.\n */\n#define __WASI_ERRNO_ROFS (UINT16_C(69))\n\n/**\n * Invalid seek.\n */\n#define __WASI_E"
+    "RRNO_SPIPE (UINT16_C(70))\n\n/**\n * No such process.\n */\n#define __WASI_ERRNO_SRCH (UINT16_C(71))\n\n/**\n * Reserved.\n */\n#define __WASI_ERRNO_STALE (UINT16_C(72))\n\n/**\n * Connection timed out.\n */\n#defin"
+    "e __WASI_ERRNO_TIMEDOUT (UINT16_C(73))\n\n/**\n * Text file busy.\n */\n#define __WASI_ERRNO_TXTBSY (UINT16_C(74))\n\n/**\n * Cross-device link.\n */\n#define __WASI_ERRNO_XDEV (UINT16_C(75))\n\n/**\n * Extension:"
+    " Capabilities insufficient.\n */\n#define __WASI_ERRNO_NOTCAPABLE (UINT16_C(76))\n\n_Static_assert(sizeof(__wasi_errno_t) == 2, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_errno_t) == 2, \"witx"
+    " calculated align\");\n\n/**\n * File descriptor rights, determining which actions may be performed.\n */\ntypedef uint64_t __wasi_rights_t;\n\n/**\n * The right to invoke `fd_datasync`.\n * If `path_open` is s"
+    "et, includes the right to invoke\n * `path_open` with `fdflags::dsync`.\n */\n#define __WASI_RIGHTS_FD_DATASYNC ((__wasi_rights_t)(1 << 0))\n\n/**\n * The right to invoke `fd_read` and `sock_recv`.\n * If `r"
+    "ights::fd_seek` is set, includes the right to invoke `fd_pread`.\n */\n#define __WASI_RIGHTS_FD_READ ((__wasi_rights_t)(1 << 1))\n\n/**\n * The right to invoke `fd_seek`. This flag implies `rights::fd_tell"
+    "`.\n */\n#define __WASI_RIGHTS_FD_SEEK ((__wasi_rights_t)(1 << 2))\n\n/**\n * The right to invoke `fd_fdstat_set_flags`.\n */\n#define __WASI_RIGHTS_FD_FDSTAT_SET_FLAGS ((__wasi_rights_t)(1 << 3))\n\n/**\n * Th"
+    "e right to invoke `fd_sync`.\n * If `path_open` is set, includes the right to invoke\n * `path_open` with `fdflags::rsync` and `fdflags::dsync`.\n */\n#define __WASI_RIGHTS_FD_SYNC ((__wasi_rights_t)(1 <<"
+    " 4))\n\n/**\n * The right to invoke `fd_seek` in such a way that the file offset\n * remains unaltered (i.e., `whence::cur` with offset zero), or to\n * invoke `fd_tell`.\n */\n#define __WASI_RIGHTS_FD_TELL "
+    "((__wasi_rights_t)(1 << 5))\n\n/**\n * The right to invoke `fd_write` and `sock_send`.\n * If `rights::fd_seek` is set, includes the right to invoke `fd_pwrite`.\n */\n#define __WASI_RIGHTS_FD_WRITE ((__was"
+    "i_rights_t)(1 << 6))\n\n/**\n * The right to invoke `fd_advise`.\n */\n#define __WASI_RIGHTS_FD_ADVISE ((__wasi_rights_t)(1 << 7))\n\n/**\n * The right to invoke `fd_allocate`.\n */\n#define __WASI_RIGHTS_FD_AL"
+    "LOCATE ((__wasi_rights_t)(1 << 8))\n\n/**\n * The right to invoke `path_create_directory`.\n */\n#define __WASI_RIGHTS_PATH_CREATE_DIRECTORY ((__wasi_rights_t)(1 << 9))\n\n/**\n * If `path_open` is set, the r"
+    "ight to invoke `path_open` with `oflags::creat`.\n */\n#define __WASI_RIGHTS_PATH_CREATE_FILE ((__wasi_rights_t)(1 << 10))\n\n/**\n * The right to invoke `path_link` with the file descriptor as the\n * sour"
+    "ce directory.\n */\n#define __WASI_RIGHTS_PATH_LINK_SOURCE ((__wasi_rights_t)(1 << 11))\n\n/**\n * The right to invoke `path_link` with the file descriptor as the\n * target directory.\n */\n#define __WASI_RI"
+    "GHTS_PATH_LINK_TARGET ((__wasi_rights_t)(1 << 12))\n\n/**\n * The right to invoke `path_open`.\n */\n#define __WASI_RIGHTS_PATH_OPEN ((__wasi_rights_t)(1 << 13))\n\n/**\n * The right to invoke `fd_readdir`.\n "
+    "*/\n#define __WASI_RIGHTS_FD_READDIR ((__wasi_rights_t)(1 << 14))\n\n/**\n * The right to invoke `path_readlink`.\n */\n#define __WASI_RIGHTS_PATH_READLINK ((__wasi_rights_t)(1 << 15))\n\n/**\n * The right to "
+    "invoke `path_rename` with the file descriptor as the source\n * directory.\n */\n#define __WASI_RIGHTS_PATH_RENAME_SOURCE ((__wasi_rights_t)(1 << 16))\n\n/**\n * The right to invoke `path_rename` with the f"
+    "ile descriptor as the target\n * directory.\n */\n#define __WASI_RIGHTS_PATH_RENAME_TARGET ((__wasi_rights_t)(1 << 17))\n\n/**\n * The right to invoke `path_filestat_get`.\n */\n#define __WASI_RIGHTS_PATH_FIL"
+    "ESTAT_GET ((__wasi_rights_t)(1 << 18))\n\n/**\n * The right to change a file's size (there is no `path_filestat_set_size`).\n * If `path_open` is set, includes the right to invoke `path_open` with\n * `ofl"
+    "ags::trunc`.\n */\n#define __WASI_RIGHTS_PATH_FILESTAT_SET_SIZE ((__wasi_rights_t)(1 << 19))\n\n/**\n * The right to invoke `path_filestat_set_times`.\n */\n#define __WASI_RIGHTS_PATH_FILESTAT_SET_TIMES ((__"
+    "wasi_rights_t)(1 << 20))\n\n/**\n * The right to invoke `fd_filestat_get`.\n */\n#define __WASI_RIGHTS_FD_FILESTAT_GET ((__wasi_rights_t)(1 << 21))\n\n/**\n * The right to invoke `fd_filestat_set_size`.\n */\n#"
+    "define __WASI_RIGHTS_FD_FILESTAT_SET_SIZE ((__wasi_rights_t)(1 << 22))\n\n/**\n * The right to invoke `fd_filestat_set_times`.\n */\n#define __WASI_RIGHTS_FD_FILESTAT_SET_TIMES ((__wasi_rights_t)(1 << 23))"
+    "\n\n/**\n * The right to invoke `path_symlink`.\n */\n#define __WASI_RIGHTS_PATH_SYMLINK ((__wasi_rights_t)(1 << 24))\n\n/**\n * The right to invoke `path_remove_directory`.\n */\n#define __WASI_RIGHTS_PATH_REM"
+    "OVE_DIRECTORY ((__wasi_rights_t)(1 << 25))\n\n/**\n * The right to invoke `path_unlink_file`.\n */\n#define __WASI_RIGHTS_PATH_UNLINK_FILE ((__wasi_rights_t)(1 << 26))\n\n/**\n * If `rights::fd_read` is set, "
+    "includes the right to invoke `poll_oneoff` to\n * subscribe to `eventtype::fd_read`. If `rights::fd_write` is set, includes the\n * right to invoke `poll_oneoff` to subscribe to `eventtype::fd_write`.\n "
+    "*/\n#define __WASI_RIGHTS_POLL_FD_READWRITE ((__wasi_rights_t)(1 << 27))\n\n/**\n * The right to invoke `sock_shutdown`.\n */\n#define __WASI_RIGHTS_SOCK_SHUTDOWN ((__wasi_rights_t)(1 << 28))\n\n/**\n * The ri"
+    "ght to invoke `sock_accept`.\n */\n#define __WASI_RIGHTS_SOCK_ACCEPT ((__wasi_rights_t)(1 << 29))\n\n/**\n * A file descriptor handle.\n */\ntypedef int __wasi_fd_t;\n\n_Static_assert(sizeof(__wasi_fd_t) == 4,"
+    " \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_fd_t) == 4, \"witx calculated align\");\n\n/**\n * A region of memory for scatter/gather reads.\n */\ntypedef struct __wasi_iovec_t {\n  /**\n   * The a"
+    "ddress of the buffer to be filled. Four bytes wide: this structure is\n   * read by the host, and the ABI spells an address as a 32-bit number.\n   */\n  uint32_t buf;\n\n  /**\n   * The length of the buffe"
+    "r to be filled.\n   */\n  __wasi_size_t buf_len;\n\n} __wasi_iovec_t;\n\n_Static_assert(sizeof(__wasi_iovec_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_iovec_t) == 4, \"witx calculated a"
+    "lign\");\n_Static_assert(offsetof(__wasi_iovec_t, buf) == 0, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_iovec_t, buf_len) == 4,\n               \"witx calculated offset\");\n\n/**\n * A region "
+    "of memory for scatter/gather writes.\n */\ntypedef struct __wasi_ciovec_t {\n  /**\n   * The address of the buffer to be written. Four bytes wide, for the same reason\n   * as in __wasi_iovec_t.\n   */\n  ui"
+    "nt32_t buf;\n\n  /**\n   * The length of the buffer to be written.\n   */\n  __wasi_size_t buf_len;\n\n} __wasi_ciovec_t;\n\n_Static_assert(sizeof(__wasi_ciovec_t) == 8, \"witx calculated size\");\n_Static_assert"
+    "(_Alignof(__wasi_ciovec_t) == 4, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_ciovec_t, buf) == 0, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_ciovec_t, buf_len) == 4,\n      "
+    "         \"witx calculated offset\");\n\n/**\n * Relative offset within a file.\n */\ntypedef int64_t __wasi_filedelta_t;\n\n_Static_assert(sizeof(__wasi_filedelta_t) == 8, \"witx calculated size\");\n_Static_ass"
+    "ert(_Alignof(__wasi_filedelta_t) == 8, \"witx calculated align\");\n\n/**\n * The position relative to which to set the offset of the file descriptor.\n */\ntypedef uint8_t __wasi_whence_t;\n\n/**\n * Seek rela"
+    "tive to start-of-file.\n */\n#define __WASI_WHENCE_SET (UINT8_C(0))\n\n/**\n * Seek relative to current position.\n */\n#define __WASI_WHENCE_CUR (UINT8_C(1))\n\n/**\n * Seek relative to end-of-file.\n */\n#defin"
+    "e __WASI_WHENCE_END (UINT8_C(2))\n\n_Static_assert(sizeof(__wasi_whence_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_whence_t) == 1, \"witx calculated align\");\n\n/**\n * A reference to "
+    "the offset of a directory entry.\n *\n * The value 0 signifies the start of the directory.\n */\ntypedef uint64_t __wasi_dircookie_t;\n\n_Static_assert(sizeof(__wasi_dircookie_t) == 8, \"witx calculated size"
+    "\");\n_Static_assert(_Alignof(__wasi_dircookie_t) == 8, \"witx calculated align\");\n\n/**\n * The type for the `dirent::d_namlen` field of `dirent` struct.\n */\ntypedef uint32_t __wasi_dirnamlen_t;\n\n_Static_"
+    "assert(sizeof(__wasi_dirnamlen_t) == 4, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_dirnamlen_t) == 4, \"witx calculated align\");\n\n/**\n * File serial number that is unique within its file s"
+    "ystem.\n */\ntypedef uint64_t __wasi_inode_t;\n\n_Static_assert(sizeof(__wasi_inode_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_inode_t) == 8, \"witx calculated align\");\n\n/**\n * The ty"
+    "pe of a file descriptor or file.\n */\ntypedef uint8_t __wasi_filetype_t;\n\n/**\n * The type of the file descriptor or file is unknown or is different from any\n * of the other types specified.\n */\n#define"
+    " __WASI_FILETYPE_UNKNOWN (UINT8_C(0))\n\n/**\n * The file descriptor or file refers to a block device inode.\n */\n#define __WASI_FILETYPE_BLOCK_DEVICE (UINT8_C(1))\n\n/**\n * The file descriptor or file refe"
+    "rs to a character device inode.\n */\n#define __WASI_FILETYPE_CHARACTER_DEVICE (UINT8_C(2))\n\n/**\n * The file descriptor or file refers to a directory inode.\n */\n#define __WASI_FILETYPE_DIRECTORY (UINT8_"
+    "C(3))\n\n/**\n * The file descriptor or file refers to a regular file inode.\n */\n#define __WASI_FILETYPE_REGULAR_FILE (UINT8_C(4))\n\n/**\n * The file descriptor or file refers to a datagram socket.\n */\n#de"
+    "fine __WASI_FILETYPE_SOCKET_DGRAM (UINT8_C(5))\n\n/**\n * The file descriptor or file refers to a byte-stream socket.\n */\n#define __WASI_FILETYPE_SOCKET_STREAM (UINT8_C(6))\n\n/**\n * The file refers to a s"
+    "ymbolic link inode.\n */\n#define __WASI_FILETYPE_SYMBOLIC_LINK (UINT8_C(7))\n\n_Static_assert(sizeof(__wasi_filetype_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_filetype_t) == 1, \"wi"
+    "tx calculated align\");\n\n/**\n * A directory entry.\n */\ntypedef struct __wasi_dirent_t {\n  /**\n   * The offset of the next directory entry stored in this directory.\n   */\n  __wasi_dircookie_t d_next;\n\n "
+    " /**\n   * The serial number of the file referred to by this directory entry.\n   */\n  __wasi_inode_t d_ino;\n\n  /**\n   * The length of the name of the directory entry.\n   */\n  __wasi_dirnamlen_t d_namle"
+    "n;\n\n  /**\n   * The type of the file referred to by this directory entry.\n   */\n  __wasi_filetype_t d_type;\n\n} __wasi_dirent_t;\n\n_Static_assert(sizeof(__wasi_dirent_t) == 24, \"witx calculated size\");\n_"
+    "Static_assert(_Alignof(__wasi_dirent_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_dirent_t, d_next) == 0,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_"
+    "dirent_t, d_ino) == 8, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_dirent_t, d_namlen) == 16,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_dirent_t, d_type) ="
+    "= 20,\n               \"witx calculated offset\");\n\n/**\n * File or memory access pattern advisory information.\n */\ntypedef uint8_t __wasi_advice_t;\n\n/**\n * The application has no advice to give on its be"
+    "havior with respect to the\n * specified data.\n */\n#define __WASI_ADVICE_NORMAL (UINT8_C(0))\n\n/**\n * The application expects to access the specified data sequentially from lower\n * offsets to higher of"
+    "fsets.\n */\n#define __WASI_ADVICE_SEQUENTIAL (UINT8_C(1))\n\n/**\n * The application expects to access the specified data in a random order.\n */\n#define __WASI_ADVICE_RANDOM (UINT8_C(2))\n\n/**\n * The appli"
+    "cation expects to access the specified data in the near future.\n */\n#define __WASI_ADVICE_WILLNEED (UINT8_C(3))\n\n/**\n * The application expects that it will not access the specified data in the\n * nea"
+    "r future.\n */\n#define __WASI_ADVICE_DONTNEED (UINT8_C(4))\n\n/**\n * The application expects to access the specified data once and then not reuse\n * it thereafter.\n */\n#define __WASI_ADVICE_NOREUSE (UINT"
+    "8_C(5))\n\n_Static_assert(sizeof(__wasi_advice_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_advice_t) == 1, \"witx calculated align\");\n\n/**\n * File descriptor flags.\n */\ntypedef uint1"
+    "6_t __wasi_fdflags_t;\n\n/**\n * Append mode: Data written to the file is always appended to the file's end.\n */\n#define __WASI_FDFLAGS_APPEND ((__wasi_fdflags_t)(1 << 0))\n\n/**\n * Write according to sync"
+    "hronized I/O data integrity completion. Only the data\n * stored in the file is synchronized.\n */\n#define __WASI_FDFLAGS_DSYNC ((__wasi_fdflags_t)(1 << 1))\n\n/**\n * Non-blocking mode.\n */\n#define __WASI"
+    "_FDFLAGS_NONBLOCK ((__wasi_fdflags_t)(1 << 2))\n\n/**\n * Synchronized read I/O operations.\n */\n#define __WASI_FDFLAGS_RSYNC ((__wasi_fdflags_t)(1 << 3))\n\n/**\n * Write according to synchronized I/O file "
+    "integrity completion. In\n * addition to synchronizing the data stored in the file, the implementation\n * may also synchronously update the file's metadata.\n */\n#define __WASI_FDFLAGS_SYNC ((__wasi_fdf"
+    "lags_t)(1 << 4))\n\n/**\n * File descriptor attributes.\n */\ntypedef struct __wasi_fdstat_t {\n  /**\n   * File type.\n   */\n  __wasi_filetype_t fs_filetype;\n\n  /**\n   * File descriptor flags.\n   */\n  __wasi"
+    "_fdflags_t fs_flags;\n\n  /**\n   * Rights that apply to this file descriptor.\n   */\n  __wasi_rights_t fs_rights_base;\n\n  /**\n   * Maximum set of rights that may be installed on new file descriptors that"
+    "\n   * are created through this file descriptor, e.g., through `path_open`.\n   */\n  __wasi_rights_t fs_rights_inheriting;\n\n} __wasi_fdstat_t;\n\n_Static_assert(sizeof(__wasi_fdstat_t) == 24, \"witx calcul"
+    "ated size\");\n_Static_assert(_Alignof(__wasi_fdstat_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_fdstat_t, fs_filetype) == 0,\n               \"witx calculated offset\");\n_Static_asse"
+    "rt(offsetof(__wasi_fdstat_t, fs_flags) == 2,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_fdstat_t, fs_rights_base) == 8,\n               \"witx calculated offset\");\n_Static_"
+    "assert(offsetof(__wasi_fdstat_t, fs_rights_inheriting) == 16,\n               \"witx calculated offset\");\n\n/**\n * Identifier for a device containing a file system. Can be used in combination\n * with `in"
+    "ode` to uniquely identify a file or directory in the filesystem.\n */\ntypedef uint64_t __wasi_device_t;\n\n_Static_assert(sizeof(__wasi_device_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__"
+    "wasi_device_t) == 8, \"witx calculated align\");\n\n/**\n * Which file time attributes to adjust.\n */\ntypedef uint16_t __wasi_fstflags_t;\n\n/**\n * Adjust the last data access timestamp to the value stored i"
+    "n\n * `filestat::atim`.\n */\n#define __WASI_FSTFLAGS_ATIM ((__wasi_fstflags_t)(1 << 0))\n\n/**\n * Adjust the last data access timestamp to the time of clock\n * `clockid::realtime`.\n */\n#define __WASI_FSTF"
+    "LAGS_ATIM_NOW ((__wasi_fstflags_t)(1 << 1))\n\n/**\n * Adjust the last data modification timestamp to the value stored in\n * `filestat::mtim`.\n */\n#define __WASI_FSTFLAGS_MTIM ((__wasi_fstflags_t)(1 << 2"
+    "))\n\n/**\n * Adjust the last data modification timestamp to the time of clock\n * `clockid::realtime`.\n */\n#define __WASI_FSTFLAGS_MTIM_NOW ((__wasi_fstflags_t)(1 << 3))\n\n/**\n * Flags determining the met"
+    "hod of how paths are resolved.\n */\ntypedef uint32_t __wasi_lookupflags_t;\n\n/**\n * As long as the resolved path corresponds to a symbolic link, it is expanded.\n */\n#define __WASI_LOOKUPFLAGS_SYMLINK_FO"
+    "LLOW ((__wasi_lookupflags_t)(1 << 0))\n\n/**\n * Open flags used by `path_open`.\n */\ntypedef uint16_t __wasi_oflags_t;\n\n/**\n * Create file if it does not exist.\n */\n#define __WASI_OFLAGS_CREAT ((__wasi_o"
+    "flags_t)(1 << 0))\n\n/**\n * Fail if not a directory.\n */\n#define __WASI_OFLAGS_DIRECTORY ((__wasi_oflags_t)(1 << 1))\n\n/**\n * Fail if file already exists.\n */\n#define __WASI_OFLAGS_EXCL ((__wasi_oflags_t"
+    ")(1 << 2))\n\n/**\n * Truncate file to size 0.\n */\n#define __WASI_OFLAGS_TRUNC ((__wasi_oflags_t)(1 << 3))\n\n/**\n * Number of hard links to an inode.\n */\ntypedef uint64_t __wasi_linkcount_t;\n\n_Static_asse"
+    "rt(sizeof(__wasi_linkcount_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_linkcount_t) == 8, \"witx calculated align\");\n\n/**\n * File attributes.\n */\ntypedef struct __wasi_filestat_t {"
+    "\n  /**\n   * Device ID of device containing the file.\n   */\n  __wasi_device_t dev;\n\n  /**\n   * File serial number.\n   */\n  __wasi_inode_t ino;\n\n  /**\n   * File type.\n   */\n  __wasi_filetype_t filetype;"
+    "\n\n  /**\n   * Number of hard links to the file.\n   */\n  __wasi_linkcount_t nlink;\n\n  /**\n   * For regular files, the file size in bytes. For symbolic links, the length\n   * in bytes of the pathname con"
+    "tained in the symbolic link.\n   */\n  __wasi_filesize_t size;\n\n  /**\n   * Last data access timestamp.\n   */\n  __wasi_timestamp_t atim;\n\n  /**\n   * Last data modification timestamp.\n   */\n  __wasi_times"
+    "tamp_t mtim;\n\n  /**\n   * Last file status change timestamp.\n   */\n  __wasi_timestamp_t ctim;\n\n} __wasi_filestat_t;\n\n_Static_assert(sizeof(__wasi_filestat_t) == 64, \"witx calculated size\");\n_Static_ass"
+    "ert(_Alignof(__wasi_filestat_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_filestat_t, dev) == 0, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, ino) == 8, \""
+    "witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, filetype) == 16,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, nlink) == 24,\n               "
+    "\"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, size) == 32,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, atim) == 40,\n               \"wit"
+    "x calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, mtim) == 48,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_filestat_t, ctim) == 56,\n               \"witx ca"
+    "lculated offset\");\n\n/**\n * User-provided value that may be attached to objects that is retained when\n * extracted from the implementation.\n */\ntypedef uint64_t __wasi_userdata_t;\n\n_Static_assert(sizeo"
+    "f(__wasi_userdata_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_userdata_t) == 8, \"witx calculated align\");\n\n/**\n * Type of a subscription to an event or its occurrence.\n */\ntypedef"
+    " uint8_t __wasi_eventtype_t;\n\n/**\n * The time value of clock `subscription_clock::id` has\n * reached timestamp `subscription_clock::timeout`.\n */\n#define __WASI_EVENTTYPE_CLOCK (UINT8_C(0))\n\n/**\n * Fi"
+    "le descriptor `subscription_fd_readwrite::file_descriptor` has data\n * available for reading. This event always triggers for regular files.\n */\n#define __WASI_EVENTTYPE_FD_READ (UINT8_C(1))\n\n/**\n * Fi"
+    "le descriptor `subscription_fd_readwrite::file_descriptor` has capacity\n * available for writing. This event always triggers for regular files.\n */\n#define __WASI_EVENTTYPE_FD_WRITE (UINT8_C(2))\n\n_Sta"
+    "tic_assert(sizeof(__wasi_eventtype_t) == 1, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_eventtype_t) == 1, \"witx calculated align\");\n\n/**\n * The state of the file descriptor subscribed to "
+    "with\n * `eventtype::fd_read` or `eventtype::fd_write`.\n */\ntypedef uint16_t __wasi_eventrwflags_t;\n\n/**\n * The peer of this socket has closed or disconnected.\n */\n#define __WASI_EVENTRWFLAGS_FD_READWR"
+    "ITE_HANGUP                                \\\n  ((__wasi_eventrwflags_t)(1 << 0))\n\n/**\n * The contents of an `event` when type is `eventtype::fd_read` or\n * `eventtype::fd_write`.\n */\ntypedef struct __w"
+    "asi_event_fd_readwrite_t {\n  /**\n   * The number of bytes available for reading or writing.\n   */\n  __wasi_filesize_t nbytes;\n\n  /**\n   * The state of the file descriptor.\n   */\n  __wasi_eventrwflags_"
+    "t flags;\n\n} __wasi_event_fd_readwrite_t;\n\n_Static_assert(sizeof(__wasi_event_fd_readwrite_t) == 16,\n               \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_event_fd_readwrite_t) == 8,\n "
+    "              \"witx calculated align\");\n_Static_assert(offsetof(__wasi_event_fd_readwrite_t, nbytes) == 0,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_event_fd_readwrite_t"
+    ", flags) == 8,\n               \"witx calculated offset\");\n\n/**\n * An event that occurred.\n */\ntypedef struct __wasi_event_t {\n  /**\n   * User-provided value that got attached to `subscription::userdata"
+    "`.\n   */\n  __wasi_userdata_t userdata;\n\n  /**\n   * If non-zero, an error that occurred while processing the subscription\n   * request.\n   */\n  __wasi_errno_t error;\n\n  /**\n   * The type of event that "
+    "occured\n   */\n  __wasi_eventtype_t type;\n\n  /**\n   * The contents of the event, if it is an `eventtype::fd_read` or\n   * `eventtype::fd_write`. `eventtype::clock` events ignore this field.\n   */\n  __w"
+    "asi_event_fd_readwrite_t fd_readwrite;\n\n} __wasi_event_t;\n\n_Static_assert(sizeof(__wasi_event_t) == 32, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_event_t) == 8, \"witx calculated align\");"
+    "\n_Static_assert(offsetof(__wasi_event_t, userdata) == 0,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_event_t, error) == 8, \"witx calculated offset\");\n_Static_assert(offset"
+    "of(__wasi_event_t, type) == 10, \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_event_t, fd_readwrite) == 16,\n               \"witx calculated offset\");\n\n/**\n * Flags determining how to inter"
+    "pret the timestamp provided in\n * `subscription_clock::timeout`.\n */\ntypedef uint16_t __wasi_subclockflags_t;\n\n/**\n * If set, treat the timestamp provided in\n * `subscription_clock::timeout` as an abs"
+    "olute timestamp of clock\n * `subscription_clock::id`. If clear, treat the timestamp\n * provided in `subscription_clock::timeout` relative to the\n * current time value of clock `subscription_clock::id`"
+    ".\n */\n#define __WASI_SUBCLOCKFLAGS_SUBSCRIPTION_CLOCK_ABSTIME                        \\\n  ((__wasi_subclockflags_t)(1 << 0))\n\n/**\n * The contents of a `subscription` when type is `eventtype::clock`.\n *"
+    "/\ntypedef struct __wasi_subscription_clock_t {\n  /**\n   * The clock against which to compare the timestamp.\n   */\n  __wasi_clockid_t id;\n\n  /**\n   * The absolute or relative timestamp.\n   */\n  __wasi_"
+    "timestamp_t timeout;\n\n  /**\n   * The amount of time that the implementation may wait additionally\n   * to coalesce with other events.\n   */\n  __wasi_timestamp_t precision;\n\n  /**\n   * Flags specifying"
+    " whether the timeout is absolute or relative\n   */\n  __wasi_subclockflags_t flags;\n\n} __wasi_subscription_clock_t;\n\n_Static_assert(sizeof(__wasi_subscription_clock_t) == 32,\n               \"witx calcu"
+    "lated size\");\n_Static_assert(_Alignof(__wasi_subscription_clock_t) == 8,\n               \"witx calculated align\");\n_Static_assert(offsetof(__wasi_subscription_clock_t, id) == 0,\n               \"witx ca"
+    "lculated offset\");\n_Static_assert(offsetof(__wasi_subscription_clock_t, timeout) == 8,\n               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_subscription_clock_t, precision) == 16,\n"
+    "               \"witx calculated offset\");\n_Static_assert(offsetof(__wasi_subscription_clock_t, flags) == 24,\n               \"witx calculated offset\");\n\n/**\n * The contents of a `subscription` when typ"
+    "e is type is\n * `eventtype::fd_read` or `eventtype::fd_write`.\n */\ntypedef struct __wasi_subscription_fd_readwrite_t {\n  /**\n   * The file descriptor on which to wait for it to become ready for readin"
+    "g or\n   * writing.\n   */\n  __wasi_fd_t file_descriptor;\n\n} __wasi_subscription_fd_readwrite_t;\n\n_Static_assert(sizeof(__wasi_subscription_fd_readwrite_t) == 4,\n               \"witx calculated size\");\n"
+    "_Static_assert(_Alignof(__wasi_subscription_fd_readwrite_t) == 4,\n               \"witx calculated align\");\n_Static_assert(offsetof(__wasi_subscription_fd_readwrite_t, file_descriptor) ==\n             "
+    "      0,\n               \"witx calculated offset\");\n\n/**\n * The contents of a `subscription`.\n */\ntypedef union __wasi_subscription_u_u_t {\n  __wasi_subscription_clock_t clock;\n  __wasi_subscription_fd"
+    "_readwrite_t fd_read;\n  __wasi_subscription_fd_readwrite_t fd_write;\n} __wasi_subscription_u_u_t;\ntypedef struct __wasi_subscription_u_t {\n  uint8_t tag;\n  __wasi_subscription_u_u_t u;\n} __wasi_subscr"
+    "iption_u_t;\n\n_Static_assert(sizeof(__wasi_subscription_u_t) == 40, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_subscription_u_t) == 8, \"witx calculated align\");\n\n/**\n * Subscription to an "
+    "event.\n */\ntypedef struct __wasi_subscription_t {\n  /**\n   * User-provided value that is attached to the subscription in the\n   * implementation and returned through `event::userdata`.\n   */\n  __wasi_"
+    "userdata_t userdata;\n\n  /**\n   * The type of the event to which to subscribe, and its contents\n   */\n  __wasi_subscription_u_t u;\n\n} __wasi_subscription_t;\n\n_Static_assert(sizeof(__wasi_subscription_t"
+    ") == 48, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_subscription_t) == 8, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_subscription_t, userdata) == 0,\n               \"witx cal"
+    "culated offset\");\n_Static_assert(offsetof(__wasi_subscription_t, u) == 8,\n               \"witx calculated offset\");\n\n/**\n * Exit code generated by a process when exiting.\n */\ntypedef uint32_t __wasi_e"
+    "xitcode_t;\n\n_Static_assert(sizeof(__wasi_exitcode_t) == 4, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_exitcode_t) == 4, \"witx calculated align\");\n\n/**\n * Flags provided to `sock_recv`.\n *"
+    "/\ntypedef uint16_t __wasi_riflags_t;\n\n/**\n * Returns the message without removing it from the socket's receive queue.\n */\n#define __WASI_RIFLAGS_RECV_PEEK ((__wasi_riflags_t)(1 << 0))\n\n/**\n * On byte-"
+    "stream sockets, block until the full amount of data can be returned.\n */\n#define __WASI_RIFLAGS_RECV_WAITALL ((__wasi_riflags_t)(1 << 1))\n\n/**\n * Flags returned by `sock_recv`.\n */\ntypedef uint16_t __"
+    "wasi_roflags_t;\n\n/**\n * Returned by `sock_recv`: Message data has been truncated.\n */\n#define __WASI_ROFLAGS_RECV_DATA_TRUNCATED ((__wasi_roflags_t)(1 << 0))\n\n/**\n * Flags provided to `sock_send`. As "
+    "there are currently no flags\n * defined, it must be set to zero.\n */\ntypedef uint16_t __wasi_siflags_t;\n\n_Static_assert(sizeof(__wasi_siflags_t) == 2, \"witx calculated size\");\n_Static_assert(_Alignof("
+    "__wasi_siflags_t) == 2, \"witx calculated align\");\n\n/**\n * Which channels on a socket to shut down.\n */\ntypedef uint8_t __wasi_sdflags_t;\n\n/**\n * Disables further receive operations.\n */\n#define __WASI"
+    "_SDFLAGS_RD ((__wasi_sdflags_t)(1 << 0))\n\n/**\n * Disables further send operations.\n */\n#define __WASI_SDFLAGS_WR ((__wasi_sdflags_t)(1 << 1))\n\n/**\n * Identifiers for preopened capabilities.\n */\ntypede"
+    "f uint8_t __wasi_preopentype_t;\n\n/**\n * A pre-opened directory.\n */\n#define __WASI_PREOPENTYPE_DIR (UINT8_C(0))\n\n_Static_assert(sizeof(__wasi_preopentype_t) == 1, \"witx calculated size\");\n_Static_asse"
+    "rt(_Alignof(__wasi_preopentype_t) == 1, \"witx calculated align\");\n\n/**\n * The contents of a $prestat when type is `preopentype::dir`.\n */\ntypedef struct __wasi_prestat_dir_t {\n  /**\n   * The length of"
+    " the directory name for use with `fd_prestat_dir_name`.\n   */\n  __wasi_size_t pr_name_len;\n\n} __wasi_prestat_dir_t;\n\n_Static_assert(sizeof(__wasi_prestat_dir_t) == 4, \"witx calculated size\");\n_Static_"
+    "assert(_Alignof(__wasi_prestat_dir_t) == 4, \"witx calculated align\");\n_Static_assert(offsetof(__wasi_prestat_dir_t, pr_name_len) == 0,\n               \"witx calculated offset\");\n\n/**\n * Information abo"
+    "ut a pre-opened capability.\n */\ntypedef union __wasi_prestat_u_t {\n  __wasi_prestat_dir_t dir;\n} __wasi_prestat_u_t;\ntypedef struct __wasi_prestat_t {\n  uint8_t tag;\n  __wasi_prestat_u_t u;\n} __wasi_p"
+    "restat_t;\n\n_Static_assert(sizeof(__wasi_prestat_t) == 8, \"witx calculated size\");\n_Static_assert(_Alignof(__wasi_prestat_t) == 4, \"witx calculated align\");\n\n/**\n * @defgroup wasi_snapshot_preview1\n * "
+    "@{\n */\n\n/**\n * Read command-line argument data.\n * The size of the array should match that returned by `args_sizes_get`.\n * Each argument is expected to be `\\0` terminated.\n */\n__wasi_errno_t __wasi_a"
+    "rgs_get(uint8_t **argv, uint8_t *argv_buf)\n    __attribute__((__warn_unused_result__));\n/**\n * Return command-line argument data sizes.\n * @return\n * Returns the number of arguments and the size of th"
+    "e argument string\n * data, or an error.\n */\n__wasi_errno_t __wasi_args_sizes_get(__wasi_size_t *retptr0,\n                                     __wasi_size_t *retptr1)\n    __attribute__((__warn_unused_r"
+    "esult__));\n/**\n * Read environment variable data.\n * The sizes of the buffers should match that returned by `environ_sizes_get`.\n * Key/value pairs are expected to be joined with `=`s, and terminated "
+    "with\n * `\\0`s.\n */\n__wasi_errno_t __wasi_environ_get(uint8_t **environ, uint8_t *environ_buf)\n    __attribute__((__warn_unused_result__));\n/**\n * Return environment variable data sizes.\n * @return\n * "
+    "Returns the number of environment variable arguments and the size of the\n * environment variable data.\n */\n__wasi_errno_t __wasi_environ_sizes_get(__wasi_size_t *retptr0,\n                             "
+    "           __wasi_size_t *retptr1)\n    __attribute__((__warn_unused_result__));\n/**\n * Return the resolution of a clock.\n * Implementations are required to provide a non-zero value for supported\n * cl"
+    "ocks. For unsupported clocks, return `errno::inval`. Note: This is similar\n * to `clock_getres` in POSIX.\n * @return\n * The resolution of the clock, or an error if one happened.\n */\n__wasi_errno_t __w"
+    "asi_clock_res_get(\n    /**\n     * The clock for which to return the resolution.\n     */\n    __wasi_clockid_t id, __wasi_timestamp_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Return"
+    " the time value of a clock.\n * Note: This is similar to `clock_gettime` in POSIX.\n * @return\n * The time value of the clock.\n */\n__wasi_errno_t __wasi_clock_time_get(\n    /**\n     * The clock for whic"
+    "h to return the time.\n     */\n    __wasi_clockid_t id,\n    /**\n     * The maximum lag (exclusive) that the returned time value may have,\n     * compared to its actual value.\n     */\n    __wasi_timesta"
+    "mp_t precision, __wasi_timestamp_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Provide file advisory information on a file descriptor.\n * Note: This is similar to `posix_fadvise` in "
+    "POSIX.\n */\n__wasi_errno_t\n__wasi_fd_advise(__wasi_fd_t fd,\n                 /**\n                  * The offset within the file to which the advisory applies.\n                  */\n                 __wa"
+    "si_filesize_t offset,\n                 /**\n                  * The length of the region to which the advisory applies.\n                  */\n                 __wasi_filesize_t len,\n                 /**"
+    "\n                  * The advice.\n                  */\n                 __wasi_advice_t advice)\n    __attribute__((__warn_unused_result__));\n/**\n * Force the allocation of space in a file.\n * Note: Thi"
+    "s is similar to `posix_fallocate` in POSIX.\n */\n__wasi_errno_t\n__wasi_fd_allocate(__wasi_fd_t fd,\n                   /**\n                    * The offset at which to start the allocation.\n            "
+    "        */\n                   __wasi_filesize_t offset,\n                   /**\n                    * The length of the area that is allocated.\n                    */\n                   __wasi_filesize"
+    "_t len)\n    __attribute__((__warn_unused_result__));\n/**\n * Close a file descriptor.\n * Note: This is similar to `close` in POSIX.\n */\n__wasi_errno_t __wasi_fd_close(__wasi_fd_t fd)\n    __attribute__("
+    "(__warn_unused_result__));\n/**\n * Synchronize the data of a file to disk.\n * Note: This is similar to `fdatasync` in POSIX.\n */\n__wasi_errno_t __wasi_fd_datasync(__wasi_fd_t fd)\n    __attribute__((__w"
+    "arn_unused_result__));\n/**\n * Get the attributes of a file descriptor.\n * Note: This returns similar flags to `fsync(fd, F_GETFL)` in POSIX, as well as\n * additional fields.\n * @return\n * The buffer w"
+    "here the file descriptor's attributes are stored.\n */\n__wasi_errno_t __wasi_fd_fdstat_get(__wasi_fd_t fd, __wasi_fdstat_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Adjust the flags"
+    " associated with a file descriptor.\n * Note: This is similar to `fcntl(fd, F_SETFL, flags)` in POSIX.\n */\n__wasi_errno_t\n__wasi_fd_fdstat_set_flags(__wasi_fd_t fd,\n                           /**\n     "
+    "                       * The desired values of the file descriptor flags.\n                            */\n                           __wasi_fdflags_t flags)\n    __attribute__((__warn_unused_result__));"
+    "\n/**\n * Adjust the rights associated with a file descriptor.\n * This can only be used to remove rights, and returns `errno::notcapable` if\n * called in a way that would attempt to add rights\n */\n__was"
+    "i_errno_t\n__wasi_fd_fdstat_set_rights(__wasi_fd_t fd,\n                            /**\n                             * The desired rights of the file descriptor.\n                             */\n        "
+    "                    __wasi_rights_t fs_rights_base,\n                            __wasi_rights_t fs_rights_inheriting)\n    __attribute__((__warn_unused_result__));\n/**\n * Return the attributes of an op"
+    "en file.\n * @return\n * The buffer where the file's attributes are stored.\n */\n__wasi_errno_t __wasi_fd_filestat_get(__wasi_fd_t fd,\n                                      __wasi_filestat_t *retptr0)\n  "
+    "  __attribute__((__warn_unused_result__));\n/**\n * Adjust the size of an open file. If this increases the file's size, the extra\n * bytes are filled with zeros. Note: This is similar to `ftruncate` in "
+    "POSIX.\n */\n__wasi_errno_t __wasi_fd_filestat_set_size(__wasi_fd_t fd,\n                                           /**\n                                            * The desired file size.\n              "
+    "                              */\n                                           __wasi_filesize_t size)\n    __attribute__((__warn_unused_result__));\n/**\n * Adjust the timestamps of an open file or directo"
+    "ry.\n * Note: This is similar to `futimens` in POSIX.\n */\n__wasi_errno_t __wasi_fd_filestat_set_times(\n    __wasi_fd_t fd,\n    /**\n     * The desired values of the data access timestamp.\n     */\n    __"
+    "wasi_timestamp_t atim,\n    /**\n     * The desired values of the data modification timestamp.\n     */\n    __wasi_timestamp_t mtim,\n    /**\n     * A bitmask indicating which timestamps to adjust.\n     *"
+    "/\n    __wasi_fstflags_t fst_flags) __attribute__((__warn_unused_result__));\n/**\n * Read from a file descriptor, without using and updating the file descriptor's\n * offset. Note: This is similar to `pr"
+    "eadv` in POSIX.\n * @return\n * The number of bytes read.\n */\n__wasi_errno_t\n__wasi_fd_pread(__wasi_fd_t fd,\n                /**\n                 * List of scatter/gather vectors in which to store data."
+    "\n                 */\n                const __wasi_iovec_t *iovs,\n                /**\n                 * The length of the array pointed to by `iovs`.\n                 */\n                size_t iovs_le"
+    "n,\n                /**\n                 * The offset within the file at which to read.\n                 */\n                __wasi_filesize_t offset, __wasi_size_t *retptr0)\n    __attribute__((__warn_u"
+    "nused_result__));\n/**\n * Return a description of the given preopened file descriptor.\n * @return\n * The buffer where the description is stored.\n */\n__wasi_errno_t __wasi_fd_prestat_get(__wasi_fd_t fd,"
+    " __wasi_prestat_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Return a description of the given preopened file descriptor.\n */\n__wasi_errno_t __wasi_fd_prestat_dir_name(\n    __wasi_f"
+    "d_t fd,\n    /**\n     * A buffer into which to write the preopened directory name.\n     */\n    uint8_t *path, __wasi_size_t path_len)\n    __attribute__((__warn_unused_result__));\n/**\n * Write to a file"
+    " descriptor, without using and updating the file descriptor's\n * offset. Note: This is similar to `pwritev` in POSIX.\n * @return\n * The number of bytes written.\n */\n__wasi_errno_t\n__wasi_fd_pwrite(__w"
+    "asi_fd_t fd,\n                 /**\n                  * List of scatter/gather vectors from which to retrieve data.\n                  */\n                 const __wasi_ciovec_t *iovs,\n                 /*"
+    "*\n                  * The length of the array pointed to by `iovs`.\n                  */\n                 size_t iovs_len,\n                 /**\n                  * The offset within the file at which "
+    "to write.\n                  */\n                 __wasi_filesize_t offset, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Read from a file descriptor.\n * Note: This is simi"
+    "lar to `readv` in POSIX.\n * @return\n * The number of bytes read.\n */\n__wasi_errno_t\n__wasi_fd_read(__wasi_fd_t fd,\n               /**\n                * List of scatter/gather vectors to which to store"
+    " data.\n                */\n               const __wasi_iovec_t *iovs,\n               /**\n                * The length of the array pointed to by `iovs`.\n                */\n               size_t iovs_le"
+    "n, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Read directory entries from a directory.\n * When successful, the contents of the output buffer consist of a sequence of\n "
+    "* directory entries. Each directory entry consists of a `dirent` object,\n * followed by `dirent::d_namlen` bytes holding the name of the directory\n * entry.\n * This function fills the output buffer as"
+    " much as possible, potentially\n * truncating the last directory entry. This allows the caller to grow its\n * read buffer size in case it's too small to fit a single large directory\n * entry, or skip t"
+    "he oversized directory entry.\n * @return\n * The number of bytes stored in the read buffer. If less than the size of the\n * read buffer, the end of the directory has been reached.\n */\n__wasi_errno_t\n__"
+    "wasi_fd_readdir(__wasi_fd_t fd,\n                  /**\n                   * The buffer where directory entries are stored\n                   */\n                  uint8_t *buf, __wasi_size_t buf_len,\n  "
+    "                /**\n                   * The location within the directory to start reading\n                   */\n                  __wasi_dircookie_t cookie, __wasi_size_t *retptr0)\n    __attribute__"
+    "((__warn_unused_result__));\n/**\n * Atomically replace a file descriptor by renumbering another file descriptor.\n * Due to the strong focus on thread safety, this environment does not provide\n * a mech"
+    "anism to duplicate or renumber a file descriptor to an arbitrary\n * number, like `dup2()`. This would be prone to race conditions, as an actual\n * file descriptor with the same number could be allocat"
+    "ed by a different\n * thread at the same time.\n * This function provides a way to atomically renumber file descriptors, which\n * would disappear if `dup2()` were to be removed entirely.\n */\n__wasi_errn"
+    "o_t __wasi_fd_renumber(__wasi_fd_t fd,\n                                  /**\n                                   * The file descriptor to overwrite.\n                                   */\n              "
+    "                    __wasi_fd_t to)\n    __attribute__((__warn_unused_result__));\n/**\n * Move the offset of a file descriptor.\n * Note: This is similar to `lseek` in POSIX.\n * @return\n * The new offset"
+    " of the file descriptor, relative to the start of the file.\n */\n__wasi_errno_t __wasi_fd_seek(__wasi_fd_t fd,\n                              /**\n                               * The number of bytes to "
+    "move.\n                               */\n                              __wasi_filedelta_t offset,\n                              /**\n                               * The base from which the offset is re"
+    "lative.\n                               */\n                              __wasi_whence_t whence,\n                              __wasi_filesize_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/"
+    "**\n * Synchronize the data and metadata of a file to disk.\n * Note: This is similar to `fsync` in POSIX.\n */\n__wasi_errno_t __wasi_fd_sync(__wasi_fd_t fd)\n    __attribute__((__warn_unused_result__));\n"
+    "/**\n * Return the current offset of a file descriptor.\n * Note: This is similar to `lseek(fd, 0, SEEK_CUR)` in POSIX.\n * @return\n * The current offset of the file descriptor, relative to the start of "
+    "the file.\n */\n__wasi_errno_t __wasi_fd_tell(__wasi_fd_t fd, __wasi_filesize_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Write to a file descriptor.\n * Note: This is similar to `wri"
+    "tev` in POSIX.\n */\n__wasi_errno_t\n__wasi_fd_write(__wasi_fd_t fd,\n                /**\n                 * List of scatter/gather vectors from which to retrieve data.\n                 */\n               "
+    " const __wasi_ciovec_t *iovs,\n                /**\n                 * The length of the array pointed to by `iovs`.\n                 */\n                size_t iovs_len, __wasi_size_t *retptr0)\n    __at"
+    "tribute__((__warn_unused_result__));\n/**\n * Create a directory.\n * Note: This is similar to `mkdirat` in POSIX.\n */\n__wasi_errno_t\n__wasi_path_create_directory(__wasi_fd_t fd,\n                        "
+    "     /**\n                              * The path at which to create the directory.\n                              */\n                             const char *path)\n    __attribute__((__warn_unused_res"
+    "ult__));\n/**\n * Return the attributes of a file or directory.\n * Note: This is similar to `stat` in POSIX.\n * @return\n * The buffer where the file's attributes are stored.\n */\n__wasi_errno_t __wasi_pa"
+    "th_filestat_get(\n    __wasi_fd_t fd,\n    /**\n     * Flags determining the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t flags,\n    /**\n     * The path of the file or directory t"
+    "o inspect.\n     */\n    const char *path, __wasi_filestat_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Adjust the timestamps of a file or directory.\n * Note: This is similar to `utim"
+    "ensat` in POSIX.\n */\n__wasi_errno_t __wasi_path_filestat_set_times(\n    __wasi_fd_t fd,\n    /**\n     * Flags determining the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t flags,"
+    "\n    /**\n     * The path of the file or directory to operate on.\n     */\n    const char *path,\n    /**\n     * The desired values of the data access timestamp.\n     */\n    __wasi_timestamp_t atim,\n    "
+    "/**\n     * The desired values of the data modification timestamp.\n     */\n    __wasi_timestamp_t mtim,\n    /**\n     * A bitmask indicating which timestamps to adjust.\n     */\n    __wasi_fstflags_t fst"
+    "_flags) __attribute__((__warn_unused_result__));\n/**\n * Create a hard link.\n * Note: This is similar to `linkat` in POSIX.\n */\n__wasi_errno_t __wasi_path_link(\n    __wasi_fd_t old_fd,\n    /**\n     * F"
+    "lags determining the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t old_flags,\n    /**\n     * The source path from which to link.\n     */\n    const char *old_path,\n    /**\n     *"
+    " The working directory at which the resolution of the new path starts.\n     */\n    __wasi_fd_t new_fd,\n    /**\n     * The destination path at which to create the hard link.\n     */\n    const char *new"
+    "_path) __attribute__((__warn_unused_result__));\n/**\n * Open a file or directory.\n * The returned file descriptor is not guaranteed to be the lowest-numbered\n * file descriptor not currently open; it i"
+    "s randomized to prevent\n * applications from depending on making assumptions about indexes, since this\n * is error-prone in multi-threaded contexts. The returned file descriptor is\n * guaranteed to be"
+    " less than 2**31.\n * Note: This is similar to `openat` in POSIX.\n * @return\n * The file descriptor of the file that has been opened.\n */\n__wasi_errno_t __wasi_path_open(\n    __wasi_fd_t fd,\n    /**\n  "
+    "   * Flags determining the method of how the path is resolved.\n     */\n    __wasi_lookupflags_t dirflags,\n    /**\n     * The relative path of the file or directory to open, relative to the\n     * `pat"
+    "h_open::fd` directory.\n     */\n    const char *path,\n    /**\n     * The method by which to open the file.\n     */\n    __wasi_oflags_t oflags,\n    /**\n     * The initial rights of the newly created fil"
+    "e descriptor. The\n     * implementation is allowed to return a file descriptor with fewer rights\n     * than specified, if and only if those rights do not apply to the type of\n     * file being opened"
+    ".\n     * The *base* rights are rights that will apply to operations using the file\n     * descriptor itself, while the *inheriting* rights are rights that apply to\n     * file descriptors derived from"
+    " it.\n     */\n    __wasi_rights_t fs_rights_base, __wasi_rights_t fs_rights_inheriting,\n    __wasi_fdflags_t fdflags, __wasi_fd_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Read the "
+    "contents of a symbolic link.\n * Note: This is similar to `readlinkat` in POSIX.\n * @return\n * The number of bytes placed in the buffer.\n */\n__wasi_errno_t __wasi_path_readlink(\n    __wasi_fd_t fd,\n   "
+    " /**\n     * The path of the symbolic link from which to read.\n     */\n    const char *path,\n    /**\n     * The buffer to which to write the contents of the symbolic link.\n     */\n    uint8_t *buf, __w"
+    "asi_size_t buf_len, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Remove a directory.\n * Return `errno::notempty` if the directory is not empty.\n * Note: This is similar "
+    "to `unlinkat(fd, path, AT_REMOVEDIR)` in POSIX.\n */\n__wasi_errno_t\n__wasi_path_remove_directory(__wasi_fd_t fd,\n                             /**\n                              * The path to a directory"
+    " to remove.\n                              */\n                             const char *path)\n    __attribute__((__warn_unused_result__));\n/**\n * Rename a file or directory.\n * Note: This is similar to "
+    "`renameat` in POSIX.\n */\n__wasi_errno_t __wasi_path_rename(\n    __wasi_fd_t fd,\n    /**\n     * The source path of the file or directory to rename.\n     */\n    const char *old_path,\n    /**\n     * The "
+    "working directory at which the resolution of the new path starts.\n     */\n    __wasi_fd_t new_fd,\n    /**\n     * The destination path to which to rename the file or directory.\n     */\n    const char *"
+    "new_path) __attribute__((__warn_unused_result__));\n/**\n * Create a symbolic link.\n * Note: This is similar to `symlinkat` in POSIX.\n */\n__wasi_errno_t __wasi_path_symlink(\n    /**\n     * The contents "
+    "of the symbolic link.\n     */\n    const char *old_path, __wasi_fd_t fd,\n    /**\n     * The destination path at which to create the symbolic link.\n     */\n    const char *new_path) __attribute__((__war"
+    "n_unused_result__));\n/**\n * Unlink a file.\n * Return `errno::isdir` if the path refers to a directory.\n * Note: This is similar to `unlinkat(fd, path, 0)` in POSIX.\n */\n__wasi_errno_t __wasi_path_unli"
+    "nk_file(__wasi_fd_t fd,\n                                       /**\n                                        * The path to a file to unlink.\n                                        */\n                  "
+    "                     const char *path)\n    __attribute__((__warn_unused_result__));\n/**\n * Concurrently poll for the occurrence of a set of events.\n * @return\n * The number of events stored.\n */\n__was"
+    "i_errno_t __wasi_poll_oneoff(\n    /**\n     * The events to which to subscribe.\n     */\n    const __wasi_subscription_t *in,\n    /**\n     * The events that have occurred.\n     */\n    __wasi_event_t *ou"
+    "t,\n    /**\n     * Both the number of subscriptions and events.\n     */\n    __wasi_size_t nsubscriptions, __wasi_size_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Terminate the proce"
+    "ss normally. An exit code of 0 indicates successful\n * termination of the program. The meanings of other values is dependent on\n * the environment.\n */\n_Noreturn void __wasi_proc_exit(\n    /**\n     * "
+    "The exit code returned by the process.\n     */\n    __wasi_exitcode_t rval);\n/**\n * Temporarily yield execution of the calling thread.\n * Note: This is similar to `sched_yield` in POSIX.\n */\n__wasi_err"
+    "no_t __wasi_sched_yield(void) __attribute__((__warn_unused_result__));\n/**\n * Write high-quality random data into a buffer.\n * This function blocks when the implementation is unable to immediately\n * "
+    "provide sufficient high-quality random data.\n * This function may execute slowly, so when large mounts of random data are\n * required, it's advisable to use this function to seed a pseudo-random\n * nu"
+    "mber generator, rather than to provide the random data directly.\n */\n__wasi_errno_t __wasi_random_get(\n    /**\n     * The buffer to fill with random data.\n     */\n    uint8_t *buf, __wasi_size_t buf_l"
+    "en)\n    __attribute__((__warn_unused_result__));\n/**\n * Accept a new incoming connection.\n * Note: This is similar to `accept` in POSIX.\n * @return\n * New socket connection\n */\n__wasi_errno_t __wasi_s"
+    "ock_accept(\n    /**\n     * The listening socket.\n     */\n    __wasi_fd_t fd,\n    /**\n     * The desired values of the file descriptor flags.\n     */\n    __wasi_fdflags_t flags, __wasi_fd_t *retptr0)\n "
+    "   __attribute__((__warn_unused_result__));\n/**\n * Receive a message from a socket.\n * Note: This is similar to `recv` in POSIX, though it also supports reading\n * the data into multiple buffers in th"
+    "e manner of `readv`.\n * @return\n * Number of bytes stored in ri_data and message flags.\n */\n__wasi_errno_t\n__wasi_sock_recv(__wasi_fd_t fd,\n                 /**\n                  * List of scatter/gat"
+    "her vectors to which to store data.\n                  */\n                 const __wasi_iovec_t *ri_data,\n                 /**\n                  * The length of the array pointed to by `ri_data`.\n     "
+    "             */\n                 size_t ri_data_len,\n                 /**\n                  * Message flags.\n                  */\n                 __wasi_riflags_t ri_flags, __wasi_size_t *retptr0,\n  "
+    "               __wasi_roflags_t *retptr1)\n    __attribute__((__warn_unused_result__));\n/**\n * Send a message on a socket.\n * Note: This is similar to `send` in POSIX, though it also supports writing\n "
+    "* the data from multiple buffers in the manner of `writev`.\n * @return\n * Number of bytes transmitted.\n */\n__wasi_errno_t\n__wasi_sock_send(__wasi_fd_t fd,\n                 /**\n                  * List"
+    " of scatter/gather vectors to which to retrieve data\n                  */\n                 const __wasi_ciovec_t *si_data,\n                 /**\n                  * The length of the array pointed to b"
+    "y `si_data`.\n                  */\n                 size_t si_data_len,\n                 /**\n                  * Message flags.\n                  */\n                 __wasi_siflags_t si_flags, __wasi_s"
+    "ize_t *retptr0)\n    __attribute__((__warn_unused_result__));\n/**\n * Shut down socket send and receive channels.\n * Note: This is similar to `shutdown` in POSIX.\n */\n__wasi_errno_t\n__wasi_sock_shutdown"
+    "(__wasi_fd_t fd,\n                     /**\n                      * Which channels on the socket to shut down.\n                      */\n                     __wasi_sdflags_t how)\n    __attribute__((__wa"
+    "rn_unused_result__));\n/** @} */\n\n#ifdef _REENTRANT\n/**\n * Request a new thread to be created by the host.\n *\n * The host will create a new instance of the current module sharing its\n * memory, find an"
+    " exported entry function--`wasi_thread_start`--, and call the\n * entry function with `start_arg` in the new thread.\n *\n * @see https://github.com/WebAssembly/wasi-threads/#readme\n */\nint32_t __wasi_th"
+    "read_spawn(\n    /**\n     * A pointer to an opaque struct to be passed to the module's entry\n     * function.\n     */\n    void *start_arg) __attribute__((__warn_unused_result__));\n#endif\n\n#ifdef __cplu"
+    "splus\n}\n#endif // __cplusplus\n\n#endif // __wasip1__\n\n#endif // __wasi_wasip1_h\n";
 
 // include/wasi/wasip2.h
 static const char libc_files_text_325[] = "#ifndef __WASI_WASIP2_H\n#define __WASI_WASIP2_H\n\n#include <wasi/version.h>\n\n#ifdef __wasip2__\n#include <wasi/__generated_wasip2.h>\n#endif\n\n#endif\n";
@@ -5380,23 +5380,27 @@ static const char libc_files_text_334[] = "#ifndef __STDFLOAT_H\n#define __STDFL
 static const char libc_files_text_335[] = "#ifndef __STDALIGN_H\n#define __STDALIGN_H\n\n#define alignas _Alignas\n#define alignof _Alignof\n#define __alignas_is_defined 1\n#define __alignof_is_defined 1\n\n#endif\n";
 
 // own/stdarg.h
-static const char libc_files_text_336[] = "#ifndef __STDARG_H\n#define __STDARG_H\n\n// va_list is a position in the argument list: two counters the register path\n// would use, then the two pointers the memory path walks. The type belongs to\n// t"
-    "he frontend rather than to this header, because it has to be one type\n// everywhere \303\242\302\200\302\224 wasi-libc's <bits/alltypes.h> writes \"typedef __builtin_va_list\n// va_list\", and if the two spellings named d"
-    "ifferent types, a function compiled\n// against one could not be called with a va_list built by the other, and the\n// complaint would be about struct assignment rather than about anything real.\n//\n// I"
-    "t is a struct, not a pointer: \"va_list ap;\" has to be storage for a cursor,\n// so that va_copy is a struct copy with a position of its own. musl's vfprintf\n// copies its va_list to walk the format twi"
-    "ce, and a pointer would leave both\n// copies sharing one position.\ntypedef __builtin_va_list va_list;\n\n// Every argument this frontend passes through \"...\" is in memory: the caller\n// marshals them in"
-    "to a buffer of its own frame and passes the address as one\n// more parameter, because a wasm signature is fixed. So a va_list starts with\n// both counters spent and only the memory path live.\nstatic _"
-    "_builtin_va_list __va_begin(void *args) {\n  __builtin_va_list ap;\n  ap.gp_offset = 48;\n  ap.fp_offset = 112;\n  ap.reg_save_area = 0;\n  ap.overflow_arg_area = args;\n  return ap;\n}\n\n#define va_start(ap,"
-    " last) ((ap) = __va_begin(__va_buf__))\n#define va_end(ap)\n#define va_copy(dest, src) ((dest) = (src))\n\nstatic void *__va_arg_mem(__builtin_va_list *ap, int sz, int align) {\n  unsigned long p = (unsign"
-    "ed long)ap->overflow_arg_area;\n  if (align > 8)\n    p = (p + 15) / 16 * 16;\n  ap->overflow_arg_area = (void *)((p + (unsigned long)sz + 7) / 8 * 8);\n  return (void *)p;\n}\n\nstatic void *__va_arg_gp(__b"
-    "uiltin_va_list *ap, int sz, int align) {\n  if (ap->gp_offset >= 48)\n    return __va_arg_mem(ap, sz, align);\n\n  void *r = (char *)ap->reg_save_area + ap->gp_offset;\n  ap->gp_offset += 8;\n  return r;\n}\n"
-    "\nstatic void *__va_arg_fp(__builtin_va_list *ap, int sz, int align) {\n  if (ap->fp_offset >= 112)\n    return __va_arg_mem(ap, sz, align);\n\n  void *r = (char *)ap->reg_save_area + ap->fp_offset;\n  ap->"
-    "fp_offset += 8;\n  return r;\n}\n\n// `ap` is an lvalue of va_list type here, which may itself be a dereference\n// (musl writes va_arg(*ap, int)), so the helpers take its address.\n#define va_arg(ap, ty)  "
-    "                                                  \\\n  ({                                                                      \\\n    int klass = __builtin_reg_class(ty);                                "
-    "  \\\n    *(ty *)(klass == 0 ? __va_arg_gp(&(ap), sizeof(ty), _Alignof(ty))      \\\n            : klass == 1 ? __va_arg_fp(&(ap), sizeof(ty), _Alignof(ty))    \\\n                         : __va_arg_mem(&("
-    "ap), sizeof(ty), _Alignof(ty))); \\\n  })\n\n// GCC spells the same four operations __builtin_va_something, and musl's printf\n// uses those spellings. One implementation, two names.\n#define __builtin_va_s"
-    "tart(ap, last) va_start(ap, last)\n#define __builtin_va_arg(ap, ty) va_arg(ap, ty)\n#define __builtin_va_end(ap) va_end(ap)\n#define __builtin_va_copy(dest, src) va_copy(dest, src)\n\n#define __GNUC_VA_LIS"
-    "T 1\ntypedef va_list __gnuc_va_list;\n\n#endif\n";
+static const char libc_files_text_336[] = "#ifndef __STDARG_H\n#define __STDARG_H\n\n// va_list belongs to the frontend (__builtin_va_list) so its ABI layout\n// matches the active target:\n//   - wasm32:       16-byte cursor struct\n//   - linux-x8"
+    "6_64: 24-byte SysV AMD64 __va_list_tag struct\n//   - linux-arm64:  32-byte AAPCS64 __va_list struct\n//   - darwin-arm64: char * stack pointer\ntypedef __builtin_va_list va_list;\n\n#if defined(__aarch64_"
+    "_) && defined(__linux__)\n\nstatic __builtin_va_list __va_begin(void *args) {\n  __builtin_va_list ap;\n  ap.__stack = args;\n  ap.__gr_top = 0;\n  ap.__vr_top = 0;\n  ap.__gr_offs = 0;\n  ap.__vr_offs = 0;\n "
+    " return ap;\n}\n\n#define va_start(ap, last) ((ap) = __va_begin(__va_buf__))\n#define va_end(ap)\n#define va_copy(dest, src) ((dest) = (src))\n\nstatic void *__va_arg_mem(__builtin_va_list *ap, int sz, int a"
+    "lign) {\n  unsigned long p = (unsigned long)ap->__stack;\n  if (align > 8)\n    p = (p + 15) / 16 * 16;\n  ap->__stack = (void *)((p + (unsigned long)sz + 7) / 8 * 8);\n  return (void *)p;\n}\n\n#define va_ar"
+    "g(ap, ty) (*(ty *)__va_arg_mem(&(ap), sizeof(ty), _Alignof(ty)))\n\n#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))\n\n#define va_start(ap, last) ((ap) = (char *)__va_buf__)\n#defi"
+    "ne va_end(ap)\n#define va_copy(dest, src) ((dest) = (src))\n\nstatic void *__va_arg_mem(__builtin_va_list *ap, int sz, int align) {\n  unsigned long p = (unsigned long)(*ap);\n  if (align > 8)\n    p = (p +"
+    " 15) / 16 * 16;\n  *ap = (char *)((p + (unsigned long)sz + 7) / 8 * 8);\n  return (void *)p;\n}\n\n#define va_arg(ap, ty) (*(ty *)__va_arg_mem(&(ap), sizeof(ty), _Alignof(ty)))\n\n#else\n\n#ifdef __x86_64__\n#d"
+    "efine __WCC_VA_FP_MAX 176\n#else\n#define __WCC_VA_FP_MAX 112\n#endif\n\n// Every argument this frontend passes through \"...\" is in memory: the caller\n// marshals them into a buffer of its own frame and pa"
+    "sses the address as one\n// more parameter, because a wasm signature is fixed. So a va_list starts with\n// both counters spent and only the memory path live.\nstatic __builtin_va_list __va_begin(void *a"
+    "rgs) {\n  __builtin_va_list ap;\n  ap.gp_offset = 48;\n  ap.fp_offset = __WCC_VA_FP_MAX;\n  ap.reg_save_area = 0;\n  ap.overflow_arg_area = args;\n  return ap;\n}\n\n#define va_start(ap, last) ((ap) = __va_beg"
+    "in(__va_buf__))\n#define va_end(ap)\n#define va_copy(dest, src) ((dest) = (src))\n\nstatic void *__va_arg_mem(__builtin_va_list *ap, int sz, int align) {\n  unsigned long p = (unsigned long)ap->overflow_ar"
+    "g_area;\n  if (align > 8)\n    p = (p + 15) / 16 * 16;\n  ap->overflow_arg_area = (void *)((p + (unsigned long)sz + 7) / 8 * 8);\n  return (void *)p;\n}\n\nstatic void *__va_arg_gp(__builtin_va_list *ap, int"
+    " sz, int align) {\n  if (ap->gp_offset >= 48)\n    return __va_arg_mem(ap, sz, align);\n\n  void *r = (char *)ap->reg_save_area + ap->gp_offset;\n  ap->gp_offset += 8;\n  return r;\n}\n\nstatic void *__va_arg_"
+    "fp(__builtin_va_list *ap, int sz, int align) {\n  if (ap->fp_offset >= __WCC_VA_FP_MAX)\n    return __va_arg_mem(ap, sz, align);\n\n  void *r = (char *)ap->reg_save_area + ap->fp_offset;\n  ap->fp_offset +"
+    "= 8;\n  return r;\n}\n\n// `ap` is an lvalue of va_list type here, which may itself be a dereference\n// (musl writes va_arg(*ap, int)), so the helpers take its address.\n#define va_arg(ap, ty)             "
+    "                                       \\\n  ({                                                                      \\\n    int klass = __builtin_reg_class(ty);                                  \\\n    *(t"
+    "y *)(klass == 0 ? __va_arg_gp(&(ap), sizeof(ty), _Alignof(ty))      \\\n            : klass == 1 ? __va_arg_fp(&(ap), sizeof(ty), _Alignof(ty))    \\\n                         : __va_arg_mem(&(ap), sizeof"
+    "(ty), _Alignof(ty))); \\\n  })\n\n#endif\n\n// GCC spells the same four operations __builtin_va_something, and musl's printf\n// uses those spellings. One implementation, two names.\n#define __builtin_va_star"
+    "t(ap, last) va_start(ap, last)\n#define __builtin_va_arg(ap, ty) va_arg(ap, ty)\n#define __builtin_va_end(ap) va_end(ap)\n#define __builtin_va_copy(dest, src) va_copy(dest, src)\n\n#define __GNUC_VA_LIST 1"
+    "\ntypedef va_list __gnuc_va_list;\n\n#endif\n";
 
 // own/stdatomic.h
 static const char libc_files_text_337[] = "#ifndef __STDATOMIC_H\n#define __STDATOMIC_H\n\n#define ATOMIC_BOOL_LOCK_FREE 1\n#define ATOMIC_CHAR_LOCK_FREE 1\n#define ATOMIC_CHAR16_T_LOCK_FREE 1\n#define ATOMIC_CHAR32_T_LOCK_FREE 1\n#define ATOMIC_WCHA"
@@ -5427,14 +5431,421 @@ static const char libc_files_text_338[] = "#ifndef __STDBOOL_H\n#define __STDBOO
 static const char libc_files_text_339[] = "// Freestanding compiler header. It answers the __need_* protocol the way the\n// compiler-supplied stddef.h of GCC and clang does: a caller that defines\n// __need_wint_t and includes this file wants t"
     "hat one name and nothing else.\n//\n// This matters for wasi-libc: its generated <bits/alltypes.h> asks for wint_t\n// that way and then sets __DEFINED_wint_t itself, so a stddef.h that ignored the\n// re"
     "quest would leave wint_t undeclared and make every prototype after it in\n// <wchar.h> unparseable.\n#if defined(__need_wint_t)\ntypedef unsigned int wint_t;\n#undef __need_wint_t\n#elif !defined(__STDDEF_"
-    "H)\n#define __STDDEF_H\n\n#define NULL ((void *)0)\n\ntypedef unsigned long size_t;\ntypedef long ptrdiff_t;\ntypedef unsigned int wchar_t;\ntypedef long max_align_t;\n\n#define offsetof(type, member) ((size_t)"
-    "&(((type *)0)->member))\n\n#endif\n";
+    "H)\n#define __STDDEF_H\n\n#define NULL ((void *)0)\n\ntypedef unsigned long size_t;\ntypedef long ptrdiff_t;\ntypedef unsigned int wchar_t;\ntypedef long long max_align_t;\n\n#define offsetof(type, member) ((si"
+    "ze_t)&(((type *)0)->member))\n\n#endif\n";
 
 // own/stdnoreturn.h
 static const char libc_files_text_340[] = "#ifndef __STDNORETURN_H\n#define __STDNORETURN_H\n\n#define noreturn _Noreturn\n\n#endif\n";
 
+// own/sys/linux-arm64/bits/arch.h
+static const char libc_files_text_341[] = "#ifndef _WCC_LINUX_ARM64_BITS_ARCH_H\n#define _WCC_LINUX_ARM64_BITS_ARCH_H\n\ntypedef unsigned int __wcc_nlink_t;\ntypedef int __wcc_blksize_t;\n\n#endif\n";
+
+// own/sys/linux-arm64/bits/fcntl.h
+static const char libc_files_text_342[] = "#ifndef _WCC_LINUX_ARM64_BITS_FCNTL_H\n#define _WCC_LINUX_ARM64_BITS_FCNTL_H\n\n#define O_DIRECTORY 00040000\n#define O_NOFOLLOW  00100000\n#define O_DIRECT    00200000\n#define O_LARGEFILE 00400000\n\n#endif"
+    "\n";
+
+// own/sys/linux-arm64/bits/pthread.h
+static const char libc_files_text_343[] = "#ifndef _WCC_LINUX_ARM64_BITS_PTHREAD_H\n#define _WCC_LINUX_ARM64_BITS_PTHREAD_H\n\n// glibc aarch64 pthread object sizes (musl sizes are <= glibc sizes).\n#define __WCC_SIZEOF_PTHREAD_ATTR_T      64\n#def"
+    "ine __WCC_SIZEOF_PTHREAD_MUTEX_T     48\n#define __WCC_SIZEOF_PTHREAD_MUTEXATTR_T  4\n#define __WCC_SIZEOF_PTHREAD_COND_T      48\n#define __WCC_SIZEOF_PTHREAD_CONDATTR_T   4\n#define __WCC_SIZEOF_PTHREAD"
+    "_RWLOCK_T    56\n#define __WCC_SIZEOF_PTHREAD_RWLOCKATTR_T 8\n\n#endif\n";
+
+// own/sys/linux-arm64/bits/setjmp.h
+static const char libc_files_text_344[] = "#ifndef _WCC_LINUX_ARM64_BITS_SETJMP_H\n#define _WCC_LINUX_ARM64_BITS_SETJMP_H\n\n// glibc aarch64 jmp_buf: 22 longs (176B) + int/pad (8B) + sigset_t (128B) = 312 bytes, align 8.\n// musl aarch64 jmp_buf "
+    "is 176 bytes, so 312 bytes safely covers both.\ntypedef long __jmp_buf_storage[39];\n\n#endif\n";
+
+// own/sys/linux-arm64/bits/stat.h
+static const char libc_files_text_345[] = "#ifndef _WCC_LINUX_ARM64_BITS_STAT_H\n#define _WCC_LINUX_ARM64_BITS_STAT_H\n\n// Linux aarch64 (asm-generic) kernel / glibc / musl ABI layout: sizeof(struct stat) == 128, align == 8.\nstruct stat {\n  dev_"
+    "t st_dev;\n  ino_t st_ino;\n  mode_t st_mode;\n  nlink_t st_nlink;\n  uid_t st_uid;\n  gid_t st_gid;\n  dev_t st_rdev;\n  unsigned long __pad1;\n  off_t st_size;\n  blksize_t st_blksize;\n  int __pad2;\n  blkcnt"
+    "_t st_blocks;\n  struct timespec st_atim;\n  struct timespec st_mtim;\n  struct timespec st_ctim;\n  unsigned int __unused[2];\n};\n\n#endif\n";
+
+// own/sys/linux-x86_64/bits/arch.h
+static const char libc_files_text_346[] = "#ifndef _WCC_LINUX_X86_64_BITS_ARCH_H\n#define _WCC_LINUX_X86_64_BITS_ARCH_H\n\ntypedef unsigned long __wcc_nlink_t;\ntypedef long __wcc_blksize_t;\n\n#endif\n";
+
+// own/sys/linux-x86_64/bits/fcntl.h
+static const char libc_files_text_347[] = "#ifndef _WCC_LINUX_X86_64_BITS_FCNTL_H\n#define _WCC_LINUX_X86_64_BITS_FCNTL_H\n\n#define O_DIRECT    00040000\n#define O_LARGEFILE 00100000\n#define O_DIRECTORY 00200000\n#define O_NOFOLLOW  00400000\n\n#end"
+    "if\n";
+
+// own/sys/linux-x86_64/bits/pthread.h
+static const char libc_files_text_348[] = "#ifndef _WCC_LINUX_X86_64_BITS_PTHREAD_H\n#define _WCC_LINUX_X86_64_BITS_PTHREAD_H\n\n// glibc x86_64 pthread object sizes (musl sizes are <= glibc sizes).\n#define __WCC_SIZEOF_PTHREAD_ATTR_T      56\n#de"
+    "fine __WCC_SIZEOF_PTHREAD_MUTEX_T     40\n#define __WCC_SIZEOF_PTHREAD_MUTEXATTR_T  4\n#define __WCC_SIZEOF_PTHREAD_COND_T      48\n#define __WCC_SIZEOF_PTHREAD_CONDATTR_T   4\n#define __WCC_SIZEOF_PTHREA"
+    "D_RWLOCK_T    56\n#define __WCC_SIZEOF_PTHREAD_RWLOCKATTR_T 8\n\n#endif\n";
+
+// own/sys/linux-x86_64/bits/setjmp.h
+static const char libc_files_text_349[] = "#ifndef _WCC_LINUX_X86_64_BITS_SETJMP_H\n#define _WCC_LINUX_X86_64_BITS_SETJMP_H\n\n// glibc x86_64 jmp_buf: 8 longs (64B) + int/pad (8B) + sigset_t (128B) = 200 bytes, align 8.\n// musl x86_64 jmp_buf is"
+    " 64 bytes, so 200 bytes safely covers both.\ntypedef long __jmp_buf_storage[25];\n\n#endif\n";
+
+// own/sys/linux-x86_64/bits/stat.h
+static const char libc_files_text_350[] = "#ifndef _WCC_LINUX_X86_64_BITS_STAT_H\n#define _WCC_LINUX_X86_64_BITS_STAT_H\n\n// Linux x86_64 kernel / glibc / musl ABI layout: sizeof(struct stat) == 144, align == 8.\nstruct stat {\n  dev_t st_dev;\n  i"
+    "no_t st_ino;\n  nlink_t st_nlink;\n  mode_t st_mode;\n  uid_t st_uid;\n  gid_t st_gid;\n  int __pad0;\n  dev_t st_rdev;\n  off_t st_size;\n  blksize_t st_blksize;\n  blkcnt_t st_blocks;\n  struct timespec st_at"
+    "im;\n  struct timespec st_mtim;\n  struct timespec st_ctim;\n  long __unused[3];\n};\n\n#endif\n";
+
+// own/sys/linux/alloca.h
+static const char libc_files_text_351[] = "#ifndef _WCC_LINUX_ALLOCA_H\n#define _WCC_LINUX_ALLOCA_H\n\n#include <stddef.h>\n#define alloca(size) __builtin_alloca(size)\n\n#endif\n";
+
+// own/sys/linux/assert.h
+static const char libc_files_text_352[] = "#undef assert\n\n#ifdef NDEBUG\n#define assert(expr) ((void)0)\n#else\nextern void __assert_fail(const char *assertion, const char *file,\n                          unsigned int line, const char *function);"
+    "\n#define assert(expr)   ((expr) ? (void)0 : __assert_fail(#expr, __FILE__, __LINE__, __func__))\n#endif\n\n#ifndef static_assert\n#define static_assert _Static_assert\n#endif\n";
+
+// own/sys/linux/ctype.h
+static const char libc_files_text_353[] = "#ifndef _WCC_LINUX_CTYPE_H\n#define _WCC_LINUX_CTYPE_H\n\nint isalnum(int c);\nint isalpha(int c);\nint isblank(int c);\nint iscntrl(int c);\nint isdigit(int c);\nint isgraph(int c);\nint islower(int c);\nint i"
+    "sprint(int c);\nint ispunct(int c);\nint isspace(int c);\nint isupper(int c);\nint isxdigit(int c);\nint tolower(int c);\nint toupper(int c);\nint isascii(int c);\nint toascii(int c);\n\n#endif\n";
+
+// own/sys/linux/dirent.h
+static const char libc_files_text_354[] = "#ifndef _WCC_LINUX_DIRENT_H\n#define _WCC_LINUX_DIRENT_H\n\n#include <sys/types.h>\n\ntypedef struct __dirstream DIR;\n\n// Linux glibc/musl struct dirent layout: 280 bytes on LP64.\nstruct dirent {\n  ino_t d"
+    "_ino;\n  off_t d_off;\n  unsigned short d_reclen;\n  unsigned char d_type;\n  char d_name[256];\n};\n\n#define DT_UNKNOWN 0\n#define DT_FIFO    1\n#define DT_CHR     2\n#define DT_DIR     4\n#define DT_BLK     6"
+    "\n#define DT_REG     8\n#define DT_LNK     10\n#define DT_SOCK    12\n\nDIR *opendir(const char *name);\nDIR *fdopendir(int fd);\nstruct dirent *readdir(DIR *dirp);\nint closedir(DIR *dirp);\nvoid rewinddir(DI"
+    "R *dirp);\nint dirfd(DIR *dirp);\nint alphasort(const struct dirent **a, const struct dirent **b);\nint scandir(const char *dirp, struct dirent ***namelist,\n            int (*filter)(const struct dirent "
+    "*),\n            int (*compar)(const struct dirent **, const struct dirent **));\n\n#endif\n";
+
+// own/sys/linux/dlfcn.h
+static const char libc_files_text_355[] = "#ifndef _WCC_LINUX_DLFCN_H\n#define _WCC_LINUX_DLFCN_H\n\n#define RTLD_LAZY   0x00001\n#define RTLD_NOW    0x00002\n#define RTLD_LOCAL  0x00000\n#define RTLD_GLOBAL 0x00100\n\n#define RTLD_DEFAULT ((void *)0)"
+    "\n#define RTLD_NEXT    ((void *)-1)\n\nvoid *dlopen(const char *filename, int flags);\nvoid *dlsym(void *restrict handle, const char *restrict symbol);\nint dlclose(void *handle);\nchar *dlerror(void);\n\n#en"
+    "dif\n";
+
+// own/sys/linux/endian.h
+static const char libc_files_text_356[] = "#ifndef _WCC_LINUX_ENDIAN_H\n#define _WCC_LINUX_ENDIAN_H\n\n#define __LITTLE_ENDIAN 1234\n#define __BIG_ENDIAN    4321\n#define __PDP_ENDIAN    3412\n#define __BYTE_ORDER    __LITTLE_ENDIAN\n\n#define LITTLE_"
+    "ENDIAN __LITTLE_ENDIAN\n#define BIG_ENDIAN    __BIG_ENDIAN\n#define PDP_ENDIAN    __PDP_ENDIAN\n#define BYTE_ORDER    __BYTE_ORDER\n\n#endif\n";
+
+// own/sys/linux/errno.h
+static const char libc_files_text_357[] = "#ifndef _WCC_LINUX_ERRNO_H\n#define _WCC_LINUX_ERRNO_H\n\n// Linux glibc / musl ABI: errno is a thread-local int returned by __errno_location().\nextern int *__errno_location(void);\n#define errno (*__errn"
+    "o_location())\n\n#define EPERM           1\n#define ENOENT          2\n#define ESRCH           3\n#define EINTR           4\n#define EIO             5\n#define ENXIO           6\n#define E2BIG           7\n#de"
+    "fine ENOEXEC         8\n#define EBADF           9\n#define ECHILD          10\n#define EAGAIN          11\n#define ENOMEM          12\n#define EACCES          13\n#define EFAULT          14\n#define ENOTBLK "
+    "        15\n#define EBUSY           16\n#define EEXIST          17\n#define EXDEV           18\n#define ENODEV          19\n#define ENOTDIR         20\n#define EISDIR          21\n#define EINVAL          22\n"
+    "#define ENFILE          23\n#define EMFILE          24\n#define ENOTTY          25\n#define ETXTBSY         26\n#define EFBIG           27\n#define ENOSPC          28\n#define ESPIPE          29\n#define ERO"
+    "FS           30\n#define EMLINK          31\n#define EPIPE           32\n#define EDOM            33\n#define ERANGE          34\n#define EDEADLK         35\n#define ENAMETOOLONG    36\n#define ENOLCK        "
+    "  37\n#define ENOSYS          38\n#define ENOTEMPTY       39\n#define ELOOP           40\n#define EWOULDBLOCK     EAGAIN\n#define ENOMSG          42\n#define EIDRM           43\n#define ECHRNG          44\n#d"
+    "efine EL2NSYNC        45\n#define EL3HLT          46\n#define EL3RST          47\n#define ELNRNG          48\n#define EUNATCH         49\n#define ENOCSI          50\n#define EL2HLT          51\n#define EBADE"
+    "           52\n#define EBADR           53\n#define EXFULL          54\n#define ENOANO          55\n#define EBADRQC         56\n#define EBADSLT         57\n#define EDEADLOCK       EDEADLK\n#define EBFONT     "
+    "     59\n#define ENOSTR          60\n#define ENODATA         61\n#define ETIME           62\n#define ENOSR           63\n#define ENONET          64\n#define ENOPKG          65\n#define EREMOTE         66\n#de"
+    "fine ENOLINK         67\n#define EADV            68\n#define ESRMNT          69\n#define ECOMM           70\n#define EPROTO          71\n#define EMULTIHOP       72\n#define EDOTDOT         73\n#define EBADMS"
+    "G         74\n#define EOVERFLOW       75\n#define ENOTUNIQ        76\n#define EBADFD          77\n#define EREMCHG         78\n#define ELIBACC         79\n#define ELIBBAD         80\n#define ELIBSCN         8"
+    "1\n#define ELIBMAX         82\n#define ELIBEXEC        83\n#define EILSEQ          84\n#define ERESTART        85\n#define ESTRPIPE        86\n#define EUSERS          87\n#define ENOTSOCK        88\n#define E"
+    "DESTADDRREQ    89\n#define EMSGSIZE        90\n#define EPROTOTYPE      91\n#define ENOPROTOOPT     92\n#define EPROTONOSUPPORT 93\n#define ESOCKTNOSUPPORT 94\n#define EOPNOTSUPP      95\n#define ENOTSUP     "
+    "    EOPNOTSUPP\n#define EPFNOSUPPORT    96\n#define EAFNOSUPPORT    97\n#define EADDRINUSE      98\n#define EADDRNOTAVAIL   99\n#define ENETDOWN        100\n#define ENETUNREACH     101\n#define ENETRESET    "
+    "   102\n#define ECONNABORTED    103\n#define ECONNRESET      104\n#define ENOBUFS         105\n#define EISCONN         106\n#define ENOTCONN        107\n#define ESHUTDOWN       108\n#define ETOOMANYREFS    1"
+    "09\n#define ETIMEDOUT       110\n#define ECONNREFUSED    111\n#define EHOSTDOWN       112\n#define EHOSTUNREACH    113\n#define EALREADY        114\n#define EINPROGRESS     115\n#define ESTALE          116\n#"
+    "define EUCLEAN         117\n#define ENOTNAM         118\n#define ENAVAIL         119\n#define EISNAM          120\n#define EREMOTEIO       121\n#define EDQUOT          122\n#define ENOMEDIUM       123\n#defi"
+    "ne EMEDIUMTYPE     124\n#define ECANCELED       125\n#define ENOKEY          126\n#define EKEYEXPIRED     127\n#define EKEYREVOKED     128\n#define EKEYREJECTED    129\n#define EOWNERDEAD      130\n#define E"
+    "NOTRECOVERABLE 131\n#define ERFKILL         132\n#define EHWPOISON       133\n\n#endif\n";
+
+// own/sys/linux/fcntl.h
+static const char libc_files_text_358[] = "#ifndef _WCC_LINUX_FCNTL_H\n#define _WCC_LINUX_FCNTL_H\n\n#include <sys/types.h>\n#include <bits/fcntl.h>\n\n#define O_RDONLY   00000000\n#define O_WRONLY   00000001\n#define O_RDWR     00000002\n#define O_ACC"
+    "MODE  00000003\n\n#define O_CREAT    00000100\n#define O_EXCL     00000200\n#define O_NOCTTY   00000400\n#define O_TRUNC    00001000\n#define O_APPEND   00002000\n#define O_NONBLOCK 00004000\n#define O_NDELAY"
+    "   O_NONBLOCK\n#define O_DSYNC    00010000\n#define O_SYNC     04010000\n#define O_CLOEXEC  02000000\n\n#define F_DUPFD         0\n#define F_GETFD         1\n#define F_SETFD         2\n#define F_GETFL        "
+    " 3\n#define F_SETFL         4\n#define F_GETLK         5\n#define F_SETLK         6\n#define F_SETLKW        7\n#define F_DUPFD_CLOEXEC 1030\n\n#define FD_CLOEXEC 1\n\n#define F_RDLCK 0\n#define F_WRLCK 1\n#defi"
+    "ne F_UNLCK 2\n\n#define AT_FDCWD            (-100)\n#define AT_SYMLINK_NOFOLLOW 0x100\n#define AT_REMOVEDIR        0x200\n#define AT_SYMLINK_FOLLOW   0x400\n\nstruct flock {\n  short l_type;\n  short l_whence;"
+    "\n  off_t l_start;\n  off_t l_len;\n  pid_t l_pid;\n};\n\nint open(const char *pathname, int flags, ...);\nint openat(int dirfd, const char *pathname, int flags, ...);\nint creat(const char *pathname, mode_t "
+    "mode);\nint fcntl(int fd, int cmd, ...);\n\n#endif\n";
+
+// own/sys/linux/fenv.h
+static const char libc_files_text_359[] = "#ifndef _WCC_LINUX_FENV_H\n#define _WCC_LINUX_FENV_H\n\ntypedef unsigned int fexcept_t;\ntypedef struct {\n  unsigned int __opaque[8];\n} fenv_t;\n\n#define FE_INVALID    0x01\n#define FE_DIVBYZERO  0x04\n#defi"
+    "ne FE_OVERFLOW   0x08\n#define FE_UNDERFLOW  0x10\n#define FE_INEXACT    0x20\n#define FE_ALL_EXCEPT 0x3d\n\n#define FE_TONEAREST  0\n#define FE_DOWNWARD   0x400\n#define FE_UPWARD     0x800\n#define FE_TOWAR"
+    "DZERO 0xc00\n\n#define FE_DFL_ENV ((const fenv_t *)-1)\n\nint feclearexcept(int excepts);\nint fegetexceptflag(fexcept_t *flagp, int excepts);\nint feraiseexcept(int excepts);\nint fesetexceptflag(const fexc"
+    "ept_t *flagp, int excepts);\nint fetestexcept(int excepts);\nint fegetround(void);\nint fesetround(int round);\nint fegetenv(fenv_t *envp);\nint feholdexcept(fenv_t *envp);\nint fesetenv(const fenv_t *envp)"
+    ";\nint feupdateenv(const fenv_t *envp);\n\n#endif\n";
+
+// own/sys/linux/inttypes.h
+static const char libc_files_text_360[] = "#ifndef _WCC_LINUX_INTTYPES_H\n#define _WCC_LINUX_INTTYPES_H\n\n#include <stdint.h>\n\ntypedef struct {\n  intmax_t quot;\n  intmax_t rem;\n} imaxdiv_t;\n\nintmax_t imaxabs(intmax_t j);\nimaxdiv_t imaxdiv(intmax"
+    "_t numer, intmax_t denom);\nintmax_t strtoimax(const char *restrict nptr, char **restrict endptr, int base);\nuintmax_t strtoumax(const char *restrict nptr, char **restrict endptr, int base);\n\n#define P"
+    "RId8  \"d\"\n#define PRId16 \"d\"\n#define PRId32 \"d\"\n#define PRId64 \"ld\"\n#define PRIdLEAST8  \"d\"\n#define PRIdLEAST16 \"d\"\n#define PRIdLEAST32 \"d\"\n#define PRIdLEAST64 \"ld\"\n#define PRIdFAST8   \"d\"\n#define PRI"
+    "dFAST16  \"ld\"\n#define PRIdFAST32  \"ld\"\n#define PRIdFAST64  \"ld\"\n#define PRIdMAX     \"ld\"\n#define PRIdPTR     \"ld\"\n\n#define PRIi8  \"i\"\n#define PRIi16 \"i\"\n#define PRIi32 \"i\"\n#define PRIi64 \"li\"\n#define "
+    "PRIiLEAST8  \"i\"\n#define PRIiLEAST16 \"i\"\n#define PRIiLEAST32 \"i\"\n#define PRIiLEAST64 \"li\"\n#define PRIiFAST8   \"i\"\n#define PRIiFAST16  \"li\"\n#define PRIiFAST32  \"li\"\n#define PRIiFAST64  \"li\"\n#define PRIi"
+    "MAX     \"li\"\n#define PRIiPTR     \"li\"\n\n#define PRIo8  \"o\"\n#define PRIo16 \"o\"\n#define PRIo32 \"o\"\n#define PRIo64 \"lo\"\n#define PRIoLEAST8  \"o\"\n#define PRIoLEAST16 \"o\"\n#define PRIoLEAST32 \"o\"\n#define PRIo"
+    "LEAST64 \"lo\"\n#define PRIoFAST8   \"o\"\n#define PRIoFAST16  \"lo\"\n#define PRIoFAST32  \"lo\"\n#define PRIoFAST64  \"lo\"\n#define PRIoMAX     \"lo\"\n#define PRIoPTR     \"lo\"\n\n#define PRIu8  \"u\"\n#define PRIu16 \"u\""
+    "\n#define PRIu32 \"u\"\n#define PRIu64 \"lu\"\n#define PRIuLEAST8  \"u\"\n#define PRIuLEAST16 \"u\"\n#define PRIuLEAST32 \"u\"\n#define PRIuLEAST64 \"lu\"\n#define PRIuFAST8   \"u\"\n#define PRIuFAST16  \"lu\"\n#define PRIuFA"
+    "ST32  \"lu\"\n#define PRIuFAST64  \"lu\"\n#define PRIuMAX     \"lu\"\n#define PRIuPTR     \"lu\"\n\n#define PRIx8  \"x\"\n#define PRIx16 \"x\"\n#define PRIx32 \"x\"\n#define PRIx64 \"lx\"\n#define PRIxLEAST8  \"x\"\n#define PRIx"
+    "LEAST16 \"x\"\n#define PRIxLEAST32 \"x\"\n#define PRIxLEAST64 \"lx\"\n#define PRIxFAST8   \"x\"\n#define PRIxFAST16  \"lx\"\n#define PRIxFAST32  \"lx\"\n#define PRIxFAST64  \"lx\"\n#define PRIxMAX     \"lx\"\n#define PRIxPTR"
+    "     \"lx\"\n\n#define PRIX8  \"X\"\n#define PRIX16 \"X\"\n#define PRIX32 \"X\"\n#define PRIX64 \"lX\"\n#define PRIXLEAST8  \"X\"\n#define PRIXLEAST16 \"X\"\n#define PRIXLEAST32 \"X\"\n#define PRIXLEAST64 \"lX\"\n#define PRIXFAS"
+    "T8   \"X\"\n#define PRIXFAST16  \"lX\"\n#define PRIXFAST32  \"lX\"\n#define PRIXFAST64  \"lX\"\n#define PRIXMAX     \"lX\"\n#define PRIXPTR     \"lX\"\n\n#define SCNd8  \"hhd\"\n#define SCNd16 \"hd\"\n#define SCNd32 \"d\"\n#defi"
+    "ne SCNd64 \"ld\"\n#define SCNdMAX \"ld\"\n#define SCNdPTR \"ld\"\n\n#define SCNi8  \"hhi\"\n#define SCNi16 \"hi\"\n#define SCNi32 \"i\"\n#define SCNi64 \"li\"\n#define SCNiMAX \"li\"\n#define SCNiPTR \"li\"\n\n#define SCNo8  \"hho"
+    "\"\n#define SCNo16 \"ho\"\n#define SCNo32 \"o\"\n#define SCNo64 \"lo\"\n#define SCNoMAX \"lo\"\n#define SCNoPTR \"lo\"\n\n#define SCNu8  \"hhu\"\n#define SCNu16 \"hu\"\n#define SCNu32 \"u\"\n#define SCNu64 \"lu\"\n#define SCNuMAX "
+    "\"lu\"\n#define SCNuPTR \"lu\"\n\n#define SCNx8  \"hhx\"\n#define SCNx16 \"hx\"\n#define SCNx32 \"x\"\n#define SCNx64 \"lx\"\n#define SCNxMAX \"lx\"\n#define SCNxPTR \"lx\"\n\n#endif\n";
+
+// own/sys/linux/iso646.h
+static const char libc_files_text_361[] = "#ifndef _WCC_LINUX_ISO646_H\n#define _WCC_LINUX_ISO646_H\n\n#define and    &&\n#define and_eq &=\n#define bitand &\n#define bitor  |\n#define compl  ~\n#define not    !\n#define not_eq !=\n#define or     ||\n#de"
+    "fine or_eq  |=\n#define xor    ^\n#define xor_eq ^=\n\n#endif\n";
+
+// own/sys/linux/libgen.h
+static const char libc_files_text_362[] = "#ifndef _WCC_LINUX_LIBGEN_H\n#define _WCC_LINUX_LIBGEN_H\n\nchar *dirname(char *path);\nchar *basename(char *path);\n\n#endif\n";
+
+// own/sys/linux/limits.h
+static const char libc_files_text_363[] = "#ifndef _WCC_LINUX_LIMITS_H\n#define _WCC_LINUX_LIMITS_H\n\n#define CHAR_BIT   8\n#define SCHAR_MIN  (-128)\n#define SCHAR_MAX  127\n#define UCHAR_MAX  255\n#define CHAR_MIN   SCHAR_MIN\n#define CHAR_MAX   SC"
+    "HAR_MAX\n\n#define MB_LEN_MAX 16\n\n#define SHRT_MIN   (-32768)\n#define SHRT_MAX   32767\n#define USHRT_MAX  65535\n\n#define INT_MIN    (-2147483647 - 1)\n#define INT_MAX    2147483647\n#define UINT_MAX   429"
+    "4967295U\n\n#define LONG_MIN   (-9223372036854775807L - 1L)\n#define LONG_MAX   9223372036854775807L\n#define ULONG_MAX  18446744073709551615UL\n\n#define LLONG_MIN  (-9223372036854775807LL - 1LL)\n#define L"
+    "LONG_MAX  9223372036854775807LL\n#define ULLONG_MAX 18446744073709551615ULL\n\n#define SSIZE_MAX  LONG_MAX\n\n#define PATH_MAX   4096\n#define NAME_MAX   255\n#define PIPE_BUF   4096\n#define LINE_MAX   2048\n"
+    "#define IOV_MAX    1024\n\n#endif\n";
+
+// own/sys/linux/locale.h
+static const char libc_files_text_364[] = "#ifndef _WCC_LINUX_LOCALE_H\n#define _WCC_LINUX_LOCALE_H\n\n#include <stddef.h>\n\n#define LC_CTYPE    0\n#define LC_NUMERIC  1\n#define LC_TIME     2\n#define LC_COLLATE  3\n#define LC_MONETARY 4\n#define LC_M"
+    "ESSAGES 5\n#define LC_ALL      6\n\nstruct lconv {\n  char *decimal_point;\n  char *thousands_sep;\n  char *grouping;\n  char *int_curr_symbol;\n  char *currency_symbol;\n  char *mon_decimal_point;\n  char *mon"
+    "_thousands_sep;\n  char *mon_grouping;\n  char *positive_sign;\n  char *negative_sign;\n  char int_frac_digits;\n  char frac_digits;\n  char p_cs_precedes;\n  char p_sep_by_space;\n  char n_cs_precedes;\n  cha"
+    "r n_sep_by_space;\n  char p_sign_posn;\n  char n_sign_posn;\n  char int_p_cs_precedes;\n  char int_p_sep_by_space;\n  char int_n_cs_precedes;\n  char int_n_sep_by_space;\n  char int_p_sign_posn;\n  char int_n"
+    "_sign_posn;\n};\n\nchar *setlocale(int category, const char *locale);\nstruct lconv *localeconv(void);\n\n#endif\n";
+
+// own/sys/linux/math.h
+static const char libc_files_text_365[] = "#ifndef _WCC_LINUX_MATH_H\n#define _WCC_LINUX_MATH_H\n\ntypedef float float_t;\ntypedef double double_t;\n\n#define HUGE_VAL  (1.0 / 0.0)\n#define HUGE_VALF (1.0f / 0.0f)\n#define HUGE_VALL (1.0L / 0.0L)\n#def"
+    "ine INFINITY  (1.0f / 0.0f)\n#define NAN       __builtin_nanf(\"\")\n\n#define FP_NAN       0\n#define FP_INFINITE  1\n#define FP_ZERO      2\n#define FP_SUBNORMAL 3\n#define FP_NORMAL    4\n\n#define M_E       "
+    " 2.7182818284590452354\n#define M_LOG2E    1.4426950408889634074\n#define M_LOG10E   0.43429448190325182765\n#define M_LN2      0.69314718055994530942\n#define M_LN10     2.30258509299404568402\n#define M_"
+    "PI       3.14159265358979323846\n#define M_PI_2     1.57079632679489661923\n#define M_PI_4     0.78539816339744830962\n#define M_1_PI     0.31830988618379067154\n#define M_2_PI     0.63661977236758134308\n"
+    "#define M_2_SQRTPI 1.12837916709551257390\n#define M_SQRT2    1.41421356237309504880\n#define M_SQRT1_2  0.70710678118654752440\n\n#define isnan(x)       __builtin_isnan(x)\n#define isinf(x)       __builti"
+    "n_isinf(x)\n#define isfinite(x)    __builtin_isfinite(x)\n#define isnormal(x)    __builtin_isnormal(x)\n#define signbit(x)     __builtin_signbit(x)\n#define isunordered(x, y)    __builtin_isunordered((x),"
+    " (y))\n#define islessgreater(x, y)  __builtin_islessgreater((x), (y))\n#define isless(x, y)         __builtin_isless((x), (y))\n#define islessequal(x, y)    __builtin_islessequal((x), (y))\n#define isgrea"
+    "ter(x, y)      __builtin_isgreater((x), (y))\n#define isgreaterequal(x, y) __builtin_isgreaterequal((x), (y))\n\n#define fpclassify(x)   (isnan(x) ? FP_NAN : isinf(x) ? FP_INFINITE : (x) == 0 ? FP_ZERO :"
+    " isnormal(x) ? FP_NORMAL : FP_SUBNORMAL)\n\ndouble acos(double x);\nfloat acosf(float x);\ndouble asin(double x);\nfloat asinf(float x);\ndouble atan(double x);\nfloat atanf(float x);\ndouble atan2(double y, "
+    "double x);\nfloat atan2f(float y, float x);\ndouble cos(double x);\nfloat cosf(float x);\ndouble sin(double x);\nfloat sinf(float x);\ndouble tan(double x);\nfloat tanf(float x);\n\ndouble acosh(double x);\nflo"
+    "at acoshf(float x);\ndouble asinh(double x);\nfloat asinhf(float x);\ndouble atanh(double x);\nfloat atanhf(float x);\ndouble cosh(double x);\nfloat coshf(float x);\ndouble sinh(double x);\nfloat sinhf(float "
+    "x);\ndouble tanh(double x);\nfloat tanhf(float x);\n\ndouble exp(double x);\nfloat expf(float x);\ndouble exp2(double x);\nfloat exp2f(float x);\ndouble expm1(double x);\nfloat expm1f(float x);\ndouble frexp(do"
+    "uble x, int *exp);\nfloat frexpf(float x, int *exp);\nint ilogb(double x);\nint ilogbf(float x);\ndouble ldexp(double x, int exp);\nfloat ldexpf(float x, int exp);\ndouble log(double x);\nfloat logf(float x)"
+    ";\ndouble log10(double x);\nfloat log10f(float x);\ndouble log1p(double x);\nfloat log1pf(float x);\ndouble log2(double x);\nfloat log2f(float x);\ndouble logb(double x);\nfloat logbf(float x);\ndouble modf(do"
+    "uble x, double *iptr);\nfloat modff(float x, float *iptr);\ndouble scalbn(double x, int n);\nfloat scalbnf(float x, int n);\n\ndouble cbrt(double x);\nfloat cbrtf(float x);\ndouble fabs(double x);\nfloat fabs"
+    "f(float x);\ndouble hypot(double x, double y);\nfloat hypotf(float x, float y);\ndouble pow(double x, double y);\nfloat powf(float x, float y);\ndouble sqrt(double x);\nfloat sqrtf(float x);\n\ndouble erf(dou"
+    "ble x);\nfloat erff(float x);\ndouble erfc(double x);\nfloat erfcf(float x);\ndouble lgamma(double x);\nfloat lgammaf(float x);\ndouble tgamma(double x);\nfloat tgammaf(float x);\n\ndouble ceil(double x);\nfloa"
+    "t ceilf(float x);\ndouble floor(double x);\nfloat floorf(float x);\ndouble nearbyint(double x);\nfloat nearbyintf(float x);\ndouble rint(double x);\nfloat rintf(float x);\nlong lrint(double x);\nlong lrintf(f"
+    "loat x);\nlong long llrint(double x);\nlong long llrintf(float x);\ndouble round(double x);\nfloat roundf(float x);\nlong lround(double x);\nlong lroundf(float x);\nlong long llround(double x);\nlong long llr"
+    "oundf(float x);\ndouble trunc(double x);\nfloat truncf(float x);\n\ndouble fmod(double x, double y);\nfloat fmodf(float x, float y);\ndouble remainder(double x, double y);\nfloat remainderf(float x, float y)"
+    ";\ndouble remquo(double x, double y, int *quo);\nfloat remquof(float x, float y, int *quo);\n\ndouble copysign(double x, double y);\nfloat copysignf(float x, float y);\ndouble nan(const char *tagp);\nfloat n"
+    "anf(const char *tagp);\ndouble nextafter(double x, double y);\nfloat nextafterf(float x, float y);\n\ndouble fdim(double x, double y);\nfloat fdimf(float x, float y);\ndouble fmax(double x, double y);\nfloat"
+    " fmaxf(float x, float y);\ndouble fmin(double x, double y);\nfloat fminf(float x, float y);\ndouble fma(double x, double y, double z);\nfloat fmaf(float x, float y, float z);\n\nlong double fabsl(long doubl"
+    "e x);\nlong double sqrtl(long double x);\nlong double floorl(long double x);\nlong double ceill(long double x);\nlong double truncl(long double x);\nlong double roundl(long double x);\nlong double fmodl(lon"
+    "g double x, long double y);\nlong double copysignl(long double x, long double y);\nlong double frexpl(long double x, int *exp);\nlong double ldexpl(long double x, int exp);\nlong double scalbnl(long doubl"
+    "e x, int n);\nlong double powl(long double x, long double y);\nlong double expl(long double x);\nlong double logl(long double x);\nlong double sinl(long double x);\nlong double cosl(long double x);\nlong do"
+    "uble tanl(long double x);\nlong double atan2l(long double y, long double x);\n\n#endif\n";
+
+// own/sys/linux/memory.h
+static const char libc_files_text_366[] = "#ifndef _WCC_LINUX_MEMORY_H\n#define _WCC_LINUX_MEMORY_H\n#include <string.h>\n#endif\n";
+
+// own/sys/linux/poll.h
+static const char libc_files_text_367[] = "#ifndef _WCC_LINUX_POLL_H\n#define _WCC_LINUX_POLL_H\n\ntypedef unsigned long nfds_t;\n\nstruct pollfd {\n  int fd;\n  short events;\n  short revents;\n};\n\n#define POLLIN   0x001\n#define POLLPRI  0x002\n#define"
+    " POLLOUT  0x004\n#define POLLERR  0x008\n#define POLLHUP  0x010\n#define POLLNVAL 0x020\n\nint poll(struct pollfd *fds, nfds_t nfds, int timeout);\n\n#endif\n";
+
+// own/sys/linux/pthread.h
+static const char libc_files_text_368[] = "#ifndef _WCC_LINUX_PTHREAD_H\n#define _WCC_LINUX_PTHREAD_H\n\n#include <sys/types.h>\n#include <time.h>\n#include <bits/pthread.h>\n\ntypedef unsigned long pthread_t;\ntypedef unsigned int pthread_key_t;\ntype"
+    "def int pthread_once_t;\n\ntypedef union {\n  char __size[__WCC_SIZEOF_PTHREAD_ATTR_T];\n  long __align;\n} pthread_attr_t;\n\ntypedef union {\n  char __size[__WCC_SIZEOF_PTHREAD_MUTEX_T];\n  long __align;\n} p"
+    "thread_mutex_t;\n\ntypedef union {\n  char __size[__WCC_SIZEOF_PTHREAD_MUTEXATTR_T];\n  int __align;\n} pthread_mutexattr_t;\n\ntypedef union {\n  char __size[__WCC_SIZEOF_PTHREAD_COND_T];\n  long long __align"
+    ";\n} pthread_cond_t;\n\ntypedef union {\n  char __size[__WCC_SIZEOF_PTHREAD_CONDATTR_T];\n  int __align;\n} pthread_condattr_t;\n\ntypedef union {\n  char __size[__WCC_SIZEOF_PTHREAD_RWLOCK_T];\n  long __align;"
+    "\n} pthread_rwlock_t;\n\ntypedef union {\n  char __size[__WCC_SIZEOF_PTHREAD_RWLOCKATTR_T];\n  long __align;\n} pthread_rwlockattr_t;\n\n#define PTHREAD_MUTEX_INITIALIZER {{0}}\n#define PTHREAD_COND_INITIALIZE"
+    "R  {{0}}\n#define PTHREAD_RWLOCK_INITIALIZER {{0}}\n#define PTHREAD_ONCE_INIT         0\n\nint pthread_create(pthread_t *restrict thread, const pthread_attr_t *restrict attr,\n                   void *(*st"
+    "art_routine)(void *), void *restrict arg);\nint pthread_join(pthread_t thread, void **retval);\nint pthread_detach(pthread_t thread);\npthread_t pthread_self(void);\nint pthread_equal(pthread_t t1, pthrea"
+    "d_t t2);\n_Noreturn void pthread_exit(void *retval);\n\nint pthread_mutex_init(pthread_mutex_t *restrict mutex, const pthread_mutexattr_t *restrict attr);\nint pthread_mutex_destroy(pthread_mutex_t *mutex"
+    ");\nint pthread_mutex_lock(pthread_mutex_t *mutex);\nint pthread_mutex_trylock(pthread_mutex_t *mutex);\nint pthread_mutex_unlock(pthread_mutex_t *mutex);\n\nint pthread_cond_init(pthread_cond_t *restrict "
+    "cond, const pthread_condattr_t *restrict attr);\nint pthread_cond_destroy(pthread_cond_t *cond);\nint pthread_cond_wait(pthread_cond_t *restrict cond, pthread_mutex_t *restrict mutex);\nint pthread_cond_"
+    "timedwait(pthread_cond_t *restrict cond, pthread_mutex_t *restrict mutex,\n                           const struct timespec *restrict abstime);\nint pthread_cond_signal(pthread_cond_t *cond);\nint pthrea"
+    "d_cond_broadcast(pthread_cond_t *cond);\n\nint pthread_once(pthread_once_t *once_control, void (*init_routine)(void));\nint pthread_key_create(pthread_key_t *key, void (*destructor)(void *));\nint pthread"
+    "_key_delete(pthread_key_t key);\nvoid *pthread_getspecific(pthread_key_t key);\nint pthread_setspecific(pthread_key_t key, const void *value);\n\n#endif\n";
+
+// own/sys/linux/sched.h
+static const char libc_files_text_369[] = "#ifndef _WCC_LINUX_SCHED_H\n#define _WCC_LINUX_SCHED_H\n\nint sched_yield(void);\n\n#endif\n";
+
+// own/sys/linux/setjmp.h
+static const char libc_files_text_370[] = "#ifndef _WCC_LINUX_SETJMP_H\n#define _WCC_LINUX_SETJMP_H\n\n#include <bits/setjmp.h>\n\ntypedef __jmp_buf_storage jmp_buf;\ntypedef __jmp_buf_storage sigjmp_buf;\n\nint setjmp(jmp_buf env);\n_Noreturn void lon"
+    "gjmp(jmp_buf env, int val);\nint _setjmp(jmp_buf env);\n_Noreturn void _longjmp(jmp_buf env, int val);\nint sigsetjmp(sigjmp_buf env, int savemask);\n_Noreturn void siglongjmp(sigjmp_buf env, int val);\n\n#"
+    "endif\n";
+
+// own/sys/linux/signal.h
+static const char libc_files_text_371[] = "#ifndef _WCC_LINUX_SIGNAL_H\n#define _WCC_LINUX_SIGNAL_H\n\n#include <sys/types.h>\n\ntypedef int sig_atomic_t;\ntypedef void (*sighandler_t)(int);\ntypedef void (*__sighandler_t)(int);\n\n// Linux glibc/musl "
+    "sigset_t is 128 bytes (1024 bits).\ntypedef struct {\n  unsigned long __val[16];\n} sigset_t;\n\n#define SIGHUP    1\n#define SIGINT    2\n#define SIGQUIT   3\n#define SIGILL    4\n#define SIGTRAP   5\n#define "
+    "SIGABRT   6\n#define SIGIOT    SIGABRT\n#define SIGBUS    7\n#define SIGFPE    8\n#define SIGKILL   9\n#define SIGUSR1   10\n#define SIGSEGV   11\n#define SIGUSR2   12\n#define SIGPIPE   13\n#define SIGALRM   "
+    "14\n#define SIGTERM   15\n#define SIGSTKFLT 16\n#define SIGCHLD   17\n#define SIGCLD    SIGCHLD\n#define SIGCONT   18\n#define SIGSTOP   19\n#define SIGTSTP   20\n#define SIGTTIN   21\n#define SIGTTOU   22\n#de"
+    "fine SIGURG    23\n#define SIGXCPU   24\n#define SIGXFSZ   25\n#define SIGVTALRM 26\n#define SIGPROF   27\n#define SIGWINCH  28\n#define SIGPOLL   29\n#define SIGIO     SIGPOLL\n#define SIGPWR    30\n#define S"
+    "IGSYS    31\n\n#define SIG_DFL ((sighandler_t)0)\n#define SIG_IGN ((sighandler_t)1)\n#define SIG_ERR ((sighandler_t)-1)\n\n#define SIG_BLOCK   0\n#define SIG_UNBLOCK 1\n#define SIG_SETMASK 2\n\n#define SA_NOCLD"
+    "STOP 1\n#define SA_NOCLDWAIT 2\n#define SA_SIGINFO   4\n#define SA_ONSTACK   0x08000000\n#define SA_RESTART   0x10000000\n#define SA_NODEFER   0x40000000\n#define SA_RESETHAND 0x80000000\n\nstruct sigaction {"
+    "\n  void (*sa_handler)(int);\n  sigset_t sa_mask;\n  int sa_flags;\n  void (*sa_restorer)(void);\n};\n\nsighandler_t signal(int signum, sighandler_t handler);\nint raise(int sig);\nint kill(pid_t pid, int sig)"
+    ";\nint sigemptyset(sigset_t *set);\nint sigfillset(sigset_t *set);\nint sigaddset(sigset_t *set, int signum);\nint sigdelset(sigset_t *set, int signum);\nint sigismember(const sigset_t *set, int signum);\ni"
+    "nt sigprocmask(int how, const sigset_t *restrict set, sigset_t *restrict oldset);\nint sigaction(int signum, const struct sigaction *restrict act,\n              struct sigaction *restrict oldact);\n\n#en"
+    "dif\n";
+
+// own/sys/linux/stdint.h
+static const char libc_files_text_372[] = "#ifndef _WCC_LINUX_STDINT_H\n#define _WCC_LINUX_STDINT_H\n\ntypedef signed char int8_t;\ntypedef short int16_t;\ntypedef int int32_t;\ntypedef long int64_t;\n\ntypedef unsigned char uint8_t;\ntypedef unsigned "
+    "short uint16_t;\ntypedef unsigned int uint32_t;\ntypedef unsigned long uint64_t;\n\ntypedef int8_t int_least8_t;\ntypedef int16_t int_least16_t;\ntypedef int32_t int_least32_t;\ntypedef int64_t int_least64_t"
+    ";\n\ntypedef uint8_t uint_least8_t;\ntypedef uint16_t uint_least16_t;\ntypedef uint32_t uint_least32_t;\ntypedef uint64_t uint_least64_t;\n\ntypedef int8_t int_fast8_t;\ntypedef long int_fast16_t;\ntypedef lon"
+    "g int_fast32_t;\ntypedef long int_fast64_t;\n\ntypedef uint8_t uint_fast8_t;\ntypedef unsigned long uint_fast16_t;\ntypedef unsigned long uint_fast32_t;\ntypedef unsigned long uint_fast64_t;\n\ntypedef long i"
+    "ntptr_t;\ntypedef unsigned long uintptr_t;\n\ntypedef long intmax_t;\ntypedef unsigned long uintmax_t;\n\n#define INT8_MIN  (-128)\n#define INT16_MIN (-32768)\n#define INT32_MIN (-2147483647 - 1)\n#define INT6"
+    "4_MIN (-9223372036854775807L - 1L)\n\n#define INT8_MAX  127\n#define INT16_MAX 32767\n#define INT32_MAX 2147483647\n#define INT64_MAX 9223372036854775807L\n\n#define UINT8_MAX  255\n#define UINT16_MAX 65535\n#"
+    "define UINT32_MAX 4294967295U\n#define UINT64_MAX 18446744073709551615UL\n\n#define INT_LEAST8_MIN  INT8_MIN\n#define INT_LEAST16_MIN INT16_MIN\n#define INT_LEAST32_MIN INT32_MIN\n#define INT_LEAST64_MIN IN"
+    "T64_MIN\n\n#define INT_LEAST8_MAX  INT8_MAX\n#define INT_LEAST16_MAX INT16_MAX\n#define INT_LEAST32_MAX INT32_MAX\n#define INT_LEAST64_MAX INT64_MAX\n\n#define UINT_LEAST8_MAX  UINT8_MAX\n#define UINT_LEAST16"
+    "_MAX UINT16_MAX\n#define UINT_LEAST32_MAX UINT32_MAX\n#define UINT_LEAST64_MAX UINT64_MAX\n\n#define INT_FAST8_MIN  INT8_MIN\n#define INT_FAST16_MIN INT64_MIN\n#define INT_FAST32_MIN INT64_MIN\n#define INT_F"
+    "AST64_MIN INT64_MIN\n\n#define INT_FAST8_MAX  INT8_MAX\n#define INT_FAST16_MAX INT64_MAX\n#define INT_FAST32_MAX INT64_MAX\n#define INT_FAST64_MAX INT64_MAX\n\n#define UINT_FAST8_MAX  UINT8_MAX\n#define UINT_"
+    "FAST16_MAX UINT64_MAX\n#define UINT_FAST32_MAX UINT64_MAX\n#define UINT_FAST64_MAX UINT64_MAX\n\n#define INTPTR_MIN  INT64_MIN\n#define INTPTR_MAX  INT64_MAX\n#define UINTPTR_MAX UINT64_MAX\n\n#define INTMAX_"
+    "MIN  INT64_MIN\n#define INTMAX_MAX  INT64_MAX\n#define UINTMAX_MAX UINT64_MAX\n\n#define PTRDIFF_MIN INT64_MIN\n#define PTRDIFF_MAX INT64_MAX\n#define SIZE_MAX    UINT64_MAX\n\n#define SIG_ATOMIC_MIN INT32_MI"
+    "N\n#define SIG_ATOMIC_MAX INT32_MAX\n\n#define WCHAR_MIN 0U\n#define WCHAR_MAX 4294967295U\n#define WINT_MIN  0U\n#define WINT_MAX  4294967295U\n\n#define INT8_C(c)   c\n#define INT16_C(c)  c\n#define INT32_C(c"
+    ")  c\n#define INT64_C(c)  c ## L\n\n#define UINT8_C(c)  c\n#define UINT16_C(c) c\n#define UINT32_C(c) c ## U\n#define UINT64_C(c) c ## UL\n\n#define INTMAX_C(c)  c ## L\n#define UINTMAX_C(c) c ## UL\n\n#endif\n";
+
+// own/sys/linux/stdio.h
+static const char libc_files_text_373[] = "#ifndef _WCC_LINUX_STDIO_H\n#define _WCC_LINUX_STDIO_H\n\n#include <stddef.h>\n#include <stdarg.h>\n\n#ifndef _WCC_OFF_T_DEFINED\n#define _WCC_OFF_T_DEFINED\ntypedef long off_t;\n#endif\n\n#ifndef _WCC_SSIZE_T_D"
+    "EFINED\n#define _WCC_SSIZE_T_DEFINED\ntypedef long ssize_t;\n#endif\n\n// Opaque FILE handle; host glibc/musl allocates and manages FILE objects.\ntypedef struct _IO_FILE FILE;\n\n// glibc fpos_t is 16 bytes "
+    "(off_t + mbstate_t); musl fpos_t is 16 bytes.\ntypedef struct {\n  long __pos;\n  long __state;\n} fpos_t;\n\n#define EOF          (-1)\n#define BUFSIZ       8192\n#define FILENAME_MAX 4096\n#define FOPEN_MAX "
+    "   16\n#define TMP_MAX      238328\n#define L_tmpnam     20\n\n#define _IOFBF 0\n#define _IOLBF 1\n#define _IONBF 2\n\n#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n\n// Linux glibc/musl ABI: standa"
+    "rd streams are exported global FILE * pointers.\nextern FILE *stdin;\nextern FILE *stdout;\nextern FILE *stderr;\n#define stdin  stdin\n#define stdout stdout\n#define stderr stderr\n\nint remove(const char *p"
+    "athname);\nint rename(const char *oldpath, const char *newpath);\nFILE *tmpfile(void);\nchar *tmpnam(char *s);\n\nint fclose(FILE *stream);\nint fflush(FILE *stream);\nFILE *fopen(const char *restrict pathna"
+    "me, const char *restrict mode);\nFILE *freopen(const char *restrict pathname, const char *restrict mode, FILE *restrict stream);\nFILE *fdopen(int fd, const char *mode);\nFILE *open_memstream(char **ptr,"
+    " size_t *sizeloc);\nvoid setbuf(FILE *restrict stream, char *restrict buf);\nint setvbuf(FILE *restrict stream, char *restrict buf, int mode, size_t size);\n\nint fprintf(FILE *restrict stream, const char"
+    " *restrict format, ...);\nint fscanf(FILE *restrict stream, const char *restrict format, ...);\nint printf(const char *restrict format, ...);\nint scanf(const char *restrict format, ...);\nint snprintf(ch"
+    "ar *restrict str, size_t size, const char *restrict format, ...);\nint sprintf(char *restrict str, const char *restrict format, ...);\nint sscanf(const char *restrict str, const char *restrict format, ."
+    "..);\nint dprintf(int fd, const char *restrict format, ...);\nint asprintf(char **restrict strp, const char *restrict fmt, ...);\n\nint vfprintf(FILE *restrict stream, const char *restrict format, va_list"
+    " ap);\nint vfscanf(FILE *restrict stream, const char *restrict format, va_list ap);\nint vprintf(const char *restrict format, va_list ap);\nint vscanf(const char *restrict format, va_list ap);\nint vsnpri"
+    "ntf(char *restrict str, size_t size, const char *restrict format, va_list ap);\nint vsprintf(char *restrict str, const char *restrict format, va_list ap);\nint vsscanf(const char *restrict str, const ch"
+    "ar *restrict format, va_list ap);\nint vdprintf(int fd, const char *restrict format, va_list ap);\nint vasprintf(char **restrict strp, const char *restrict fmt, va_list ap);\n\nint fgetc(FILE *stream);\nch"
+    "ar *fgets(char *restrict s, int size, FILE *restrict stream);\nint fputc(int c, FILE *stream);\nint fputs(const char *restrict s, FILE *restrict stream);\nint getc(FILE *stream);\nint getchar(void);\nint p"
+    "utc(int c, FILE *stream);\nint putchar(int c);\nint puts(const char *s);\nint ungetc(int c, FILE *stream);\n\nsize_t fread(void *restrict ptr, size_t size, size_t nmemb, FILE *restrict stream);\nsize_t fwri"
+    "te(const void *restrict ptr, size_t size, size_t nmemb, FILE *restrict stream);\n\nint fgetpos(FILE *restrict stream, fpos_t *restrict pos);\nint fseek(FILE *stream, long offset, int whence);\nint fseeko("
+    "FILE *stream, off_t offset, int whence);\nint fsetpos(FILE *stream, const fpos_t *pos);\nlong ftell(FILE *stream);\noff_t ftello(FILE *stream);\nvoid rewind(FILE *stream);\n\nvoid clearerr(FILE *stream);\nin"
+    "t feof(FILE *stream);\nint ferror(FILE *stream);\nvoid perror(const char *s);\nint fileno(FILE *stream);\n\nFILE *popen(const char *command, const char *type);\nint pclose(FILE *stream);\nssize_t getline(cha"
+    "r **restrict lineptr, size_t *restrict n, FILE *restrict stream);\nssize_t getdelim(char **restrict lineptr, size_t *restrict n, int delim, FILE *restrict stream);\n\n#endif\n";
+
+// own/sys/linux/stdlib.h
+static const char libc_files_text_374[] = "#ifndef _WCC_LINUX_STDLIB_H\n#define _WCC_LINUX_STDLIB_H\n\n#include <stddef.h>\n\n#define EXIT_SUCCESS 0\n#define EXIT_FAILURE 1\n#define RAND_MAX     2147483647\n\nextern size_t __ctype_get_mb_cur_max(void);"
+    "\n#define MB_CUR_MAX (__ctype_get_mb_cur_max())\n\ntypedef struct { int quot; int rem; } div_t;\ntypedef struct { long quot; long rem; } ldiv_t;\ntypedef struct { long long quot; long long rem; } lldiv_t;\n"
+    "\ndouble atof(const char *nptr);\nint atoi(const char *nptr);\nlong atol(const char *nptr);\nlong long atoll(const char *nptr);\ndouble strtod(const char *restrict nptr, char **restrict endptr);\nfloat strt"
+    "of(const char *restrict nptr, char **restrict endptr);\nlong double strtold(const char *restrict nptr, char **restrict endptr);\nlong strtol(const char *restrict nptr, char **restrict endptr, int base);"
+    "\nlong long strtoll(const char *restrict nptr, char **restrict endptr, int base);\nunsigned long strtoul(const char *restrict nptr, char **restrict endptr, int base);\nunsigned long long strtoull(const c"
+    "har *restrict nptr, char **restrict endptr, int base);\n\nint rand(void);\nvoid srand(unsigned int seed);\nlong random(void);\nvoid srandom(unsigned int seed);\n\nvoid *malloc(size_t size);\nvoid *calloc(size"
+    "_t nmemb, size_t size);\nvoid *realloc(void *ptr, size_t size);\nvoid free(void *ptr);\nvoid *aligned_alloc(size_t alignment, size_t size);\nint posix_memalign(void **memptr, size_t alignment, size_t size"
+    ");\n\n_Noreturn void abort(void);\nint atexit(void (*func)(void));\nint at_quick_exit(void (*func)(void));\n_Noreturn void exit(int status);\n_Noreturn void _Exit(int status);\n_Noreturn void quick_exit(int "
+    "status);\n\nchar *getenv(const char *name);\nint setenv(const char *name, const char *value, int overwrite);\nint unsetenv(const char *name);\nint putenv(char *string);\nint system(const char *command);\n\nvo"
+    "id *bsearch(const void *key, const void *base, size_t nmemb, size_t size,\n              int (*compar)(const void *, const void *));\nvoid qsort(void *base, size_t nmemb, size_t size,\n           int (*c"
+    "ompar)(const void *, const void *));\n\nint abs(int j);\nlong labs(long j);\nlong long llabs(long long j);\ndiv_t div(int numer, int denom);\nldiv_t ldiv(long numer, long denom);\nlldiv_t lldiv(long long num"
+    "er, long long denom);\n\nint mblen(const char *s, size_t n);\nint mbtowc(wchar_t *restrict pwc, const char *restrict s, size_t n);\nint wctomb(char *s, wchar_t wc);\nsize_t mbstowcs(wchar_t *restrict pwcs,"
+    " const char *restrict s, size_t n);\nsize_t wcstombs(char *restrict s, const wchar_t *restrict pwcs, size_t n);\n\nchar *realpath(const char *restrict path, char *restrict resolved_path);\nint mkstemp(cha"
+    "r *template);\nchar *mkdtemp(char *template);\n\n#endif\n";
+
+// own/sys/linux/string.h
+static const char libc_files_text_375[] = "#ifndef _WCC_LINUX_STRING_H\n#define _WCC_LINUX_STRING_H\n\n#include <stddef.h>\n\nvoid *memcpy(void *restrict dest, const void *restrict src, size_t n);\nvoid *memmove(void *dest, const void *src, size_t n"
+    ");\nvoid *memset(void *s, int c, size_t n);\nint memcmp(const void *s1, const void *s2, size_t n);\nvoid *memchr(const void *s, int c, size_t n);\nvoid *memrchr(const void *s, int c, size_t n);\nvoid *memc"
+    "cpy(void *restrict dest, const void *restrict src, int c, size_t n);\nvoid *memmem(const void *haystack, size_t haystacklen,\n             const void *needle, size_t needlelen);\n\nchar *strcpy(char *rest"
+    "rict dest, const char *restrict src);\nchar *strncpy(char *restrict dest, const char *restrict src, size_t n);\nchar *stpcpy(char *restrict dest, const char *restrict src);\nchar *stpncpy(char *restrict "
+    "dest, const char *restrict src, size_t n);\nchar *strcat(char *restrict dest, const char *restrict src);\nchar *strncat(char *restrict dest, const char *restrict src, size_t n);\n\nint strcmp(const char *"
+    "s1, const char *s2);\nint strncmp(const char *s1, const char *s2, size_t n);\nint strcoll(const char *s1, const char *s2);\nsize_t strxfrm(char *restrict dest, const char *restrict src, size_t n);\n\nchar "
+    "*strchr(const char *s, int c);\nchar *strrchr(const char *s, int c);\nchar *strchrnul(const char *s, int c);\nsize_t strcspn(const char *s, const char *reject);\nsize_t strspn(const char *s, const char *a"
+    "ccept);\nchar *strpbrk(const char *s, const char *accept);\nchar *strstr(const char *haystack, const char *needle);\nchar *strcasestr(const char *haystack, const char *needle);\nchar *strtok(char *restric"
+    "t str, const char *restrict delim);\nchar *strtok_r(char *restrict str, const char *restrict delim, char **restrict saveptr);\nchar *strsep(char **stringp, const char *delim);\n\nsize_t strlen(const char "
+    "*s);\nsize_t strnlen(const char *s, size_t maxlen);\n\nchar *strerror(int errnum);\nint strerror_r(int errnum, char *buf, size_t buflen);\nchar *strsignal(int sig);\n\nchar *strdup(const char *s);\nchar *strn"
+    "dup(const char *s, size_t n);\nsize_t strlcpy(char *restrict dst, const char *restrict src, size_t size);\nsize_t strlcat(char *restrict dst, const char *restrict src, size_t size);\n\n#endif\n";
+
+// own/sys/linux/strings.h
+static const char libc_files_text_376[] = "#ifndef _WCC_LINUX_STRINGS_H\n#define _WCC_LINUX_STRINGS_H\n\n#include <stddef.h>\n\nint strcasecmp(const char *s1, const char *s2);\nint strncasecmp(const char *s1, const char *s2, size_t n);\nint ffs(int i"
+    ");\nvoid bzero(void *s, size_t n);\nvoid bcopy(const void *src, void *dest, size_t n);\nint bcmp(const void *s1, const void *s2, size_t n);\nchar *index(const char *s, int c);\nchar *rindex(const char *s, "
+    "int c);\n\n#endif\n";
+
+// own/sys/linux/sys/errno.h
+static const char libc_files_text_377[] = "#include <errno.h>\n";
+
+// own/sys/linux/sys/fcntl.h
+static const char libc_files_text_378[] = "#include <fcntl.h>\n";
+
+// own/sys/linux/sys/ioctl.h
+static const char libc_files_text_379[] = "#ifndef _WCC_LINUX_SYS_IOCTL_H\n#define _WCC_LINUX_SYS_IOCTL_H\n\nint ioctl(int fd, unsigned long request, ...);\n\n#endif\n";
+
+// own/sys/linux/sys/mman.h
+static const char libc_files_text_380[] = "#ifndef _WCC_LINUX_SYS_MMAN_H\n#define _WCC_LINUX_SYS_MMAN_H\n\n#include <sys/types.h>\n\n#define PROT_NONE  0x0\n#define PROT_READ  0x1\n#define PROT_WRITE 0x2\n#define PROT_EXEC  0x4\n\n#define MAP_SHARED    "
+    "0x01\n#define MAP_PRIVATE   0x02\n#define MAP_FIXED     0x10\n#define MAP_ANONYMOUS 0x20\n#define MAP_ANON      MAP_ANONYMOUS\n#define MAP_FAILED    ((void *)-1)\n\n#define MS_ASYNC      1\n#define MS_INVALID"
+    "ATE 2\n#define MS_SYNC       4\n\n#define MADV_NORMAL     0\n#define MADV_RANDOM     1\n#define MADV_SEQUENTIAL 2\n#define MADV_WILLNEED   3\n#define MADV_DONTNEED   4\n\nvoid *mmap(void *addr, size_t length, "
+    "int prot, int flags, int fd, off_t offset);\nint munmap(void *addr, size_t length);\nint mprotect(void *addr, size_t len, int prot);\nint msync(void *addr, size_t length, int flags);\nint madvise(void *ad"
+    "dr, size_t length, int advice);\n\n#endif\n";
+
+// own/sys/linux/sys/param.h
+static const char libc_files_text_381[] = "#ifndef _WCC_LINUX_SYS_PARAM_H\n#define _WCC_LINUX_SYS_PARAM_H\n\n#include <limits.h>\n\n#ifndef MIN\n#define MIN(a, b) ((a) < (b) ? (a) : (b))\n#endif\n#ifndef MAX\n#define MAX(a, b) ((a) > (b) ? (a) : (b))\n#"
+    "endif\n\n#endif\n";
+
+// own/sys/linux/sys/resource.h
+static const char libc_files_text_382[] = "#ifndef _WCC_LINUX_SYS_RESOURCE_H\n#define _WCC_LINUX_SYS_RESOURCE_H\n\n#include <sys/types.h>\n#include <sys/time.h>\n\ntypedef unsigned long rlim_t;\n\n#define RLIM_INFINITY (~0UL)\n\nstruct rlimit {\n  rlim_t"
+    " rlim_cur;\n  rlim_t rlim_max;\n};\n\nstruct rusage {\n  struct timeval ru_utime;\n  struct timeval ru_stime;\n  long ru_maxrss;\n  long ru_ixrss;\n  long ru_idrss;\n  long ru_isrss;\n  long ru_minflt;\n  long ru"
+    "_majflt;\n  long ru_nswap;\n  long ru_inblock;\n  long ru_oublock;\n  long ru_msgsnd;\n  long ru_msgrcv;\n  long ru_nsignals;\n  long ru_nvcsw;\n  long ru_nivcsw;\n};\n\n#define RUSAGE_SELF     0\n#define RUSAGE_"
+    "CHILDREN (-1)\n\n#define RLIMIT_CPU     0\n#define RLIMIT_FSIZE   1\n#define RLIMIT_DATA    2\n#define RLIMIT_STACK   3\n#define RLIMIT_CORE    4\n#define RLIMIT_RSS     5\n#define RLIMIT_NPROC   6\n#define RL"
+    "IMIT_NOFILE  7\n#define RLIMIT_MEMLOCK 8\n#define RLIMIT_AS      9\n\nint getrlimit(int resource, struct rlimit *rlim);\nint setrlimit(int resource, const struct rlimit *rlim);\nint getrusage(int who, struc"
+    "t rusage *usage);\n\n#endif\n";
+
+// own/sys/linux/sys/select.h
+static const char libc_files_text_383[] = "#ifndef _WCC_LINUX_SYS_SELECT_H\n#define _WCC_LINUX_SYS_SELECT_H\n\n#include <sys/types.h>\n#include <sys/time.h>\n\n#define FD_SETSIZE 1024\n\ntypedef struct {\n  unsigned long fds_bits[FD_SETSIZE / (8 * size"
+    "of(unsigned long))];\n} fd_set;\n\n#define FD_ZERO(set) do {   unsigned long *__p = (set)->fds_bits;   for (size_t __i = 0; __i < sizeof((set)->fds_bits) / sizeof(unsigned long); __i++) __p[__i] = 0; } w"
+    "hile (0)\n#define FD_SET(d, set)   ((set)->fds_bits[(d) / (8 * sizeof(unsigned long))] |= (1UL << ((d) % (8 * sizeof(unsigned long)))))\n#define FD_CLR(d, set)   ((set)->fds_bits[(d) / (8 * sizeof(unsig"
+    "ned long))] &= ~(1UL << ((d) % (8 * sizeof(unsigned long)))))\n#define FD_ISSET(d, set) (((set)->fds_bits[(d) / (8 * sizeof(unsigned long))] & (1UL << ((d) % (8 * sizeof(unsigned long))))) != 0)\n\nint s"
+    "elect(int nfds, fd_set *restrict readfds, fd_set *restrict writefds,\n           fd_set *restrict exceptfds, struct timeval *restrict timeout);\n\n#endif\n";
+
+// own/sys/linux/sys/signal.h
+static const char libc_files_text_384[] = "#include <signal.h>\n";
+
+// own/sys/linux/sys/stat.h
+static const char libc_files_text_385[] = "#ifndef _WCC_LINUX_SYS_STAT_H\n#define _WCC_LINUX_SYS_STAT_H\n\n#include <sys/types.h>\n#include <time.h>\n#include <bits/stat.h>\n\n#define st_atime st_atim.tv_sec\n#define st_mtime st_mtim.tv_sec\n#define st"
+    "_ctime st_ctim.tv_sec\n\n#define S_IFMT   0170000\n#define S_IFIFO  0010000\n#define S_IFCHR  0020000\n#define S_IFDIR  0040000\n#define S_IFBLK  0060000\n#define S_IFREG  0100000\n#define S_IFLNK  0120000\n#d"
+    "efine S_IFSOCK 0140000\n\n#define S_ISFIFO(m) (((m) & S_IFMT) == S_IFIFO)\n#define S_ISCHR(m)  (((m) & S_IFMT) == S_IFCHR)\n#define S_ISDIR(m)  (((m) & S_IFMT) == S_IFDIR)\n#define S_ISBLK(m)  (((m) & S_IF"
+    "MT) == S_IFBLK)\n#define S_ISREG(m)  (((m) & S_IFMT) == S_IFREG)\n#define S_ISLNK(m)  (((m) & S_IFMT) == S_IFLNK)\n#define S_ISSOCK(m) (((m) & S_IFMT) == S_IFSOCK)\n\n#define S_ISUID 04000\n#define S_ISGID "
+    "02000\n#define S_ISVTX 01000\n\n#define S_IRUSR 0400\n#define S_IWUSR 0200\n#define S_IXUSR 0100\n#define S_IRWXU 0700\n\n#define S_IRGRP 0040\n#define S_IWGRP 0020\n#define S_IXGRP 0010\n#define S_IRWXG 0070\n\n#"
+    "define S_IROTH 0004\n#define S_IWOTH 0002\n#define S_IXOTH 0001\n#define S_IRWXO 0007\n\n#define UTIME_NOW  0x3fffffff\n#define UTIME_OMIT 0x3ffffffe\n\nint stat(const char *restrict pathname, struct stat *re"
+    "strict statbuf);\nint fstat(int fd, struct stat *statbuf);\nint lstat(const char *restrict pathname, struct stat *restrict statbuf);\nint fstatat(int dirfd, const char *restrict pathname,\n            str"
+    "uct stat *restrict statbuf, int flags);\nint chmod(const char *pathname, mode_t mode);\nint fchmod(int fd, mode_t mode);\nint mkdir(const char *pathname, mode_t mode);\nint mkdirat(int dirfd, const char *"
+    "pathname, mode_t mode);\nint mkfifo(const char *pathname, mode_t mode);\nmode_t umask(mode_t mask);\nint utimensat(int dirfd, const char *pathname, const struct timespec times[2], int flags);\nint futimen"
+    "s(int fd, const struct timespec times[2]);\n\n#endif\n";
+
+// own/sys/linux/sys/time.h
+static const char libc_files_text_386[] = "#ifndef _WCC_LINUX_SYS_TIME_H\n#define _WCC_LINUX_SYS_TIME_H\n\n#include <sys/types.h>\n#include <time.h>\n\n#ifndef _WCC_STRUCT_TIMEVAL_DEFINED\n#define _WCC_STRUCT_TIMEVAL_DEFINED\nstruct timeval {\n  time_t"
+    " tv_sec;\n  suseconds_t tv_usec;\n};\n#endif\n\nstruct timezone {\n  int tz_minuteswest;\n  int tz_dsttime;\n};\n\nint gettimeofday(struct timeval *restrict tv, void *restrict tz);\nint utimes(const char *filena"
+    "me, const struct timeval times[2]);\n\n#endif\n";
+
+// own/sys/linux/sys/types.h
+static const char libc_files_text_387[] = "#ifndef _WCC_LINUX_SYS_TYPES_H\n#define _WCC_LINUX_SYS_TYPES_H\n\n#include <stddef.h>\n#include <stdint.h>\n#include <bits/arch.h>\n\n#ifndef _WCC_SSIZE_T_DEFINED\n#define _WCC_SSIZE_T_DEFINED\ntypedef long ss"
+    "ize_t;\n#endif\n\n#ifndef _WCC_OFF_T_DEFINED\n#define _WCC_OFF_T_DEFINED\ntypedef long off_t;\n#endif\n\n#ifndef _WCC_TIME_T_DEFINED\n#define _WCC_TIME_T_DEFINED\ntypedef long time_t;\n#endif\n\n#ifndef _WCC_CLOCK"
+    "_T_DEFINED\n#define _WCC_CLOCK_T_DEFINED\ntypedef long clock_t;\n#endif\n\n#ifndef _WCC_CLOCKID_T_DEFINED\n#define _WCC_CLOCKID_T_DEFINED\ntypedef int clockid_t;\n#endif\n\ntypedef int pid_t;\ntypedef unsigned i"
+    "nt uid_t;\ntypedef unsigned int gid_t;\ntypedef unsigned int id_t;\ntypedef unsigned int mode_t;\ntypedef unsigned long dev_t;\ntypedef unsigned long ino_t;\ntypedef __wcc_nlink_t nlink_t;\ntypedef __wcc_blk"
+    "size_t blksize_t;\ntypedef long blkcnt_t;\ntypedef long suseconds_t;\ntypedef unsigned int useconds_t;\n\ntypedef unsigned char u_char;\ntypedef unsigned short u_short;\ntypedef unsigned int u_int;\ntypedef u"
+    "nsigned long u_long;\n\n#endif\n";
+
+// own/sys/linux/sys/uio.h
+static const char libc_files_text_388[] = "#ifndef _WCC_LINUX_SYS_UIO_H\n#define _WCC_LINUX_SYS_UIO_H\n\n#include <sys/types.h>\n\nstruct iovec {\n  void *iov_base;\n  size_t iov_len;\n};\n\nssize_t readv(int fd, const struct iovec *iov, int iovcnt);\nss"
+    "ize_t writev(int fd, const struct iovec *iov, int iovcnt);\n\n#endif\n";
+
+// own/sys/linux/sys/wait.h
+static const char libc_files_text_389[] = "#ifndef _WCC_LINUX_SYS_WAIT_H\n#define _WCC_LINUX_SYS_WAIT_H\n\n#include <sys/types.h>\n\n#define WNOHANG    1\n#define WUNTRACED  2\n#define WCONTINUED 8\n\n#define WEXITSTATUS(s) (((s) & 0xff00) >> 8)\n#defin"
+    "e WTERMSIG(s)    ((s) & 0x7f)\n#define WSTOPSIG(s)    WEXITSTATUS(s)\n#define WIFEXITED(s)   (WTERMSIG(s) == 0)\n#define WIFSTOPPED(s)  (((s) & 0xff) == 0x7f)\n#define WIFSIGNALED(s) (WTERMSIG(s) != 0 && "
+    "!WIFSTOPPED(s))\n\npid_t wait(int *wstatus);\npid_t waitpid(pid_t pid, int *wstatus, int options);\n\n#endif\n";
+
+// own/sys/linux/time.h
+static const char libc_files_text_390[] = "#ifndef _WCC_LINUX_TIME_H\n#define _WCC_LINUX_TIME_H\n\n#include <stddef.h>\n\n#ifndef _WCC_TIME_T_DEFINED\n#define _WCC_TIME_T_DEFINED\ntypedef long time_t;\n#endif\n\n#ifndef _WCC_CLOCK_T_DEFINED\n#define _WCC"
+    "_CLOCK_T_DEFINED\ntypedef long clock_t;\n#endif\n\n#ifndef _WCC_CLOCKID_T_DEFINED\n#define _WCC_CLOCKID_T_DEFINED\ntypedef int clockid_t;\n#endif\n\n#ifndef _WCC_STRUCT_TIMESPEC_DEFINED\n#define _WCC_STRUCT_TIM"
+    "ESPEC_DEFINED\nstruct timespec {\n  time_t tv_sec;\n  long tv_nsec;\n};\n#endif\n\n// Linux glibc/musl struct tm layout: 56 bytes on LP64.\nstruct tm {\n  int tm_sec;\n  int tm_min;\n  int tm_hour;\n  int tm_mday"
+    ";\n  int tm_mon;\n  int tm_year;\n  int tm_wday;\n  int tm_yday;\n  int tm_isdst;\n  long tm_gmtoff;\n  const char *tm_zone;\n};\n\n#define CLOCKS_PER_SEC           1000000L\n#define CLOCK_REALTIME           0\n#"
+    "define CLOCK_MONOTONIC          1\n#define CLOCK_PROCESS_CPUTIME_ID 2\n#define CLOCK_THREAD_CPUTIME_ID  3\n#define CLOCK_MONOTONIC_RAW      4\n#define CLOCK_REALTIME_COARSE    5\n#define CLOCK_MONOTONIC_CO"
+    "ARSE   6\n#define CLOCK_BOOTTIME           7\n\n#define TIME_UTC 1\n\nclock_t clock(void);\ndouble difftime(time_t time1, time_t time0);\ntime_t mktime(struct tm *tm);\ntime_t timegm(struct tm *tm);\ntime_t ti"
+    "me(time_t *tloc);\nint timespec_get(struct timespec *ts, int base);\n\nchar *asctime(const struct tm *tm);\nchar *asctime_r(const struct tm *restrict tm, char *restrict buf);\nchar *ctime(const time_t *tim"
+    "ep);\nchar *ctime_r(const time_t *restrict timep, char *restrict buf);\nstruct tm *gmtime(const time_t *timep);\nstruct tm *gmtime_r(const time_t *restrict timep, struct tm *restrict result);\nstruct tm *"
+    "localtime(const time_t *timep);\nstruct tm *localtime_r(const time_t *restrict timep, struct tm *restrict result);\nsize_t strftime(char *restrict s, size_t max, const char *restrict format,\n           "
+    "     const struct tm *restrict tm);\n\nint clock_getres(clockid_t clockid, struct timespec *res);\nint clock_gettime(clockid_t clockid, struct timespec *tp);\nint clock_settime(clockid_t clockid, const st"
+    "ruct timespec *tp);\nint nanosleep(const struct timespec *req, struct timespec *rem);\nvoid tzset(void);\n\n#endif\n";
+
+// own/sys/linux/unistd.h
+static const char libc_files_text_391[] = "#ifndef _WCC_LINUX_UNISTD_H\n#define _WCC_LINUX_UNISTD_H\n\n#include <sys/types.h>\n\n#define STDIN_FILENO  0\n#define STDOUT_FILENO 1\n#define STDERR_FILENO 2\n\n#define F_OK 0\n#define X_OK 1\n#define W_OK 2\n#"
+    "define R_OK 4\n\n#ifndef SEEK_SET\n#define SEEK_SET 0\n#define SEEK_CUR 1\n#define SEEK_END 2\n#endif\n\n#define _SC_ARG_MAX          0\n#define _SC_CHILD_MAX        1\n#define _SC_CLK_TCK          2\n#define _S"
+    "C_OPEN_MAX         4\n#define _SC_PAGESIZE         30\n#define _SC_PAGE_SIZE        _SC_PAGESIZE\n#define _SC_NPROCESSORS_CONF 83\n#define _SC_NPROCESSORS_ONLN 84\n\nextern char **environ;\nextern char *opta"
+    "rg;\nextern int optind, opterr, optopt;\n\nssize_t read(int fd, void *buf, size_t count);\nssize_t write(int fd, const void *buf, size_t count);\nssize_t pread(int fd, void *buf, size_t count, off_t offset"
+    ");\nssize_t pwrite(int fd, const void *buf, size_t count, off_t offset);\nint close(int fd);\noff_t lseek(int fd, off_t offset, int whence);\nint ftruncate(int fd, off_t length);\nint truncate(const char *"
+    "path, off_t length);\nint fsync(int fd);\nint fdatasync(int fd);\n\nint pipe(int pipefd[2]);\nint dup(int oldfd);\nint dup2(int oldfd, int newfd);\nint isatty(int fd);\n\nint access(const char *pathname, int m"
+    "ode);\nint faccessat(int dirfd, const char *pathname, int mode, int flags);\nint chdir(const char *path);\nint fchdir(int fd);\nchar *getcwd(char *buf, size_t size);\n\nint unlink(const char *pathname);\nint"
+    " unlinkat(int dirfd, const char *pathname, int flags);\nint rmdir(const char *pathname);\nint link(const char *oldpath, const char *newpath);\nint linkat(int olddirfd, const char *oldpath, int newdirfd, "
+    "const char *newpath, int flags);\nint symlink(const char *target, const char *linkpath);\nint symlinkat(const char *target, int newdirfd, const char *linkpath);\nssize_t readlink(const char *restrict pat"
+    "hname, char *restrict buf, size_t bufsiz);\nssize_t readlinkat(int dirfd, const char *restrict pathname, char *restrict buf, size_t bufsiz);\n\npid_t getpid(void);\npid_t getppid(void);\nuid_t getuid(void)"
+    ";\nuid_t geteuid(void);\ngid_t getgid(void);\ngid_t getegid(void);\n\npid_t fork(void);\nint execv(const char *pathname, char *const argv[]);\nint execve(const char *pathname, char *const argv[], char *const"
+    " envp[]);\nint execvp(const char *file, char *const argv[]);\n_Noreturn void _exit(int status);\n\nunsigned int sleep(unsigned int seconds);\nint usleep(useconds_t usec);\nlong sysconf(int name);\nint getopt"
+    "(int argc, char *const argv[], const char *optstring);\n\n#endif\n";
+
+// own/sys/linux/wchar.h
+static const char libc_files_text_392[] = "#ifndef _WCC_LINUX_WCHAR_H\n#define _WCC_LINUX_WCHAR_H\n\n#include <stddef.h>\n#include <stdarg.h>\n\n#ifndef _WCC_WINT_T_DEFINED\n#define _WCC_WINT_T_DEFINED\ntypedef unsigned int wint_t;\n#endif\n\n// glibc mb"
+    "state_t is 8 bytes; musl mbstate_t is 8 bytes.\ntypedef struct {\n  int __count;\n  unsigned int __value;\n} mbstate_t;\n\n#define WEOF ((wint_t)0xffffffffU)\n\nsize_t wcslen(const wchar_t *s);\nsize_t wcsnlen"
+    "(const wchar_t *s, size_t maxlen);\nwchar_t *wcscpy(wchar_t *restrict dest, const wchar_t *restrict src);\nwchar_t *wcsncpy(wchar_t *restrict dest, const wchar_t *restrict src, size_t n);\nwchar_t *wcsca"
+    "t(wchar_t *restrict dest, const wchar_t *restrict src);\nwchar_t *wcsncat(wchar_t *restrict dest, const wchar_t *restrict src, size_t n);\nint wcscmp(const wchar_t *s1, const wchar_t *s2);\nint wcsncmp(c"
+    "onst wchar_t *s1, const wchar_t *s2, size_t n);\nwchar_t *wcschr(const wchar_t *wcs, wchar_t wc);\nwchar_t *wcsrchr(const wchar_t *wcs, wchar_t wc);\nwchar_t *wcsstr(const wchar_t *haystack, const wchar_"
+    "t *needle);\nwchar_t *wmemcpy(wchar_t *restrict dest, const wchar_t *restrict src, size_t n);\nwchar_t *wmemmove(wchar_t *dest, const wchar_t *src, size_t n);\nwchar_t *wmemset(wchar_t *wcs, wchar_t wc, "
+    "size_t n);\nint wmemcmp(const wchar_t *s1, const wchar_t *s2, size_t n);\nwchar_t *wmemchr(const wchar_t *s, wchar_t c, size_t n);\n\nwint_t btowc(int c);\nint wctob(wint_t c);\nint mbsinit(const mbstate_t "
+    "*ps);\nsize_t mbrlen(const char *restrict s, size_t n, mbstate_t *restrict ps);\nsize_t mbrtowc(wchar_t *restrict pwc, const char *restrict s, size_t n, mbstate_t *restrict ps);\nsize_t wcrtomb(char *res"
+    "trict s, wchar_t wc, mbstate_t *restrict ps);\nsize_t mbsrtowcs(wchar_t *restrict dst, const char **restrict src, size_t len, mbstate_t *restrict ps);\nsize_t wcsrtombs(char *restrict dst, const wchar_t"
+    " **restrict src, size_t len, mbstate_t *restrict ps);\nint wcwidth(wchar_t c);\n\n#endif\n";
+
+// own/sys/linux/wctype.h
+static const char libc_files_text_393[] = "#ifndef _WCC_LINUX_WCTYPE_H\n#define _WCC_LINUX_WCTYPE_H\n\n#include <wchar.h>\n\ntypedef unsigned long wctype_t;\ntypedef const int *wctrans_t;\n\nint iswalnum(wint_t wc);\nint iswalpha(wint_t wc);\nint iswbla"
+    "nk(wint_t wc);\nint iswcntrl(wint_t wc);\nint iswdigit(wint_t wc);\nint iswgraph(wint_t wc);\nint iswlower(wint_t wc);\nint iswprint(wint_t wc);\nint iswpunct(wint_t wc);\nint iswspace(wint_t wc);\nint iswupp"
+    "er(wint_t wc);\nint iswxdigit(wint_t wc);\nwint_t towlower(wint_t wc);\nwint_t towupper(wint_t wc);\nwctype_t wctype(const char *name);\nint iswctype(wint_t wc, wctype_t desc);\nwctrans_t wctrans(const char"
+    " *name);\nwint_t towctrans(wint_t wc, wctrans_t desc);\n\n#endif\n";
+
 // src/__strerror.h
-static const char libc_files_text_341[] = "/* The first entry is a catch-all for codes not enumerated here.\n * This file is included multiple times to declare and define a structure\n * with these messages, and then to define a lookup table tra"
+static const char libc_files_text_394[] = "/* The first entry is a catch-all for codes not enumerated here.\n * This file is included multiple times to declare and define a structure\n * with these messages, and then to define a lookup table tra"
     "nslating\n * error codes to offsets of corresponding fields in the structure. */\n\n#ifdef __wasilibc_unmodified_upstream // Print \"Success\" for ESUCCESS.\nE(0,            \"No error information\")\n#else\nE("
     "0,            \"Success\")\n#endif\n\nE(EILSEQ,       \"Illegal byte sequence\")\nE(EDOM,         \"Domain error\")\nE(ERANGE,       \"Result not representable\")\n\nE(ENOTTY,       \"Not a tty\")\nE(EACCES,       \"Per"
     "mission denied\")\nE(EPERM,        \"Operation not permitted\")\nE(ENOENT,       \"No such file or directory\")\nE(ESRCH,        \"No such process\")\nE(EEXIST,       \"File exists\")\n\nE(EOVERFLOW,    \"Value too l"
@@ -5462,7 +5873,7 @@ static const char libc_files_text_341[] = "/* The first entry is a catch-all for
     "de.\nE(ENOTCAPABLE,  \"Capabilities insufficient\")\n#endif\n";
 
 // src/alpha.h
-static const char libc_files_text_342[] = "18,17,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,17,34,35,36,17,37,38,39,40,\n41,42,43,44,17,45,46,47,16,16,48,16,16,16,16,16,16,16,49,50,51,16,52,53,16,16,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
+static const char libc_files_text_395[] = "18,17,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,17,34,35,36,17,37,38,39,40,\n41,42,43,44,17,45,46,47,16,16,48,16,16,16,16,16,16,16,49,50,51,16,52,53,16,16,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
     "17,17,17,17,17,17,17,17,17,17,17,54,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17"
     ",17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,55,17,17,17,17,56,17,57,58,59,60,61,62,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17"
     ",17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,63,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,17,64,65,17,66,67,\n68,69,70,71,72,73,74,17,7"
@@ -5528,7 +5939,7 @@ static const char libc_files_text_342[] = "18,17,19,20,21,22,23,24,25,26,27,28,2
     "5,255,150,254,247,10,132,234,150,170,150,247,247,94,255,251,255,\n15,238,251,255,15,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,255,255,3,255,255,255,3,255,\n255,255,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,\n";
 
 // src/casemap.h
-static const char libc_files_text_343[] = "static const unsigned char tab[] = {\n\t7, 8, 9, 10, 11, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t13, 6, 6, 14, 6, 6, 6, 6, 6, 6, 6, 6, 15, 16, 17, 18,\n\t6, 19, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 20, 21, 6, 6,\n\t6, "
+static const char libc_files_text_396[] = "static const unsigned char tab[] = {\n\t7, 8, 9, 10, 11, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t13, 6, 6, 14, 6, 6, 6, 6, 6, 6, 6, 6, 15, 16, 17, 18,\n\t6, 19, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 20, 21, 6, 6,\n\t6, "
     "6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6"
     ", 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 22, 23, 6, 6, 6, 24, 6, 6, 6, 6,\n\t6, 6, 6,"
     " 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,\n\t6, 6, 6, 6, "
@@ -5611,7 +6022,7 @@ static const char libc_files_text_343[] = "static const unsigned char tab[] = {\
     "3 }, { 177, 214 },\n\t{ 178, 215 }, { 196, 216 }, { 197, 217 }, { 198, 218 },\n};\n";
 
 // src/dirent_impl.h
-static const char libc_files_text_344[] = "// Copyright (c) 2015-2016 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef DIRENT_DIRENT_IMPL_H\n#define DIRENT_DIRENT_IMPL_H\n\n#include <__typedef_DIR.h>\n#include <stddef.h>"
+static const char libc_files_text_397[] = "// Copyright (c) 2015-2016 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef DIRENT_DIRENT_IMPL_H\n#define DIRENT_DIRENT_IMPL_H\n\n#include <__typedef_DIR.h>\n#include <stddef.h>"
     "\n#include <wasi/api.h>\n\nstruct dirent;\n\n#define DIRENT_DEFAULT_BUFFER_SIZE 4096\n\nstruct _DIR {\n  // Directory file descriptor and cookie.\n  int fd;\n#if defined(__wasip1__)\n  __wasi_dircookie_t cookie;"
     "\n\n  // Read buffer.\n  char *buffer;\n  size_t buffer_processed;\n  size_t buffer_size;\n  size_t buffer_used;\n#elif defined(__wasip2__)\n  filesystem_own_directory_entry_stream_t stream;\n  size_t skip;\n  "
     "size_t offset;\n#elif defined(__wasip3__)\n  filesystem_tuple2_stream_directory_entry_future_result_void_error_code_t stream;\n  bool stream_done;\n  size_t skip;\n  size_t offset;\n#elif defined(__webp2__)"
@@ -5622,13 +6033,13 @@ static const char libc_files_text_344[] = "// Copyright (c) 2015-2016 Nuxi, http
     " error \"Unknown WASI version\"\n#endif\n}\n\n#endif\n";
 
 // src/internal.h
-static const char libc_files_text_345[] = "#define bittab __fsmu8\n\n#include <stdint.h>\n#include <features.h>\n\nextern hidden const uint32_t bittab[];\n\n/* Upper 6 state bits are a negative integer offset to bound-check next byte */\n/*    equival"
+static const char libc_files_text_398[] = "#define bittab __fsmu8\n\n#include <stdint.h>\n#include <features.h>\n\nextern hidden const uint32_t bittab[];\n\n/* Upper 6 state bits are a negative integer offset to bound-check next byte */\n/*    equival"
     "ent to: ( (b-0x80) | (b+offset) ) & ~0x3f      */\n#define OOB(c,b) (((((b)>>3)-0x10)|(((b)>>3)+((int32_t)(c)>>26))) & ~7)\n\n/* Interval [a,b). Either a must be 80 or b must be c0, lower 3 bits clear. *"
     "/\n#define R(a,b) ((uint32_t)((a==0x80 ? 0x40u-b : 0u-a) << 23))\n#define FAILSTATE R(0x80,0x80)\n\n#define SA 0xc2u\n#define SB 0xf4u\n\n/* Arbitrary encoding for representing code units instead of characte"
     "rs. */\n#define CODEUNIT(c) (0xdfff & (signed char)(c))\n#define IS_CODEUNIT(c) ((unsigned)(c)-0xdf80 < 0x80)\n\n/* Get inline definition of MB_CUR_MAX. */\n#include \"locale_impl.h\"\n";
 
 // src/malloc.c
-static const char libc_files_text_346[] = "/*\n  This is a version (aka dlmalloc) of malloc/free/realloc written by\n  Doug Lea and released to the public domain, as explained at\n  http://creativecommons.org/publicdomain/zero/1.0/ Send questions"
+static const char libc_files_text_399[] = "/*\n  This is a version (aka dlmalloc) of malloc/free/realloc written by\n  Doug Lea and released to the public domain, as explained at\n  http://creativecommons.org/publicdomain/zero/1.0/ Send questions"
     ",\n  comments, complaints, performance data, etc to dl@cs.oswego.edu\n\n* Version 2.8.6 Wed Aug 29 06:57:58 2012  Doug Lea\n   Note: There may be an updated version of this malloc obtainable at\n          "
     " ftp://gee.cs.oswego.edu/pub/misc/malloc.c\n         Check before installing!\n\n* Quickstart\n\n  This library is all in one file to simplify the most common usage:\n  ftp it, compile it (-O3), and link it"
     " into another program. All of\n  the compile-time options default to reasonable values for use on\n  most platforms.  You might later want to step through various\n  compile-time and dynamic tuning optio"
@@ -6752,7 +7163,7 @@ static const char libc_files_text_346[] = "/*\n  This is a version (aka dlmalloc
     "details differ.)\n\n*/\n";
 
 // src/nonspacing.h
-static const char libc_files_text_347[] = "16,16,16,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,16,33,16,16,16,34,35,36,\n37,38,39,40,16,16,41,16,16,16,16,16,16,16,16,16,16,16,42,43,16,16,44,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
+static const char libc_files_text_400[] = "16,16,16,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,16,33,16,16,16,34,35,36,\n37,38,39,40,16,16,41,16,16,16,16,16,16,16,16,16,16,16,42,43,16,16,44,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
     "16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16"
     ",16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,45,16,46,47,48,49,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16"
     ",16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,50,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,51,16,16,52,\n53,16,54,55,56,16,16,16,1"
@@ -6789,7 +7200,7 @@ static const char libc_files_text_347[] = "16,16,16,18,19,20,21,22,23,24,25,26,2
     "0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,\n";
 
 // src/punct.h
-static const char libc_files_text_348[] = "18,16,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,16,16,34,35,16,36,37,38,39,\n40,41,42,43,16,44,45,46,17,17,47,17,17,17,17,17,17,48,49,50,51,52,53,54,55,17,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
+static const char libc_files_text_401[] = "18,16,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,16,16,34,35,16,36,37,38,39,\n40,41,42,43,16,44,45,46,17,17,47,17,17,17,17,17,17,48,49,50,51,52,53,54,55,17,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,"
     "16,16,16,16,16,16,16,16,16,16,16,56,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16"
     ",16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,57,16,58,59,60,61,62,63,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16"
     ",16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,64,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,65,16,16,66,16,67,68,\n69,16,70,71,72,16,73,16,1"
@@ -6844,13 +7255,13 @@ static const char libc_files_text_348[] = "18,16,19,20,21,22,23,24,25,26,27,28,2
     "15,7,7,0,63,0,\n0,0,0,0,0,0,0,0,0,0,0,0,\n";
 
 // src/putc.h
-static const char libc_files_text_349[] = "#include \"stdio_impl.h\"\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n#include \"pthread_impl.h\"\n\n#ifdef __GNUC__\n__attribute__((__noinline__))\n#endif\nstatic int locking_putc(int c"
+static const char libc_files_text_402[] = "#include \"stdio_impl.h\"\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n#include \"pthread_impl.h\"\n\n#ifdef __GNUC__\n__attribute__((__noinline__))\n#endif\nstatic int locking_putc(int c"
     ", FILE *f)\n{\n\tif (a_cas(&f->lock, 0, MAYBE_WAITERS-1)) __lockfile(f);\n\tc = putc_unlocked(c, f);\n\tif (a_swap(&f->lock, 0) & MAYBE_WAITERS)\n\t\t__wake(&f->lock, 1, 1);\n\treturn c;\n}\n#endif\n\nstatic inline i"
     "nt do_putc(int c, FILE *f)\n{\n#if defined(__wasilibc_unmodified_upstream) || defined(_REENTRANT)\n\tint l = f->lock;\n\tif (l < 0 || l && (l & ~MAYBE_WAITERS) == __pthread_self()->tid)\n\t\treturn putc_unlock"
     "ed(c, f);\n\treturn locking_putc(c, f);\n#else\n\t// With no threads, locking is unnecessary.\n\treturn putc_unlocked(c, f);\n#endif\n}\n";
 
 // src/stat_impl.h
-static const char libc_files_text_350[] = "// Copyright (c) 2015-2017 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef SYS_STAT_STAT_IMPL_H\n#define SYS_STAT_STAT_IMPL_H\n\n#include <common/time.h>\n#include <sys/stat.h>"
+static const char libc_files_text_403[] = "// Copyright (c) 2015-2017 Nuxi, https://nuxi.nl/\n//\n// SPDX-License-Identifier: BSD-2-Clause\n\n#ifndef SYS_STAT_STAT_IMPL_H\n#define SYS_STAT_STAT_IMPL_H\n\n#include <common/time.h>\n#include <sys/stat.h>"
     "\n#include <assert.h>\n#include <wasi/api.h>\n#include <stdbool.h>\n\nstatic_assert(S_ISBLK(S_IFBLK), \"Value mismatch\");\nstatic_assert(S_ISCHR(S_IFCHR), \"Value mismatch\");\nstatic_assert(S_ISDIR(S_IFDIR), \""
     "Value mismatch\");\nstatic_assert(S_ISFIFO(S_IFIFO), \"Value mismatch\");\nstatic_assert(S_ISLNK(S_IFLNK), \"Value mismatch\");\nstatic_assert(S_ISREG(S_IFREG), \"Value mismatch\");\nstatic_assert(S_ISSOCK(S_IFS"
     "OCK), \"Value mismatch\");\n\n#if defined(__wasip1__)\nstatic inline void to_public_stat(const __wasi_filestat_t *in,\n                                  struct stat *out) {\n  // Ensure that we don't truncat"
@@ -6888,13 +7299,13 @@ static const char libc_files_text_350[] = "// Copyright (c) 2015-2017 Nuxi, http
     "estamp(&times[1], st_mtim))\n      return false;\n  }\n  return true;\n}\n#elif defined(__webp2__)\n#else\n# error \"Unsupported WASI version\"\n#endif\n\n#endif\n";
 
 // src/time_impl.h
-static const char libc_files_text_351[] = "#include <time.h>\n\nhidden int __days_in_month(int, int);\nhidden int __month_to_secs(int, int);\nhidden long long __year_to_secs(long long, int *);\nhidden long long __tm_to_secs(const struct tm *);\nhidd"
+static const char libc_files_text_404[] = "#include <time.h>\n\nhidden int __days_in_month(int, int);\nhidden int __month_to_secs(int, int);\nhidden long long __year_to_secs(long long, int *);\nhidden long long __tm_to_secs(const struct tm *);\nhidd"
     "en const char *__tm_to_tzname(const struct tm *);\nhidden int __tzname_to_isdst(const char *restrict *);\nhidden int __secs_to_tm(long long, struct tm *);\n#ifdef __wasilibc_unmodified_upstream // type o"
     "f __tm_gmtoff\nhidden void __secs_to_zone(long long, int, int *, long *, long *, const char **);\n#else\nhidden void __secs_to_zone(long long, int, int *, int *, long *, const char **);\n#endif\nhidden con"
     "st char *__strftime_fmt_1(char (*)[100], size_t *, int, const struct tm *, locale_t, int);\nextern hidden const char __utc[];\n";
 
 // src/wasip3_symbol_references.h
-static const char libc_files_text_352[] = "// A header that's intended to only be `#include`'d in `crt-*.o` objects. This\n// injects references to symbols for WASIp3 that are necessary to get linking\n// to work.\n\n#ifdef __wasm_libcall_thread_c"
+static const char libc_files_text_405[] = "// A header that's intended to only be `#include`'d in `crt-*.o` objects. This\n// injects references to symbols for WASIp3 that are necessary to get linking\n// to work.\n\n#ifdef __wasm_libcall_thread_c"
     "ontext__\n\n#include <wasi/version.h>\n#include <wasi/wasip3_tls.h>\n\n// Force some symbols to be linked in for wasip3\nextern void __wasm_task_hook(uint32_t);\nextern void cabi_realloc(void);\n__attribute__"
     "((used)) static void *__wasm_task_hook_ref = __wasm_task_hook;\n__attribute__((used)) static void *cabi_realloc_ref = cabi_realloc;\n\n// Export a symbol from this object which describes the TLS informat"
     "ion\n// required for this object. This encapsulates the size/align information as\n// well as an initialization function.\n//\n// Note that being part of `crt1-*.o` this is exported from all libraries,\n//"
@@ -6910,7 +7321,7 @@ static const char libc_files_text_352[] = "// A header that's intended to only b
     "ls_base (i32) -> ()\\n\"\n\".import_module __wasm_set_tls_base, \\\"env\\\"\\n\"\n\".import_name __wasm_set_tls_base, \\\"__wasm_set_tls_base\\\"\\n\"\n\n);\n\n#endif\n";
 
 // src/wide.h
-static const char libc_files_text_353[] = "16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,18,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,19,16,20,21,22,16,16,16,23,16,16,24,25,26,27,28,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
+static const char libc_files_text_406[] = "16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,18,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,19,16,20,21,22,16,16,16,23,16,16,24,25,26,27,28,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,"
     "17,17,17,17,17,17,17,17,17,17,17,29,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17"
     ",17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,30,16,16,16,16,31,16,16,17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17"
     ",17,17,17,17,17,17,17,17,17,17,\n17,17,17,17,17,17,17,32,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,\n16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,17,17,16,16,16,33,\n34,16,16,16,16,16,16,16,1"
@@ -7278,19 +7689,72 @@ const EmbedFile libc_files[] = {
     {"own/stdbool.h", libc_files_text_338},
     {"own/stddef.h", libc_files_text_339},
     {"own/stdnoreturn.h", libc_files_text_340},
-    {"src/__strerror.h", libc_files_text_341},
-    {"src/alpha.h", libc_files_text_342},
-    {"src/casemap.h", libc_files_text_343},
-    {"src/dirent_impl.h", libc_files_text_344},
-    {"src/internal.h", libc_files_text_345},
-    {"src/malloc.c", libc_files_text_346},
-    {"src/nonspacing.h", libc_files_text_347},
-    {"src/punct.h", libc_files_text_348},
-    {"src/putc.h", libc_files_text_349},
-    {"src/stat_impl.h", libc_files_text_350},
-    {"src/time_impl.h", libc_files_text_351},
-    {"src/wasip3_symbol_references.h", libc_files_text_352},
-    {"src/wide.h", libc_files_text_353},
+    {"own/sys/linux-arm64/bits/arch.h", libc_files_text_341},
+    {"own/sys/linux-arm64/bits/fcntl.h", libc_files_text_342},
+    {"own/sys/linux-arm64/bits/pthread.h", libc_files_text_343},
+    {"own/sys/linux-arm64/bits/setjmp.h", libc_files_text_344},
+    {"own/sys/linux-arm64/bits/stat.h", libc_files_text_345},
+    {"own/sys/linux-x86_64/bits/arch.h", libc_files_text_346},
+    {"own/sys/linux-x86_64/bits/fcntl.h", libc_files_text_347},
+    {"own/sys/linux-x86_64/bits/pthread.h", libc_files_text_348},
+    {"own/sys/linux-x86_64/bits/setjmp.h", libc_files_text_349},
+    {"own/sys/linux-x86_64/bits/stat.h", libc_files_text_350},
+    {"own/sys/linux/alloca.h", libc_files_text_351},
+    {"own/sys/linux/assert.h", libc_files_text_352},
+    {"own/sys/linux/ctype.h", libc_files_text_353},
+    {"own/sys/linux/dirent.h", libc_files_text_354},
+    {"own/sys/linux/dlfcn.h", libc_files_text_355},
+    {"own/sys/linux/endian.h", libc_files_text_356},
+    {"own/sys/linux/errno.h", libc_files_text_357},
+    {"own/sys/linux/fcntl.h", libc_files_text_358},
+    {"own/sys/linux/fenv.h", libc_files_text_359},
+    {"own/sys/linux/inttypes.h", libc_files_text_360},
+    {"own/sys/linux/iso646.h", libc_files_text_361},
+    {"own/sys/linux/libgen.h", libc_files_text_362},
+    {"own/sys/linux/limits.h", libc_files_text_363},
+    {"own/sys/linux/locale.h", libc_files_text_364},
+    {"own/sys/linux/math.h", libc_files_text_365},
+    {"own/sys/linux/memory.h", libc_files_text_366},
+    {"own/sys/linux/poll.h", libc_files_text_367},
+    {"own/sys/linux/pthread.h", libc_files_text_368},
+    {"own/sys/linux/sched.h", libc_files_text_369},
+    {"own/sys/linux/setjmp.h", libc_files_text_370},
+    {"own/sys/linux/signal.h", libc_files_text_371},
+    {"own/sys/linux/stdint.h", libc_files_text_372},
+    {"own/sys/linux/stdio.h", libc_files_text_373},
+    {"own/sys/linux/stdlib.h", libc_files_text_374},
+    {"own/sys/linux/string.h", libc_files_text_375},
+    {"own/sys/linux/strings.h", libc_files_text_376},
+    {"own/sys/linux/sys/errno.h", libc_files_text_377},
+    {"own/sys/linux/sys/fcntl.h", libc_files_text_378},
+    {"own/sys/linux/sys/ioctl.h", libc_files_text_379},
+    {"own/sys/linux/sys/mman.h", libc_files_text_380},
+    {"own/sys/linux/sys/param.h", libc_files_text_381},
+    {"own/sys/linux/sys/resource.h", libc_files_text_382},
+    {"own/sys/linux/sys/select.h", libc_files_text_383},
+    {"own/sys/linux/sys/signal.h", libc_files_text_384},
+    {"own/sys/linux/sys/stat.h", libc_files_text_385},
+    {"own/sys/linux/sys/time.h", libc_files_text_386},
+    {"own/sys/linux/sys/types.h", libc_files_text_387},
+    {"own/sys/linux/sys/uio.h", libc_files_text_388},
+    {"own/sys/linux/sys/wait.h", libc_files_text_389},
+    {"own/sys/linux/time.h", libc_files_text_390},
+    {"own/sys/linux/unistd.h", libc_files_text_391},
+    {"own/sys/linux/wchar.h", libc_files_text_392},
+    {"own/sys/linux/wctype.h", libc_files_text_393},
+    {"src/__strerror.h", libc_files_text_394},
+    {"src/alpha.h", libc_files_text_395},
+    {"src/casemap.h", libc_files_text_396},
+    {"src/dirent_impl.h", libc_files_text_397},
+    {"src/internal.h", libc_files_text_398},
+    {"src/malloc.c", libc_files_text_399},
+    {"src/nonspacing.h", libc_files_text_400},
+    {"src/punct.h", libc_files_text_401},
+    {"src/putc.h", libc_files_text_402},
+    {"src/stat_impl.h", libc_files_text_403},
+    {"src/time_impl.h", libc_files_text_404},
+    {"src/wasip3_symbol_references.h", libc_files_text_405},
+    {"src/wide.h", libc_files_text_406},
 };
 
 const int libc_files_len = sizeof(libc_files) / sizeof(*libc_files);

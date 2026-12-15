@@ -28,7 +28,7 @@
 
 // Bumped whenever the entry format or the meaning of the key changes: an entry
 // from another version is never read.
-#define CACHE_VERSION "wcc-cache 3"
+#define CACHE_VERSION "wcc-cache 4"
 
 #define HASH_SEED 14695981039346656037ULL
 
@@ -156,6 +156,8 @@ static uint64_t compiler_signature(void) {
 // Everything that decides what a unit becomes other than the files preprocessing
 // will read: the compiler, the macros, the search paths.
 static uint64_t hash_flags(uint64_t h, const char *cmdline_defines) {
+  if (target.ir_target_name)
+    h = hash_bytes(target.ir_target_name, strlen(target.ir_target_name), h);
   if (cmdline_defines)
     h = hash_bytes(cmdline_defines, strlen(cmdline_defines), h);
   for (int i = 0; i < include_paths.len; i++)
