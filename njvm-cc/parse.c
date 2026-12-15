@@ -585,19 +585,23 @@ static Type *declspec(Token **rest, Token *tok, VarAttr *attr) {
       break;
     case LONG:
     case LONG + INT:
-    case LONG + LONG:
-    case LONG + LONG + INT:
     case SIGNED + LONG:
     case SIGNED + LONG + INT:
+      ty = ty_long;
+      break;
+    case LONG + LONG:
+    case LONG + LONG + INT:
     case SIGNED + LONG + LONG:
     case SIGNED + LONG + LONG + INT:
-      ty = ty_long;
+      ty = ty_llong;
       break;
     case UNSIGNED + LONG:
     case UNSIGNED + LONG + INT:
+      ty = ty_ulong;
+      break;
     case UNSIGNED + LONG + LONG:
     case UNSIGNED + LONG + LONG + INT:
-      ty = ty_ulong;
+      ty = ty_ullong;
       break;
     case FLOAT:
       ty = ty_float;
@@ -1687,9 +1691,10 @@ static Type *builtin_va_list_type(void) {
     cur = cur->next = mem;
   }
 
+  int va_align = MAX(4, target.ptr_align);
   elem->members = head.next;
-  elem->size = align_to(cur->offset + cur->ty->size, 8);
-  elem->align = 8;
+  elem->size = align_to(cur->offset + cur->ty->size, va_align);
+  elem->align = va_align;
 
   // The type is the struct, not a pointer to it: "va_list ap;" has to be
   // storage for a cursor, so that va_copy is a struct copy with an independent

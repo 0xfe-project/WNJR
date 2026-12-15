@@ -18,11 +18,11 @@
 int main(void) {
   int fails = 0;
 
-  if (sizeof(size_t) != 8) fails++;
-  if (sizeof(ssize_t) != 8) fails++;
-  if (sizeof(ptrdiff_t) != 8) fails++;
-  if (sizeof(uintptr_t) != 8) fails++;
-  if (sizeof(void *) != 8) fails++;
+  if (sizeof(size_t) != 4) fails++;
+  if (sizeof(ssize_t) != 4) fails++;
+  if (sizeof(ptrdiff_t) != 4) fails++;
+  if (sizeof(uintptr_t) != 4) fails++;
+  if (sizeof(void *) != 4) fails++;
   // A size and a pointer have to be the same width, which is the invariant the
   // allocator leans on.
   if (sizeof(size_t) != sizeof(void *)) fails++;

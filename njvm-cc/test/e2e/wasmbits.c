@@ -8,7 +8,7 @@
 // waiter returns 0.
 
 int flag = 0;
-long wide = 0;
+long long wide = 0;
 
 // Pages are 64 KiB, and the module starts with at least one of them.
 int pages_positive(void) { return __builtin_wasm_memory_size(0) > 0; }
