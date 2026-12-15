@@ -17,6 +17,7 @@ use wasm_encoder::{
 
 use crate::collections::Vec;
 
+use super::call_c::{self, CallCLowerError};
 use super::erase::{lower_function, Env as EraseEnv, EraseError};
 use super::module::{ExportKind, ImportKind, InitExpr, Module, SegmentMode};
 use super::types::{ConstVal, Type};
@@ -42,6 +43,10 @@ pub enum EncodeError {
     /// The body of the defined function at `index` (unified function index
     /// space) could not be lowered by type erasure (N5).
     Body { index: u32, error: EraseError },
+    /// The Wasm32 encoder only accepts Wasm32 modules (`ptr_bytes == 4`).
+    Wasm32TargetRequired,
+    /// Lowering `CallC` / `CallCIndirect` into Wasm named imports failed.
+    CallC(CallCLowerError),
 }
 
 impl core::fmt::Display for EncodeError {
@@ -74,6 +79,12 @@ impl core::fmt::Display for EncodeError {
             }
             EncodeError::Body { index, error } => {
                 write!(f, "function {index}: {error}")
+            }
+            EncodeError::Wasm32TargetRequired => {
+                write!(f, "Wasm32 encoder requires target Wasm32 with ptr_bytes == 4")
+            }
+            EncodeError::CallC(e) => {
+                write!(f, "call_c lowering: {e}")
             }
         }
     }
@@ -124,6 +135,16 @@ impl TypeInterner {
 /// Function bodies go through `erase::lower_function`. Returns an error, carrying the failing item's index, when a
 /// narrow type (I8/U8/I16/U16) appears where wasm needs i32/i64/f32/f64.
 pub fn encode(module: &Module) -> Result<Vec<u8>, EncodeError> {
+    if !module.target_layout.is_wasm32() || module.target_layout.ptr_bytes != 4 {
+        return Err(EncodeError::Wasm32TargetRequired);
+    }
+    let lowered_holder;
+    let module = if call_c::needs_lowering(module) {
+        lowered_holder = call_c::lower_module(module).map_err(EncodeError::CallC)?;
+        &lowered_holder
+    } else {
+        module
+    };
     let mut wasm = WasmModule::new();
 
     let mut types = TypeInterner::new();

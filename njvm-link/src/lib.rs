@@ -23,6 +23,7 @@ pub(crate) mod collections {
     pub(crate) use tracked_alloc::{vec, Vec};
 }
 
+pub mod call_c;
 pub mod encode;
 pub mod erase;
 pub mod stackify;
@@ -41,15 +42,38 @@ pub use stackify::{max_depth, stackify, Node, StackifyError};
 /// The verifier runs after each lowering and never before the first: a front end
 /// module may legitimately carry `LabelAddr`/`GotoIndirect`, which it rejects by
 /// design, and those are exactly what `computed_goto` removes.
+/// Verify that `module` targets Wasm32 (rejecting 64-bit native pointer modules
+/// and `Op::Syscall`, in addition to running the full NJVM v2 IR verifier).
+pub fn verify_wasm32_module(module: &Module) -> Result<(), VerifyError> {
+    if !module.target_layout.is_wasm32() || module.target_layout.ptr_bytes != 4 {
+        return Err(VerifyError {
+            func: 0,
+            at: Vec::new(),
+            kind: VerifyErrorKind::Wasm32TargetRequired,
+        });
+    }
+    verify_module(module)
+}
+
+/// The pipeline a module from a front end goes through, in order: Wasm32 target
+/// check, computed goto lowering, the verifier, setjmp lowering, CallC lowering,
+/// the verifier again, then encode -- which erases types, stackifies and writes
+/// the bytes.
 pub fn emit(module: &Module) -> Result<Vec<u8>, String> {
-    if module.target_layout.ptr_bytes != 4 {
-        return Err(format!("verifier (target): {:?}", VerifyErrorKind::Wasm32TargetRequired));
+    if !module.target_layout.is_wasm32() || module.target_layout.ptr_bytes != 4 {
+        return Err(format!(
+            "verifier (target): {:?}",
+            VerifyErrorKind::Wasm32TargetRequired
+        ));
     }
     let mut m = computed_goto::lower_module(module)
         .map_err(|e| format!("computed goto lowering: {e:?}"))?;
-    verify_module(&m).map_err(|e| format!("verifier (input): {e}"))?;
+    verify_wasm32_module(&m).map_err(|e| format!("verifier (input): {e}"))?;
     m = setjmp::lower_module(&m).map_err(|e| format!("setjmp lowering: {e:?}"))?;
-    verify_module(&m).map_err(|e| format!("verifier (after setjmp lowering): {e}"))?;
+    if call_c::needs_lowering(&m) {
+        m = call_c::lower_module(&m).map_err(|e| format!("call_c lowering: {e}"))?;
+    }
+    verify_wasm32_module(&m).map_err(|e| format!("verifier (after lowering): {e}"))?;
     encode::encode(&m).map_err(|e| format!("encode: {e}"))
 }
 
