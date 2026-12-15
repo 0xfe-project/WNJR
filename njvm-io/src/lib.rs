@@ -83,7 +83,7 @@
 
 use std::fmt;
 
-use njvm_link::{verify_module, Module, VerifyError};
+use njvm_ir::{verify_module, Module, VerifyError};
 
 use serde::{Deserialize, Serialize};
 
@@ -93,7 +93,7 @@ use serde::{Deserialize, Serialize};
 /// envelope `{ "version": 1, "module": { .. } }`; the leading bytes are
 /// `82 a7 76 65 72 73 69 6f 6e 01 a6 6d 6f 64 75 6c 65 ..` (map of 2:
 /// `"version"` → `1`, then `"module"` → the module map).
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// The on-disk envelope: a version tag and the module.
 #[derive(Clone, Debug, Serialize, Deserialize)]

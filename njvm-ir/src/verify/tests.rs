@@ -901,3 +901,738 @@ fn data_label_fixup_is_an_unlowered_marker() {
     let lowered = crate::computed_goto::lower_module(&m).unwrap();
     assert!(lowered.data_label_fixups.is_empty());
 }
+
+// ── NJVM v2 verifier tests ──────────────────────────────────────────────────
+
+use crate::{
+    AbiField, AbiStructId, AbiStructLayout, AbiType, CallCSig, Endian, ExternFunc, ExternGlobal,
+    SimdBinaryOp, SimdLaneShape, SimdLoadKind, SimdShiftOp, SimdTernaryOp, SimdUnaryOp, TargetKind,
+    TargetLayout,
+};
+
+fn c64(v: i64) -> Expr {
+    Expr::Const {
+        ty: Type::I64,
+        val: ConstVal::I64(v),
+    }
+}
+
+fn ptr64(v: i64) -> Expr {
+    Expr::Const {
+        ty: Type::Ptr,
+        val: ConstVal::I64(v),
+    }
+}
+
+fn ptr32(v: i32) -> Expr {
+    Expr::Const {
+        ty: Type::Ptr,
+        val: ConstVal::I32(v),
+    }
+}
+
+fn v128c(b: u8) -> Expr {
+    Expr::Const {
+        ty: Type::V128,
+        val: ConstVal::V128([b; 16]),
+    }
+}
+
+fn module_with_layout(layout: TargetLayout, funcs: Vec<Function>) -> Module {
+    let mut mb = ModuleBuilder::with_target_layout(layout);
+    for f in funcs {
+        mb.add_function(f);
+    }
+    mb.build()
+}
+
+#[test]
+fn ok_v2_target_layouts() {
+    for layout in [
+        TargetLayout::wasm32(),
+        TargetLayout::linux_x86_64(),
+        TargetLayout::linux_arm64(),
+        TargetLayout::darwin_arm64(),
+        TargetLayout::ios_arm64(),
+    ] {
+        let m = module_with_layout(layout, vec![func(vec![], vec![], vec![], vec![Op::Nop])]);
+        verify_module(&m).unwrap();
+    }
+}
+
+#[test]
+fn err_v2_invalid_target_layout() {
+    let bad_wasm = TargetLayout {
+        target: TargetKind::Wasm32,
+        ptr_bytes: 8,
+        ptr_align: 8,
+        long_bytes: 8,
+        endian: Endian::Little,
+    };
+    assert!(matches!(
+        verify_module(&module_with_layout(bad_wasm, vec![])).unwrap_err().kind,
+        VerifyErrorKind::InvalidTargetLayout { .. }
+    ));
+
+    let bad_native = TargetLayout {
+        target: TargetKind::LinuxX86_64,
+        ptr_bytes: 4,
+        ptr_align: 4,
+        long_bytes: 4,
+        endian: Endian::Little,
+    };
+    assert!(matches!(
+        verify_module(&module_with_layout(bad_native, vec![])).unwrap_err().kind,
+        VerifyErrorKind::InvalidTargetLayout { .. }
+    ));
+}
+
+#[test]
+fn ok_and_err_v2_ptr_32_vs_64() {
+    let f32 = func(
+        vec![Type::Ptr],
+        vec![Type::Ptr],
+        vec![],
+        vec![
+            Op::Store {
+                ty: MemType::Ptr,
+                ptr: Expr::LocalGet(0),
+                val: ptr32(16),
+                offset: 0,
+                align: 4,
+            },
+            Op::Return {
+                vals: vec![Expr::Load {
+                    ty: MemType::Ptr,
+                    ptr: c32(0).boxed(),
+                    offset: 0,
+                    align: 4,
+                }],
+            },
+        ],
+    );
+    verify_module(&module_with_layout(TargetLayout::wasm32(), vec![f32])).unwrap();
+
+    let bad_wasm_ptr = func(
+        vec![],
+        vec![Type::Ptr],
+        vec![],
+        vec![Op::Return { vals: vec![ptr64(0)] }],
+    );
+    assert_eq!(
+        verify_module(&module_with_layout(TargetLayout::wasm32(), vec![bad_wasm_ptr]))
+            .unwrap_err()
+            .kind,
+        VerifyErrorKind::ConstMismatch {
+            ty: Type::Ptr,
+            val: ConstVal::I64(0),
+        }
+    );
+
+    let f64 = func(
+        vec![Type::Ptr],
+        vec![Type::Ptr],
+        vec![],
+        vec![
+            Op::Store {
+                ty: MemType::Ptr,
+                ptr: Expr::LocalGet(0),
+                val: ptr64(0x1000),
+                offset: 0,
+                align: 8,
+            },
+            Op::Return {
+                vals: vec![Expr::Load {
+                    ty: MemType::Ptr,
+                    ptr: Expr::LocalGet(0).boxed(),
+                    offset: 0,
+                    align: 8,
+                }],
+            },
+        ],
+    );
+    verify_module(&module_with_layout(TargetLayout::linux_x86_64(), vec![f64])).unwrap();
+
+    let bad_nat_const = func(
+        vec![],
+        vec![Type::Ptr],
+        vec![],
+        vec![Op::Return { vals: vec![ptr32(0)] }],
+    );
+    assert_eq!(
+        verify_module(&module_with_layout(
+            TargetLayout::linux_x86_64(),
+            vec![bad_nat_const],
+        ))
+        .unwrap_err()
+        .kind,
+        VerifyErrorKind::ConstMismatch {
+            ty: Type::Ptr,
+            val: ConstVal::I32(0),
+        }
+    );
+
+    let bad_nat_addr = func(
+        vec![],
+        vec![Type::I32],
+        vec![],
+        vec![Op::Return {
+            vals: vec![Expr::Load {
+                ty: MemType::I32,
+                ptr: c32(0).boxed(),
+                offset: 0,
+                align: 4,
+            }],
+        }],
+    );
+    assert_eq!(
+        verify_module(&module_with_layout(
+            TargetLayout::linux_arm64(),
+            vec![bad_nat_addr],
+        ))
+        .unwrap_err()
+        .kind,
+        VerifyErrorKind::TypeMismatch {
+            expected: vec![Type::Ptr],
+            got: Type::I32,
+        }
+    );
+}
+
+#[test]
+fn ok_v2_simd128_ops() {
+    let v0 = Expr::LocalGet(0);
+    let p = Expr::LocalGet(1);
+    let splat = Expr::SimdSplat {
+        shape: SimdLaneShape::I32x4,
+        val: c32(7).boxed(),
+    };
+    let added = Expr::SimdBinary {
+        op: SimdBinaryOp::Add(SimdLaneShape::I32x4),
+        lhs: v0.clone().boxed(),
+        rhs: splat.boxed(),
+    };
+    let shifted = Expr::SimdShift {
+        op: SimdShiftOp::Shl(SimdLaneShape::I32x4),
+        vec: added.boxed(),
+        shift: c32(2).boxed(),
+    };
+    let blended = Expr::SimdTernary {
+        op: SimdTernaryOp::V128Bitselect,
+        a: shifted.boxed(),
+        b: v128c(0xff).boxed(),
+        c: v0.clone().boxed(),
+    };
+    let shuf = Expr::SimdShuffle {
+        lanes: [0, 1, 2, 3, 16, 17, 18, 19, 4, 5, 6, 7, 20, 21, 22, 23],
+        lhs: blended.boxed(),
+        rhs: v0.clone().boxed(),
+    };
+    let loaded = Expr::SimdLoadExt {
+        kind: SimdLoadKind::Load32Splat,
+        ptr: p.clone().boxed(),
+        offset: 0,
+        align: 4,
+    };
+    let load_lane = Expr::SimdLoadLane {
+        width_bits: 32,
+        lane: 2,
+        ptr: p.clone().boxed(),
+        vec: loaded.boxed(),
+        offset: 0,
+        align: 4,
+    };
+    let replaced = Expr::SimdReplaceLane {
+        shape: SimdLaneShape::I32x4,
+        lane: 3,
+        vec: load_lane.boxed(),
+        val: Expr::SimdUnary {
+            op: SimdUnaryOp::AllTrue(SimdLaneShape::I32x4),
+            val: shuf.boxed(),
+        }
+        .boxed(),
+    };
+    let extracted = Expr::SimdExtractLane {
+        shape: SimdLaneShape::I32x4,
+        signed: true,
+        lane: 3,
+        vec: replaced.clone().boxed(),
+    };
+    let f = func(
+        vec![Type::V128, Type::Ptr],
+        vec![Type::I32],
+        vec![],
+        vec![
+            Op::Store {
+                ty: MemType::V128,
+                ptr: p.clone(),
+                val: replaced,
+                offset: 0,
+                align: 16,
+            },
+            Op::SimdStoreLane {
+                width_bits: 64,
+                lane: 1,
+                ptr: p,
+                vec: v0,
+                offset: 0,
+                align: 8,
+            },
+            Op::Return { vals: vec![extracted] },
+        ],
+    );
+    verify_module(&module_with_layout(TargetLayout::linux_x86_64(), vec![f])).unwrap();
+}
+
+#[test]
+fn err_v2_simd128_validation() {
+    let bad_lane = func(
+        vec![Type::V128],
+        vec![Type::I32],
+        vec![],
+        vec![Op::Return {
+            vals: vec![Expr::SimdExtractLane {
+                shape: SimdLaneShape::I32x4,
+                signed: false,
+                lane: 4,
+                vec: Expr::LocalGet(0).boxed(),
+            }],
+        }],
+    );
+    assert_eq!(
+        err_at(bad_lane, &[0]),
+        VerifyErrorKind::SimdLaneOutOfRange {
+            lane: 4,
+            max_lanes: 4,
+        }
+    );
+
+    let bad_shuf = func(
+        vec![Type::V128],
+        vec![Type::V128],
+        vec![],
+        vec![Op::Return {
+            vals: vec![Expr::SimdShuffle {
+                lanes: [32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                lhs: Expr::LocalGet(0).boxed(),
+                rhs: Expr::LocalGet(0).boxed(),
+            }],
+        }],
+    );
+    assert_eq!(
+        err_at(bad_shuf, &[0]),
+        VerifyErrorKind::SimdLaneOutOfRange {
+            lane: 32,
+            max_lanes: 32,
+        }
+    );
+
+    let bad_ty = func(
+        vec![Type::I32],
+        vec![Type::V128],
+        vec![],
+        vec![Op::Return {
+            vals: vec![Expr::SimdUnary {
+                op: SimdUnaryOp::V128Not,
+                val: Expr::LocalGet(0).boxed(),
+            }],
+        }],
+    );
+    assert_eq!(
+        err_at(bad_ty, &[0]),
+        VerifyErrorKind::SimdTypeMismatch {
+            expected: Type::V128,
+            got: Type::I32,
+        }
+    );
+
+    let bad_mul = func(
+        vec![Type::V128],
+        vec![Type::V128],
+        vec![],
+        vec![Op::Return {
+            vals: vec![Expr::SimdBinary {
+                op: SimdBinaryOp::Mul(SimdLaneShape::I8x16),
+                lhs: Expr::LocalGet(0).boxed(),
+                rhs: Expr::LocalGet(0).boxed(),
+            }],
+        }],
+    );
+    assert_eq!(
+        err_at(bad_mul, &[0]),
+        VerifyErrorKind::IllegalOp {
+            op: OpName::SimdBinary(SimdBinaryOp::Mul(SimdLaneShape::I8x16)),
+            ty: Type::V128,
+        }
+    );
+
+    let bad_scalar = func(
+        vec![Type::V128],
+        vec![Type::V128],
+        vec![],
+        vec![Op::Return {
+            vals: vec![Expr::binary(
+                BinaryOp::Add,
+                Expr::LocalGet(0),
+                Expr::LocalGet(0),
+                Type::V128,
+            )],
+        }],
+    );
+    assert_eq!(
+        err_at(bad_scalar, &[0]),
+        VerifyErrorKind::IllegalOp {
+            op: OpName::Binary(BinaryOp::Add),
+            ty: Type::V128,
+        }
+    );
+}
+
+#[test]
+fn ok_and_err_v2_extern_globals() {
+    let mut mb = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    let stdout_id = mb.add_extern_global(ExternGlobal {
+        name: "stdout".into(),
+        ty: Type::Ptr,
+        mutable: false,
+        size: 8,
+        align: 8,
+    });
+    let errno_id = mb.add_extern_global(ExternGlobal {
+        name: "my_global".into(),
+        ty: Type::I32,
+        mutable: true,
+        size: 4,
+        align: 4,
+    });
+    mb.add_function(func(
+        vec![],
+        vec![Type::Ptr],
+        vec![],
+        vec![
+            Op::Store {
+                ty: MemType::I32,
+                ptr: Expr::ExternGlobalAddr(errno_id),
+                val: c32(42),
+                offset: 0,
+                align: 4,
+            },
+            Op::Return {
+                vals: vec![Expr::Load {
+                    ty: MemType::Ptr,
+                    ptr: Expr::ExternGlobalAddr(stdout_id).boxed(),
+                    offset: 0,
+                    align: 8,
+                }],
+            },
+        ],
+    ));
+    verify_module(&mb.build()).unwrap();
+
+    let mut mb2 = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    let ro_id = mb2.add_extern_global(ExternGlobal {
+        name: "stdout".into(),
+        ty: Type::Ptr,
+        mutable: false,
+        size: 8,
+        align: 8,
+    });
+    mb2.add_function(func(
+        vec![],
+        vec![],
+        vec![],
+        vec![Op::Store {
+            ty: MemType::Ptr,
+            ptr: Expr::ExternGlobalAddr(ro_id),
+            val: ptr64(0),
+            offset: 0,
+            align: 8,
+        }],
+    ));
+    assert_eq!(
+        verify_module(&mb2.build()).unwrap_err().kind,
+        VerifyErrorKind::ImmutableGlobal { idx: ro_id }
+    );
+
+    let bad_oob = func(
+        vec![],
+        vec![Type::Ptr],
+        vec![],
+        vec![Op::Return {
+            vals: vec![Expr::ExternGlobalAddr(0)],
+        }],
+    );
+    assert_eq!(
+        err_at(bad_oob, &[0]),
+        VerifyErrorKind::ExternGlobalOutOfRange { idx: 0, count: 0 }
+    );
+}
+
+#[test]
+fn ok_and_err_v2_call_c_and_abi_structs() {
+    let mut mb = ModuleBuilder::with_target_layout(TargetLayout::darwin_arm64());
+    let div_t = mb.add_abi_struct(AbiStructLayout {
+        size: 8,
+        align: 4,
+        fields: vec![
+            AbiField {
+                offset: 0,
+                ty: AbiType::I32,
+            },
+            AbiField {
+                offset: 4,
+                ty: AbiType::I32,
+            },
+        ],
+    });
+    let div_sig = mb.add_call_c_sig(CallCSig {
+        params: vec![AbiType::I32, AbiType::I32],
+        ret: AbiType::Struct(div_t),
+        fixed_args: None,
+    });
+    let printf_base = mb.add_call_c_sig(CallCSig {
+        params: vec![AbiType::Ptr],
+        ret: AbiType::I32,
+        fixed_args: Some(1),
+    });
+    let printf_callsite = mb.add_call_c_sig(CallCSig {
+        params: vec![AbiType::Ptr, AbiType::I32, AbiType::F64],
+        ret: AbiType::I32,
+        fixed_args: Some(1),
+    });
+    let pass_struct_sig = mb.add_call_c_sig(CallCSig {
+        params: vec![AbiType::Struct(div_t)],
+        ret: AbiType::Void,
+        fixed_args: None,
+    });
+    let div_fn = mb.add_extern_func(ExternFunc {
+        name: "div".into(),
+        sig: div_sig,
+    });
+    let printf_fn = mb.add_extern_func(ExternFunc {
+        name: "printf".into(),
+        sig: printf_base,
+    });
+    mb.add_function(func(
+        vec![Type::Ptr, Type::Ptr],
+        vec![Type::I32],
+        vec![Type::I32],
+        vec![
+            Op::CallC {
+                func_idx: div_fn,
+                sig_override: None,
+                args: vec![c32(10), c32(3)],
+                sret_dst: Some(Expr::LocalGet(0)),
+                ret_local: None,
+            },
+            Op::CallCIndirect {
+                sig_idx: pass_struct_sig,
+                callee: Expr::LocalGet(1),
+                args: vec![Expr::LocalGet(0)],
+                sret_dst: None,
+                ret_local: None,
+            },
+            Op::CallC {
+                func_idx: printf_fn,
+                sig_override: Some(printf_callsite),
+                args: vec![
+                    Expr::LocalGet(0),
+                    c32(1),
+                    Expr::Const {
+                        ty: Type::F64,
+                        val: ConstVal::f64(2.5),
+                    },
+                ],
+                sret_dst: None,
+                ret_local: Some(2),
+            },
+            Op::Return {
+                vals: vec![Expr::CallC {
+                    func_idx: printf_fn,
+                    sig_override: Some(printf_callsite),
+                    args: vec![
+                        Expr::LocalGet(0),
+                        c32(1),
+                        Expr::Const {
+                            ty: Type::F64,
+                            val: ConstVal::f64(2.5),
+                        },
+                    ],
+                }],
+            },
+        ],
+    ));
+    verify_module(&mb.build()).unwrap();
+
+    let mut mb_bad = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    let st = mb_bad.add_abi_struct(AbiStructLayout {
+        size: 8,
+        align: 4,
+        fields: vec![AbiField {
+            offset: 0,
+            ty: AbiType::I32,
+        }],
+    });
+    let sig = mb_bad.add_call_c_sig(CallCSig {
+        params: vec![],
+        ret: AbiType::Struct(st),
+        fixed_args: None,
+    });
+    let fidx = mb_bad.add_extern_func(ExternFunc {
+        name: "f".into(),
+        sig,
+    });
+    mb_bad.add_function(func(
+        vec![],
+        vec![],
+        vec![],
+        vec![Op::CallC {
+            func_idx: fidx,
+            sig_override: None,
+            args: vec![],
+            sret_dst: None,
+            ret_local: None,
+        }],
+    ));
+    assert_eq!(
+        verify_module(&mb_bad.build()).unwrap_err().kind,
+        VerifyErrorKind::CallCSretMismatch
+    );
+
+    let mut mb_cyc = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    mb_cyc.add_abi_struct(AbiStructLayout {
+        size: 8,
+        align: 8,
+        fields: vec![AbiField {
+            offset: 0,
+            ty: AbiType::Struct(AbiStructId(1)),
+        }],
+    });
+    mb_cyc.add_abi_struct(AbiStructLayout {
+        size: 8,
+        align: 8,
+        fields: vec![AbiField {
+            offset: 0,
+            ty: AbiType::Struct(AbiStructId(0)),
+        }],
+    });
+    assert_eq!(
+        verify_module(&mb_cyc.build()).unwrap_err().kind,
+        VerifyErrorKind::AbiStructCycle { id: AbiStructId(0) }
+    );
+
+    let mut mb_ovf = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    mb_ovf.add_abi_struct(AbiStructLayout {
+        size: 4,
+        align: 4,
+        fields: vec![AbiField {
+            offset: 0,
+            ty: AbiType::I64,
+        }],
+    });
+    assert_eq!(
+        verify_module(&mb_ovf.build()).unwrap_err().kind,
+        VerifyErrorKind::AbiStructInvalidLayout { id: AbiStructId(0) }
+    );
+
+    let mut mb_va = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    mb_va.add_call_c_sig(CallCSig {
+        params: vec![AbiType::Ptr],
+        ret: AbiType::I32,
+        fixed_args: Some(2),
+    });
+    assert_eq!(
+        verify_module(&mb_va.build()).unwrap_err().kind,
+        VerifyErrorKind::CallCFixedArgsOutOfRange {
+            fixed_args: 2,
+            param_count: 1,
+        }
+    );
+
+    let mut mb_arg = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    let s_id = mb_arg.add_call_c_sig(CallCSig {
+        params: vec![AbiType::Ptr],
+        ret: AbiType::Void,
+        fixed_args: None,
+    });
+    let fn_id = mb_arg.add_extern_func(ExternFunc {
+        name: "puts".into(),
+        sig: s_id,
+    });
+    mb_arg.add_function(func(
+        vec![],
+        vec![],
+        vec![],
+        vec![Op::CallC {
+            func_idx: fn_id,
+            sig_override: None,
+            args: vec![c32(0)],
+            sret_dst: None,
+            ret_local: None,
+        }],
+    ));
+    assert_eq!(
+        verify_module(&mb_arg.build()).unwrap_err().kind,
+        VerifyErrorKind::CallCArgMismatch {
+            arg_index: 0,
+            expected: AbiType::Ptr,
+            got: Type::I32,
+        }
+    );
+}
+
+#[test]
+fn ok_and_err_v2_syscall() {
+    let sys_fn = || {
+        func(
+            vec![Type::Ptr],
+            vec![Type::I64],
+            vec![Type::I64],
+            vec![
+                Op::Syscall {
+                    nr: c64(1),
+                    args: vec![c64(1), Expr::LocalGet(0), c64(5)],
+                    dest: Some(1),
+                },
+                Op::Return {
+                    vals: vec![Expr::LocalGet(1)],
+                },
+            ],
+        )
+    };
+
+    verify_module(&module_with_layout(TargetLayout::linux_x86_64(), vec![sys_fn()])).unwrap();
+    verify_module(&module_with_layout(TargetLayout::linux_arm64(), vec![sys_fn()])).unwrap();
+
+    for layout in [
+        TargetLayout::wasm32(),
+        TargetLayout::darwin_arm64(),
+        TargetLayout::ios_arm64(),
+    ] {
+        assert_eq!(
+            verify_module(&module_with_layout(layout, vec![sys_fn()]))
+                .unwrap_err()
+                .kind,
+            VerifyErrorKind::DisallowedSyscall {
+                target: layout.target,
+            }
+        );
+    }
+
+    let too_many = func(
+        vec![],
+        vec![],
+        vec![],
+        vec![Op::Syscall {
+            nr: c64(0),
+            args: vec![c64(0), c64(1), c64(2), c64(3), c64(4), c64(5), c64(6)],
+            dest: None,
+        }],
+    );
+    assert_eq!(
+        verify_module(&module_with_layout(TargetLayout::linux_x86_64(), vec![too_many]))
+            .unwrap_err()
+            .kind,
+        VerifyErrorKind::SyscallArgCount { got: 7 }
+    );
+}

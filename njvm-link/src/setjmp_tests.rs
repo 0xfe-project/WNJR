@@ -2,7 +2,8 @@
 //! verifier on the result, encodes it, hands the bytes to WNJR `Module::new`,
 //! instantiates on the JIT and asserts the returned value.
 
-use super::*;
+use crate::setjmp::*;
+use crate::{BinaryOp, ConstVal, Expr, Function, LabelId, Module, Op, Tag, Type};
 use crate::collections::{vec, Vec};
 use crate::encode::encode;
 use crate::module::MemoryType;
@@ -436,7 +437,24 @@ fn one_tag_disjoint_numbers() {
                     {
                         *n = Some(*v);
                     }
-                    for b in child_bodies(op) {
+                    let children: Vec<&[Op]> = match op {
+                        Op::Block { body } | Op::Loop { body } => vec![body.as_slice()],
+                        Op::If { then_body, else_body, .. } => vec![then_body.as_slice(), else_body.as_slice()],
+                        Op::Switch { cases, default, .. } => {
+                            let mut v: Vec<&[Op]> = cases.iter().map(|(_, b)| b.as_slice()).collect();
+                            v.push(default.as_slice());
+                            v
+                        }
+                        Op::TypeSwitch { cases, .. } => cases.iter().map(|(_, b)| b.as_slice()).collect(),
+                        Op::TryTable { body, catches } => {
+                            let mut v = vec![body.as_slice()];
+                            v.extend(catches.iter().map(|c| c.body.as_slice()));
+                            v
+                        }
+                        Op::Await { fallback, .. } => vec![fallback.as_slice()],
+                        _ => vec![],
+                    };
+                    for b in children {
                         find(b, n);
                     }
                 }

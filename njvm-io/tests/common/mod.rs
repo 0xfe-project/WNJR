@@ -8,8 +8,10 @@
 #![allow(dead_code)]
 
 use njvm_link::{
-    BinaryOp, ConstVal, DataSegment, ElementSegment, Expr, Function, FunctionBuilder, FunctionType,
-    InitExpr, LabelId, Module, ModuleBuilder, Op, SegmentMode, TableType, Tag, Type,
+    AbiField, AbiStructLayout, AbiType, BinaryOp, CallCSig, ConstVal, DataSegment, ElementSegment,
+    Expr, ExternFunc, ExternGlobal, Function, FunctionBuilder, FunctionType, InitExpr, LabelId,
+    MemType, Module, ModuleBuilder, Op, SegmentMode, SimdBinaryOp, SimdLaneShape, SimdUnaryOp,
+    TableType, Tag, TargetLayout, Type,
 };
 
 fn c32(v: i32) -> Expr {
@@ -267,6 +269,104 @@ pub fn showcase() -> Module {
     m
 }
 
+/// NJVM v2 native64 fixture exercising TargetLayout, 64-bit Ptr, V128/SIMD128,
+/// ExternGlobal, CallC (with AbiStructLayout + variadic fixed_args), and Op::Syscall.
+pub fn native64_v2() -> Module {
+    let mut mb = ModuleBuilder::with_target_layout(TargetLayout::linux_x86_64());
+    let pair = mb.add_abi_struct(AbiStructLayout {
+        size: 16,
+        align: 8,
+        fields: vec![
+            AbiField {
+                offset: 0,
+                ty: AbiType::I64,
+            },
+            AbiField {
+                offset: 8,
+                ty: AbiType::Ptr,
+            },
+        ],
+    });
+    let printf_sig = mb.add_call_c_sig(CallCSig {
+        params: vec![AbiType::Ptr, AbiType::I32],
+        ret: AbiType::I32,
+        fixed_args: Some(1),
+    });
+    let make_pair_sig = mb.add_call_c_sig(CallCSig {
+        params: vec![AbiType::Struct(pair)],
+        ret: AbiType::Struct(pair),
+        fixed_args: None,
+    });
+    let printf_fn = mb.add_extern_func(ExternFunc {
+        name: "printf".into(),
+        sig: printf_sig,
+    });
+    let make_pair_fn = mb.add_extern_func(ExternFunc {
+        name: "make_pair".into(),
+        sig: make_pair_sig,
+    });
+    let stdout_glob = mb.add_extern_global(ExternGlobal {
+        name: "stdout".into(),
+        ty: Type::Ptr,
+        mutable: false,
+        size: 8,
+        align: 8,
+    });
+    mb.add_function(func(
+        vec![Type::Ptr, Type::V128],
+        vec![Type::I64],
+        vec![Type::I64],
+        vec![
+            Op::CallC {
+                func_idx: make_pair_fn,
+                sig_override: None,
+                args: vec![Expr::LocalGet(0)],
+                sret_dst: Some(Expr::LocalGet(0)),
+                ret_local: None,
+            },
+            Op::Drop {
+                val: Expr::CallC {
+                    func_idx: printf_fn,
+                    sig_override: None,
+                    args: vec![
+                        Expr::Load {
+                            ty: MemType::Ptr,
+                            ptr: Expr::ExternGlobalAddr(stdout_glob).boxed(),
+                            offset: 0,
+                            align: 8,
+                        },
+                        Expr::SimdUnary {
+                            op: SimdUnaryOp::AllTrue(SimdLaneShape::I32x4),
+                            val: Expr::SimdBinary {
+                                op: SimdBinaryOp::Add(SimdLaneShape::I32x4),
+                                lhs: Expr::LocalGet(1).boxed(),
+                                rhs: Expr::Const {
+                                    ty: Type::V128,
+                                    val: ConstVal::V128([1; 16]),
+                                }
+                                .boxed(),
+                            }
+                            .boxed(),
+                        },
+                    ],
+                },
+            },
+            Op::Syscall {
+                nr: Expr::Const {
+                    ty: Type::I64,
+                    val: ConstVal::I64(39),
+                },
+                args: vec![],
+                dest: Some(2),
+            },
+            Op::Return {
+                vals: vec![Expr::LocalGet(2)],
+            },
+        ],
+    ));
+    mb.build()
+}
+
 /// Every good fixture, with a stable name for snapshotting.
 pub fn all() -> Vec<(&'static str, Module)> {
     vec![
@@ -276,5 +376,6 @@ pub fn all() -> Vec<(&'static str, Module)> {
         ("computed_goto_dispatch", computed_goto_dispatch()),
         ("comprehensive", comprehensive()),
         ("showcase", showcase()),
+        ("native64_v2", native64_v2()),
     ]
 }

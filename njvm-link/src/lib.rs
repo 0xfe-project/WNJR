@@ -23,30 +23,16 @@ pub(crate) mod collections {
     pub(crate) use tracked_alloc::{vec, Vec};
 }
 
-pub mod builder;
-pub mod computed_goto;
 pub mod encode;
 pub mod erase;
-pub mod expr;
-pub mod module;
-pub mod op;
-pub mod setjmp;
 pub mod stackify;
-pub mod types;
-pub mod verify;
 
-pub use builder::{FunctionBuilder, ModuleBuilder};
-pub use computed_goto::{lower_function, lower_module, ComputedGotoError, Dispatch, Lowered};
-pub use expr::Expr;
-pub use module::{
-    DataLabelFixup, DataSegment, ElementSegment, Export, ExportKind, Function, FunctionType,
-    Global, GlobalType, Import, ImportKind, InitExpr, MemoryType, Module, SegmentMode, TableType,
-    Tag,
-};
-pub use op::{Catch, LabelId, Op};
+#[cfg(test)]
+mod setjmp_tests;
+
+pub use njvm_ir::{builder, computed_goto, expr, module, op, setjmp, types, verify};
+pub use njvm_ir::*;
 pub use stackify::{max_depth, stackify, Node, StackifyError};
-pub use types::{AtomicOp, BinaryOp, ConstVal, MemType, Type, UnaryOp};
-pub use verify::{verify_module, OpName, OpPath, VerifyError, VerifyErrorKind};
 
 /// The pipeline a module from a front end goes through, in order: computed goto
 /// lowering, the verifier, setjmp lowering, the verifier again, then encode --
@@ -56,6 +42,9 @@ pub use verify::{verify_module, OpName, OpPath, VerifyError, VerifyErrorKind};
 /// module may legitimately carry `LabelAddr`/`GotoIndirect`, which it rejects by
 /// design, and those are exactly what `computed_goto` removes.
 pub fn emit(module: &Module) -> Result<Vec<u8>, String> {
+    if module.target_layout.ptr_bytes != 4 {
+        return Err(format!("verifier (target): {:?}", VerifyErrorKind::Wasm32TargetRequired));
+    }
     let mut m = computed_goto::lower_module(module)
         .map_err(|e| format!("computed goto lowering: {e:?}"))?;
     verify_module(&m).map_err(|e| format!("verifier (input): {e}"))?;

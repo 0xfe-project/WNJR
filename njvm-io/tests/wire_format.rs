@@ -38,15 +38,21 @@ fn documented_bytes_are_correct() {
 }
 
 /// The envelope prefix documented on `FORMAT_VERSION`:
-/// `82 a7 76 65 72 73 69 6f 6e 01 a6 6d 6f 64 75 6c 65`.
+/// `82 a7 76 65 72 73 69 6f 6e 02 a6 6d 6f 64 75 6c 65`.
 #[test]
 fn envelope_version_prefix() {
     let bytes = write_module(&common::add());
     assert_eq!(
         hex(&bytes[..17]),
-        "82 a7 76 65 72 73 69 6f 6e 01 a6 6d 6f 64 75 6c 65"
+        "82 a7 76 65 72 73 69 6f 6e 02 a6 6d 6f 64 75 6c 65"
     );
     assert_eq!(bytes[9], FORMAT_VERSION as u8);
+}
+
+#[test]
+fn v2_type_and_const_wire_format() {
+    assert_eq!(bytes_of(&Type::V128), "a4 56 31 32 38");
+    assert_eq!(bytes_of(&Expr::ExternGlobalAddr(0)), "81 b0 45 78 74 65 72 6e 47 6c 6f 62 61 6c 41 64 64 72 00");
 }
 
 /// Floats travel as raw bits: `ConstVal::F64(1.0)` is the uint64

@@ -252,6 +252,7 @@ fn class(t: Type) -> ValType {
         Type::I64 | Type::U64 => ValType::I64,
         Type::F32 => ValType::F32,
         Type::F64 => ValType::F64,
+        Type::V128 => ValType::V128,
         _ => ValType::I32,
     }
 }
@@ -772,6 +773,9 @@ impl Cx<'_, '_> {
                     (ValType::F64, ConstVal::F64(b)) => {
                         s.f64_const(Ieee64::from(f64::from_bits(b)))
                     }
+                    (ValType::V128, ConstVal::V128(b)) => {
+                        s.v128_const(i128::from_le_bytes(b))
+                    }
                     _ => return Err(EraseErrorKind::ConstMismatch { ty: *ty, val: *val }),
                 };
                 Ok(*ty)
@@ -836,6 +840,14 @@ impl Cx<'_, '_> {
                         s.f64_load(m);
                         Type::F64
                     }
+                    MemType::Ptr => {
+                        s.i32_load(m);
+                        Type::Ptr
+                    }
+                    MemType::V128 => {
+                        s.v128_load(m);
+                        Type::V128
+                    }
                 })
             }
             Expr::LocalGet(idx) => {
@@ -877,6 +889,19 @@ impl Cx<'_, '_> {
                 single(&r)
             }
             Expr::LabelAddr(_) => Err(EraseErrorKind::UnloweredComputedGoto),
+            Expr::SimdUnary { .. } => Err(EraseErrorKind::Unsupported { op: "SimdUnary" }),
+            Expr::SimdBinary { .. } => Err(EraseErrorKind::Unsupported { op: "SimdBinary" }),
+            Expr::SimdTernary { .. } => Err(EraseErrorKind::Unsupported { op: "SimdTernary" }),
+            Expr::SimdShift { .. } => Err(EraseErrorKind::Unsupported { op: "SimdShift" }),
+            Expr::SimdSplat { .. } => Err(EraseErrorKind::Unsupported { op: "SimdSplat" }),
+            Expr::SimdExtractLane { .. } => Err(EraseErrorKind::Unsupported { op: "SimdExtractLane" }),
+            Expr::SimdReplaceLane { .. } => Err(EraseErrorKind::Unsupported { op: "SimdReplaceLane" }),
+            Expr::SimdShuffle { .. } => Err(EraseErrorKind::Unsupported { op: "SimdShuffle" }),
+            Expr::SimdLoadExt { .. } => Err(EraseErrorKind::Unsupported { op: "SimdLoadExt" }),
+            Expr::SimdLoadLane { .. } => Err(EraseErrorKind::Unsupported { op: "SimdLoadLane" }),
+            Expr::ExternGlobalAddr(_) => Err(EraseErrorKind::Unsupported { op: "ExternGlobalAddr" }),
+            Expr::CallC { .. } => Err(EraseErrorKind::Unsupported { op: "CallC" }),
+            Expr::CallCIndirect { .. } => Err(EraseErrorKind::Unsupported { op: "CallCIndirect" }),
         }
     }
 
@@ -1562,6 +1587,14 @@ impl Cx<'_, '_> {
                         self.expect_class(s, val, ValType::F64)?;
                         s.f64_store(m);
                     }
+                    MemType::Ptr => {
+                        self.expect_class(s, val, ValType::I32)?;
+                        s.i32_store(m);
+                    }
+                    MemType::V128 => {
+                        self.expect_class(s, val, ValType::V128)?;
+                        s.v128_store(m);
+                    }
                 }
             }
             Op::Return { vals } => {
@@ -1636,6 +1669,10 @@ impl Cx<'_, '_> {
                 self.expr(s, val)?;
                 s.drop();
             }
+            Op::SimdStoreLane { .. } => return Err(EraseErrorKind::Unsupported { op: "SimdStoreLane" }),
+            Op::CallC { .. } => return Err(EraseErrorKind::Unsupported { op: "CallC" }),
+            Op::CallCIndirect { .. } => return Err(EraseErrorKind::Unsupported { op: "CallCIndirect" }),
+            Op::Syscall { .. } => return Err(EraseErrorKind::Unsupported { op: "Syscall" }),
             Op::Const { .. } => return Err(EraseErrorKind::Unsupported { op: "Const" }),
             Op::Block { .. } => return Err(EraseErrorKind::Unsupported { op: "Block" }),
             Op::Loop { .. } => return Err(EraseErrorKind::Unsupported { op: "Loop" }),

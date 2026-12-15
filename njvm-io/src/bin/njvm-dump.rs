@@ -10,7 +10,7 @@
 use std::process::ExitCode;
 
 use njvm_io::{decode_module, dump::dump_module, FORMAT_VERSION};
-use njvm_link::verify_module;
+use njvm_ir::verify_module;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
