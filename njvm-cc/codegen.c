@@ -1778,17 +1778,16 @@ static E *gen_expr(Node *node) {
     return e_new(E_CONST_I32, "I32");
 
   case ND_MEMORY_SIZE: {
-    // memory.size yields an i32 page count; the C type is the eight-byte long.
     int t = new_temp("I32");
     set_local((uint32_t)t, e_memsize());
-    return e_convert("I32", ir_ty(node->ty), e_local((uint32_t)t, "I32"));
+    return as_type(e_local((uint32_t)t, "I32"), ir_ty(node->ty));
   }
 
   case ND_MEMORY_GROW: {
     E *delta = as_type(gen_expr(node->lhs), "I32");
     int t = new_temp("I32");
     set_local((uint32_t)t, e_memgrow(delta));
-    return e_convert("I32", ir_ty(node->ty), e_local((uint32_t)t, "I32"));
+    return as_type(e_local((uint32_t)t, "I32"), ir_ty(node->ty));
   }
 
   // "!x" is "x == 0", in x's own type: an unsigned 32-bit value arrives as a U32
@@ -2297,17 +2296,22 @@ static void resolve_relocations(Obj *prog) {
       // at zero until lower_module writes the number (see LabelFixup).
       if (rel->owner)
         continue;
-      Obj *target = find_symbol(*rel->label, var->tu);
-      if (!target) {
+      Obj *sym = find_symbol(*rel->label, var->tu);
+      if (!sym) {
         note_missing(var->tok, *rel->label);
         continue;
       }
       // A function's value is its index in the function-pointer table, which
       // is assigned from `offset` when the function indices are handed out.
-      if (target->is_function)
+      if (sym->is_function)
         indirect_used = true;
-      uint32_t word = (uint32_t)(target->offset + rel->addend);
-      memcpy(var->init_data + rel->offset, &word, sizeof(word));
+      if (target.ptr_size == 8) {
+        uint64_t word = (uint64_t)(sym->offset + rel->addend);
+        memcpy(var->init_data + rel->offset, &word, sizeof(word));
+      } else {
+        uint32_t word = (uint32_t)(sym->offset + rel->addend);
+        memcpy(var->init_data + rel->offset, &word, sizeof(word));
+      }
     }
   }
 }
@@ -2489,8 +2493,13 @@ static void emit_function(Obj *fn) {
     E *buf = e_local((uint32_t)va_param, PTR_TY);
     OP(nj_op_store(out, "I32", area, e_i32(48), 0, 0));
     OP(nj_op_store(out, "I32", area, e_i32(112), 4, 0));
-    OP(nj_op_store(out, "I64", area, e_convert(PTR_TY, "I64", e_local((uint32_t)va_param, PTR_TY)), 8, 0));
-    OP(nj_op_store(out, "I64", area, e_i64(0), 16, 0));
+    if (target.ptr_size == 8) {
+      OP(nj_op_store(out, "I64", area, e_convert(PTR_TY, "I64", e_local((uint32_t)va_param, PTR_TY)), 8, 0));
+      OP(nj_op_store(out, "I64", area, e_i64(0), 16, 0));
+    } else {
+      OP(nj_op_store(out, PTR_MEM, area, e_local((uint32_t)va_param, PTR_TY), 8, 0));
+      OP(nj_op_store(out, PTR_MEM, area, e_i32(0), 12, 0));
+    }
     e_free(area);
     e_free(buf);
   }

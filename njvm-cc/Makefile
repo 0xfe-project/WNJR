@@ -14,6 +14,7 @@ $(OBJS): chibicc.h njvm.h cache.h embed.h
 test: wcc
 	cd $(CURDIR) && ./test/test.sh
 	cd $(CURDIR) && ./test/dump-test.sh
+	cd $(CURDIR) && ./test/target-layout.sh
 
 clean:
 	rm -f $(OBJS) wcc

@@ -15,7 +15,7 @@ int main(void) {
   unsigned short us = 65535;
   float f = 0.5f;
   _Bool b = 3;
-  long l = -1234567890123L;
+  long long l = -1234567890123LL;
 
   // The promotions, with no cast in sight.
   printf("%d %d\n", c, uc);
@@ -23,7 +23,7 @@ int main(void) {
   printf("%c%c\n", 'A', (char)'B');
   printf("%f\n", f);
   printf("%d\n", b);
-  printf("%ld\n", l);
+  printf("%lld\n", l);
   printf("%x %x\n", uc, us);
   // A narrow argument between wide ones: the slot a value lands in has to be
   // the one the callee walks to, alignment included.

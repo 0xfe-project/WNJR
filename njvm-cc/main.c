@@ -28,7 +28,7 @@ bool opt_shared_memory;
 
 static void usage(int status) {
   fprintf(stderr,
-          "njvm-cc <file>... [-o <path>] [-I<dir>] [-D<m>] [-U<m>]\n"
+          "njvm-cc <file>... [-o <path>] [--target=<spec>] [-I<dir>] [-D<m>] [-U<m>]\n"
           "  A file that has a main and no _start is a whole program: the libc\n"
           "  this compiler carries is linked into it, and the result is written\n"
           "  to <file>.mp unless -o says otherwise.\n"
@@ -70,10 +70,16 @@ static void add_default_include_paths(char *argv0) {
   // These are pushed whether or not the tree is there: an installed compiler
   // carries every header it needs in its own binary, so a path that answers
   // nothing on disk is still the path whose name the table answers to.
-  static const char *libc_dirs[] = {"include/musl-src", "include"};
-  for (unsigned i = 0; i < sizeof(libc_dirs) / sizeof(*libc_dirs); i++)
-    add_include_path(format("%s/../njvm-cc-libc/%s", dir, libc_dirs[i]),
-                     (char *)libc_dirs[i]);
+  if (target.link_embedded_libc) {
+    static const char *libc_dirs[] = {"include/musl-src", "include"};
+    for (unsigned i = 0; i < sizeof(libc_dirs) / sizeof(*libc_dirs); i++)
+      add_include_path(format("%s/../njvm-cc-libc/%s", dir, libc_dirs[i]),
+                       (char *)libc_dirs[i]);
+  } else if (target.sys_include_subdir) {
+    char *sys_dir = format("%s/include/sys/%s", dir, target.sys_include_subdir);
+    if (file_exists(sys_dir))
+      add_include_path(sys_dir, NULL);
+  }
 
   // Standard include paths (match chibicc ordering)
   add_include_path(strdup("/usr/local/include"), NULL);
@@ -125,7 +131,6 @@ static void apply_define(char *str) {
 
 static void define(char *str) {
   strarray_push(&cmdline_defs, str);
-  apply_define(str);
 }
 
 // What every unit begins with: the predefined macros, then the command line.
@@ -219,6 +224,18 @@ static void parse_args(int argc, char **argv) {
       continue;
     }
 
+    if (!strcmp(argv[i], "--target")) {
+      if (i + 1 >= argc)
+        usage(1);
+      opt_target = argv[++i];
+      continue;
+    }
+
+    if (!strncmp(argv[i], "--target=", 9)) {
+      opt_target = argv[i] + 9;
+      continue;
+    }
+
 
     if (!strcmp(argv[i], "-I")) {
       if (i + 1 >= argc)
@@ -248,13 +265,11 @@ static void parse_args(int argc, char **argv) {
       if (i + 1 >= argc)
         usage(1);
       strarray_push(&cmdline_undefs, argv[++i]);
-      undef_macro(argv[i]);
       continue;
     }
 
     if (!strncmp(argv[i], "-U", 2)) {
       strarray_push(&cmdline_undefs, argv[i] + 2);
-      undef_macro(argv[i] + 2);
       continue;
     }
 
@@ -343,8 +358,9 @@ static bool inputs_include_libc(void) {
 
 int main(int argc, char **argv) {
   cache_set_program_path(argv[0]);
-  init_macros();
   parse_args(argc, argv);
+  init_target(opt_target);
+  init_macros();
   // The command line is replayed per unit by start_unit; what parse_args did is
   // only for the modes that never reach a unit.
 
@@ -443,7 +459,7 @@ int main(int argc, char **argv) {
   // The program's own main took no arguments, so the libc's __main_void.c — the
   // thing that fetches argv and calls __main_argc_argv — is not part of it.
   bool main_void = false;
-  if (opt_emit_njvm && !inputs_include_libc()) {
+  if (opt_emit_njvm && target.link_embedded_libc && !inputs_include_libc()) {
     Obj *main_fn = find_function(prog, "main");
     if (main_fn && !find_function(prog, "_start")) {
       // Two names, because there are two shapes: the crt calls __main_void(),

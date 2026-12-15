@@ -1691,9 +1691,10 @@ static Type *builtin_va_list_type(void) {
     cur = cur->next = mem;
   }
 
+  int va_align = MAX(4, target.ptr_align);
   elem->members = head.next;
-  elem->size = align_to(cur->offset + cur->ty->size, 8);
-  elem->align = 8;
+  elem->size = align_to(cur->offset + cur->ty->size, va_align);
+  elem->align = va_align;
 
   // The type is the struct, not a pointer to it: "va_list ap;" has to be
   // storage for a cursor, so that va_copy is a struct copy with an independent
