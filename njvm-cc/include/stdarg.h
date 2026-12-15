@@ -1,19 +1,63 @@
 #ifndef __STDARG_H
 #define __STDARG_H
 
-// va_list is a position in the argument list: two counters the register path
-// would use, then the two pointers the memory path walks. The type belongs to
-// the frontend rather than to this header, because it has to be one type
-// everywhere — wasi-libc's <bits/alltypes.h> writes "typedef __builtin_va_list
-// va_list", and if the two spellings named different types, a function compiled
-// against one could not be called with a va_list built by the other, and the
-// complaint would be about struct assignment rather than about anything real.
-//
-// It is a struct, not a pointer: "va_list ap;" has to be storage for a cursor,
-// so that va_copy is a struct copy with a position of its own. musl's vfprintf
-// copies its va_list to walk the format twice, and a pointer would leave both
-// copies sharing one position.
+// va_list belongs to the frontend (__builtin_va_list) so its ABI layout
+// matches the active target:
+//   - wasm32:       16-byte cursor struct
+//   - linux-x86_64: 24-byte SysV AMD64 __va_list_tag struct
+//   - linux-arm64:  32-byte AAPCS64 __va_list struct
+//   - darwin-arm64: char * stack pointer
 typedef __builtin_va_list va_list;
+
+#if defined(__aarch64__) && defined(__linux__)
+
+static __builtin_va_list __va_begin(void *args) {
+  __builtin_va_list ap;
+  ap.__stack = args;
+  ap.__gr_top = 0;
+  ap.__vr_top = 0;
+  ap.__gr_offs = 0;
+  ap.__vr_offs = 0;
+  return ap;
+}
+
+#define va_start(ap, last) ((ap) = __va_begin(__va_buf__))
+#define va_end(ap)
+#define va_copy(dest, src) ((dest) = (src))
+
+static void *__va_arg_mem(__builtin_va_list *ap, int sz, int align) {
+  unsigned long p = (unsigned long)ap->__stack;
+  if (align > 8)
+    p = (p + 15) / 16 * 16;
+  ap->__stack = (void *)((p + (unsigned long)sz + 7) / 8 * 8);
+  return (void *)p;
+}
+
+#define va_arg(ap, ty) (*(ty *)__va_arg_mem(&(ap), sizeof(ty), _Alignof(ty)))
+
+#elif defined(__APPLE__) && (defined(__aarch64__) || defined(__arm64__))
+
+#define va_start(ap, last) ((ap) = (char *)__va_buf__)
+#define va_end(ap)
+#define va_copy(dest, src) ((dest) = (src))
+
+static void *__va_arg_mem(__builtin_va_list *ap, int sz, int align) {
+  unsigned long p = (unsigned long)(*ap);
+  if (align > 8)
+    p = (p + 15) / 16 * 16;
+  *ap = (char *)((p + (unsigned long)sz + 7) / 8 * 8);
+  return (void *)p;
+}
+
+#define va_arg(ap, ty) (*(ty *)__va_arg_mem(&(ap), sizeof(ty), _Alignof(ty)))
+
+#else
+
+#ifdef __x86_64__
+#define __WCC_VA_FP_MAX 176
+#else
+#define __WCC_VA_FP_MAX 112
+#endif
 
 // Every argument this frontend passes through "..." is in memory: the caller
 // marshals them into a buffer of its own frame and passes the address as one
@@ -22,7 +66,7 @@ typedef __builtin_va_list va_list;
 static __builtin_va_list __va_begin(void *args) {
   __builtin_va_list ap;
   ap.gp_offset = 48;
-  ap.fp_offset = 112;
+  ap.fp_offset = __WCC_VA_FP_MAX;
   ap.reg_save_area = 0;
   ap.overflow_arg_area = args;
   return ap;
@@ -50,7 +94,7 @@ static void *__va_arg_gp(__builtin_va_list *ap, int sz, int align) {
 }
 
 static void *__va_arg_fp(__builtin_va_list *ap, int sz, int align) {
-  if (ap->fp_offset >= 112)
+  if (ap->fp_offset >= __WCC_VA_FP_MAX)
     return __va_arg_mem(ap, sz, align);
 
   void *r = (char *)ap->reg_save_area + ap->fp_offset;
@@ -67,6 +111,8 @@ static void *__va_arg_fp(__builtin_va_list *ap, int sz, int align) {
             : klass == 1 ? __va_arg_fp(&(ap), sizeof(ty), _Alignof(ty))    \
                          : __va_arg_mem(&(ap), sizeof(ty), _Alignof(ty))); \
   })
+
+#endif
 
 // GCC spells the same four operations __builtin_va_something, and musl's printf
 // uses those spellings. One implementation, two names.

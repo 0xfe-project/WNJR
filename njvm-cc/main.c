@@ -76,9 +76,10 @@ static void add_default_include_paths(char *argv0) {
       add_include_path(format("%s/../njvm-cc-libc/%s", dir, libc_dirs[i]),
                        (char *)libc_dirs[i]);
   } else if (target.sys_include_subdir) {
-    char *sys_dir = format("%s/include/sys/%s", dir, target.sys_include_subdir);
-    if (file_exists(sys_dir))
-      add_include_path(sys_dir, NULL);
+    add_include_path(format("%s/include/sys/%s", dir, target.sys_include_subdir),
+                     format("own/sys/%s", target.sys_include_subdir));
+    if (target.kind == TGT_LINUX_X86_64 || target.kind == TGT_LINUX_ARM64)
+      add_include_path(format("%s/include/sys/linux", dir), "own/sys/linux");
   }
 
   // Standard include paths (match chibicc ordering)
