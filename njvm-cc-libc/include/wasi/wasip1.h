@@ -47,7 +47,7 @@ _Static_assert(_Alignof(uint64_t) == 8, "non-wasi data layout");
 // spell an address as four bytes (see __wasi_iovec_t and __wasi_ciovec_t below),
 // so a structure that crosses the boundary holds a uint32_t where the original
 // header holds a pointer, and the caller truncates on the way in.
-_Static_assert(_Alignof(void *) == 8, "non-wasi data layout");
+_Static_assert(_Alignof(void *) == __SIZEOF_POINTER__, "non-wasi data layout");
 
 #ifdef __cplusplus
 extern "C" {

@@ -6,16 +6,27 @@ Type *ty_bool = &(Type){TY_BOOL, 1, 1};
 Type *ty_char = &(Type){TY_CHAR, 1, 1};
 Type *ty_short = &(Type){TY_SHORT, 2, 2};
 Type *ty_int = &(Type){TY_INT, 4, 4};
-Type *ty_long = &(Type){TY_LONG, 8, 8};
+Type *ty_long = &(Type){TY_LONG, 4, 4};
+Type *ty_llong = &(Type){TY_LLONG, 8, 8};
 
 Type *ty_uchar = &(Type){TY_CHAR, 1, 1, true};
 Type *ty_ushort = &(Type){TY_SHORT, 2, 2, true};
 Type *ty_uint = &(Type){TY_INT, 4, 4, true};
-Type *ty_ulong = &(Type){TY_LONG, 8, 8, true};
+Type *ty_ulong = &(Type){TY_LONG, 4, 4, true};
+Type *ty_ullong = &(Type){TY_LLONG, 8, 8, true};
 
 Type *ty_float = &(Type){TY_FLOAT, 4, 4};
 Type *ty_double = &(Type){TY_DOUBLE, 8, 8};
-Type *ty_ldouble = &(Type){TY_LDOUBLE, 16, 16};
+Type *ty_ldouble = &(Type){TY_LDOUBLE, 8, 8};
+
+void init_types(void) {
+  ty_long->size = target.long_size;
+  ty_long->align = target.long_align;
+  ty_ulong->size = target.long_size;
+  ty_ulong->align = target.long_align;
+  ty_ldouble->size = target.ldouble_size;
+  ty_ldouble->align = target.ldouble_align;
+}
 
 static Type *new_type(TypeKind kind, int size, int align) {
   Type *ty = calloc(1, sizeof(Type));
@@ -28,7 +39,7 @@ static Type *new_type(TypeKind kind, int size, int align) {
 bool is_integer(Type *ty) {
   TypeKind k = ty->kind;
   return k == TY_BOOL || k == TY_CHAR || k == TY_SHORT ||
-         k == TY_INT  || k == TY_LONG || k == TY_ENUM;
+         k == TY_INT  || k == TY_LONG || k == TY_LLONG || k == TY_ENUM;
 }
 
 bool is_flonum(Type *ty) {
@@ -58,6 +69,7 @@ bool is_compatible(Type *t1, Type *t2) {
   case TY_SHORT:
   case TY_INT:
   case TY_LONG:
+  case TY_LLONG:
     return t1->is_unsigned == t2->is_unsigned;
   case TY_FLOAT:
   case TY_DOUBLE:
@@ -95,7 +107,7 @@ Type *copy_type(Type *ty) {
 }
 
 Type *pointer_to(Type *base) {
-  Type *ty = new_type(TY_PTR, 8, 8);
+  Type *ty = new_type(TY_PTR, target.ptr_size, target.ptr_align);
   ty->base = base;
   ty->is_unsigned = true;
   return ty;
@@ -117,7 +129,7 @@ Type *array_of(Type *base, int len) {
 }
 
 Type *vla_of(Type *base, Node *len) {
-  Type *ty = new_type(TY_VLA, 8, 8);
+  Type *ty = new_type(TY_VLA, target.ptr_size, target.ptr_align);
   ty->base = base;
   ty->vla_len = len;
   return ty;
@@ -155,9 +167,17 @@ static Type *get_common_type(Type *ty1, Type *ty2) {
   if (ty1->size != ty2->size)
     return (ty1->size < ty2->size) ? ty2 : ty1;
 
-  if (ty2->is_unsigned)
-    return ty2;
-  return ty1;
+  // Same size: pick the type with higher integer conversion rank
+  // (int/enum < long < long long), and make it unsigned if either is unsigned.
+  int r1 = ty1->kind == TY_LLONG ? 2 : (ty1->kind == TY_LONG ? 1 : 0);
+  int r2 = ty2->kind == TY_LLONG ? 2 : (ty2->kind == TY_LONG ? 1 : 0);
+  int r = r1 > r2 ? r1 : r2;
+  bool u = ty1->is_unsigned || ty2->is_unsigned;
+  if (r == 2)
+    return u ? ty_ullong : ty_llong;
+  if (r == 1)
+    return u ? ty_ulong : ty_long;
+  return u ? ty_uint : ty_int;
 }
 
 // For many binary operators, we implicitly promote operands so that

@@ -1081,9 +1081,9 @@ static E *gen_binary(Node *node) {
   // widen as unsigned, which is what an address is, and the subtraction happens
   // in the 64 bits its C type (long) has.
   if (node->kind == ND_SUB && !strcmp(ty, PTR_TY)) {
-    ty = "I64";
-    a = e_convert(PTR_TY, "I64", a);
-    b = e_convert(PTR_TY, "I64", b);
+    ty = target.long_size == 8 ? "I64" : "I32";
+    a = e_convert(PTR_TY, ty, a);
+    b = e_convert(PTR_TY, ty, b);
   }
   E *e = e_new(E_BINARY, is_comparison(node->kind) ? "I32" : ty);
   e->op = binary_op_name(node->kind);

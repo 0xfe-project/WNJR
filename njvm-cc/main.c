@@ -14,6 +14,7 @@ bool opt_fpic;
 char *base_file;
 
 static char *opt_o;
+static char *opt_target;
 static bool opt_E;
 static bool opt_dump_ast;
 static bool opt_emit_njvm;

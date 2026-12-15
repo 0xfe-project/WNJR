@@ -1,7 +1,7 @@
 CC = cc
 CFLAGS = -std=c11 -Wall -Wextra -Wno-switch -Wno-missing-field-initializers -Wno-sign-compare -O2
 
-SRCS = main.c tokenize.c preprocess.c unicode.c strings.c hashmap.c type.c parse.c align.c dump.c \
+SRCS = main.c target.c tokenize.c preprocess.c unicode.c strings.c hashmap.c type.c parse.c align.c dump.c \
        njvm_mp.c njvm_ir.c codegen.c cache.c \
        embed.c libc_files.c libc_src.c
 OBJS = $(SRCS:.c=.o)

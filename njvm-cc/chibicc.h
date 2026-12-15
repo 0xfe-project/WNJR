@@ -444,6 +444,7 @@ typedef enum {
   TY_VLA, // variable-length array
   TY_STRUCT,
   TY_UNION,
+  TY_LLONG,
 } TypeKind;
 
 struct Type {
@@ -510,15 +511,19 @@ extern Type *ty_char;
 extern Type *ty_short;
 extern Type *ty_int;
 extern Type *ty_long;
+extern Type *ty_llong;
 
 extern Type *ty_uchar;
 extern Type *ty_ushort;
 extern Type *ty_uint;
 extern Type *ty_ulong;
+extern Type *ty_ullong;
 
 extern Type *ty_float;
 extern Type *ty_double;
 extern Type *ty_ldouble;
+
+void init_types(void);
 
 bool is_integer(Type *ty);
 bool is_flonum(Type *ty);
@@ -578,6 +583,35 @@ void hashmap_put2(HashMap *map, char *key, int keylen, void *val);
 void hashmap_delete(HashMap *map, char *key);
 void hashmap_delete2(HashMap *map, char *key, int keylen);
 void hashmap_test(void);
+
+//
+// target.c
+//
+
+typedef enum {
+  TGT_WASM32,
+  TGT_LINUX_X86_64,
+  TGT_LINUX_ARM64,
+  TGT_DARWIN_ARM64,
+  TGT_IOS_ARM64,
+} TargetKind;
+
+typedef struct {
+  TargetKind kind;
+  const char *ir_target_name;
+  int ptr_size;
+  int ptr_align;
+  int long_size;
+  int long_align;
+  int ldouble_size;
+  int ldouble_align;
+  bool link_embedded_libc;
+  const char *sys_include_subdir;
+  const char *user_label_prefix;
+} TargetConfig;
+
+extern TargetConfig target;
+void init_target(const char *spec);
 
 //
 // main.c
