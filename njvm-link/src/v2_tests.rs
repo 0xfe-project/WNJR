@@ -7,7 +7,7 @@ use crate::encode::{encode, EncodeError};
 use crate::erase::EraseErrorKind;
 use crate::{
     emit, verify_wasm32_module, AbiField, AbiStructId, AbiStructLayout, AbiType, CallCSig,
-    ConstVal, ElementSegment, ExportKind, Expr, ExternFunc, FunctionBuilder, FunctionType,
+    ConstVal, ElementSegment, Expr, ExternFunc, FunctionBuilder, FunctionType,
     Global, GlobalType, InitExpr, MemType, MemoryType, Module, ModuleBuilder, Op, SegmentMode,
     SimdBinaryOp, SimdLaneShape, SimdLoadKind, SimdShiftOp, SimdTernaryOp, SimdUnaryOp,
     TableType, TargetKind, TargetLayout, Type, VerifyErrorKind,
@@ -137,7 +137,8 @@ fn call_c_direct_and_index_shift() {
     helper.push_op(Op::Return {
         vals: vec![Expr::LocalGet(0)],
     });
-    let helper_idx = mb.add_function(helper.build());
+    let helper_idx = 0u32;
+    mb.add_function(helper.build());
 
     let mut main_fn = FunctionBuilder::new(vec![Type::I32], vec![Type::I32], vec![Type::I32]);
     let l1 = main_fn.next_label();
@@ -171,8 +172,9 @@ fn call_c_direct_and_index_shift() {
             ],
         }],
     });
-    let main_idx = mb.add_function(main_fn.build());
-    mb.export("entry", ExportKind::Function, main_idx);
+    let main_idx = 1u32;
+    mb.add_function(main_fn.build());
+    mb.export_function("entry", main_idx);
     mb.add_table(TableType { min: 1, max: None });
     mb.add_element(ElementSegment {
         mode: SegmentMode::Active {
@@ -218,8 +220,9 @@ fn call_c_reuses_existing_env_import() {
             args: vec![Expr::LocalGet(0)],
         }],
     });
-    let fidx = mb.add_function(fb.build());
-    mb.export("f", ExportKind::Function, fidx);
+    let fidx = 1u32;
+    mb.add_function(fb.build());
+    mb.export_function("f", fidx);
 
     let mut m = mb.build();
     m.call_c_sigs.push(CallCSig {
@@ -253,8 +256,9 @@ fn call_c_struct_sret_and_byval() {
         ret_local: None,
     });
     fb.push_op(Op::Return { vals: vec![] });
-    let fidx = mb.add_function(fb.build());
-    mb.export("call_struct", ExportKind::Function, fidx);
+    let fidx = 0u32;
+    mb.add_function(fb.build());
+    mb.export_function("call_struct", fidx);
 
     let mut m = mb.build();
     m.abi_structs.push(AbiStructLayout {
@@ -311,7 +315,8 @@ fn call_c_variadic_zero_and_multiple_varargs() {
 
     let mut mb2 = ModuleBuilder::new();
     mb2.add_memory(MemoryType { min: 1, max: None, shared: false });
-    let sp = mb2.add_global(Global {
+    let sp = 0u32;
+    mb2.add_global(Global {
         ty: GlobalType { ty: Type::I32, mutable: true },
         init: InitExpr::i32(4096),
     });
@@ -386,7 +391,8 @@ fn call_c_indirect_validates() {
 fn simd128_all_ops_validate() {
     let mut mb = ModuleBuilder::new();
     mb.add_memory(MemoryType { min: 1, max: None, shared: false });
-    let g_v128 = mb.add_global(Global {
+    let g_v128 = 0u32;
+    mb.add_global(Global {
         ty: GlobalType { ty: Type::V128, mutable: true },
         init: InitExpr::Const(ConstVal::V128([1; 16])),
     });
@@ -755,8 +761,9 @@ fn simd128_execute_on_wnjr() {
             vec: Box::new(Expr::LocalGet(3)),
         }],
     });
-    let fidx = mb.add_function(fb.build());
-    mb.export("simd_add_lane2", ExportKind::Function, fidx);
+    let fidx = 0u32;
+    mb.add_function(fb.build());
+    mb.export_function("simd_add_lane2", fidx);
     let m = mb.build();
 
     let bytes = emit(&m).expect("emit simd_add_lane2");
