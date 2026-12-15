@@ -78,6 +78,7 @@ typedef enum {
   E_LABELADDR,  // LabelAddr(idx): pre-lowering `&&label` marker
   E_MEMSIZE,    // MemorySize
   E_MEMGROW,    // MemoryGrow { delta: a }
+  E_EXTERN_GLOBAL_ADDR, // ExternGlobalAddr(idx) -> Ptr
 } EKind;
 
 struct E {
@@ -115,6 +116,9 @@ E *e_binary(const char *op, const char *ty, E *a, E *b);
 E *e_unary(const char *op, const char *ty, E *a);
 E *e_convert(const char *from, const char *to, E *a);
 E *e_load(const char *memty, E *ptr, uint32_t offset, uint32_t align);
+E *e_ptr_i32(int32_t v);
+E *e_ptr_i64(int64_t v);
+E *e_extern_global_addr(uint32_t idx);
 E *e_memsize(void);
 E *e_memgrow(E *delta);
 void e_free(E *e);
@@ -172,6 +176,13 @@ void nj_expr_call(Mp *m, uint32_t func, E *const *args, size_t nargs);
 // Expr::CallIndirect as a value.
 void nj_expr_callindirect(Mp *m, uint32_t type_idx, uint32_t table_idx, const E *callee,
                           E *const *args, size_t nargs);
+// Op::CallC (NJVM v2 platform-independent C call).
+// sig_override < 0 -> None, sret_dst == NULL -> None, ret_local < 0 -> None.
+void nj_op_callc(Mp *m, uint32_t func_idx, int32_t sig_override, E *const *args, size_t nargs,
+                 const E *sret_dst, int32_t ret_local);
+// Op::CallCIndirect (NJVM v2 indirect C call).
+void nj_op_callc_indirect(Mp *m, uint32_t sig_idx, const E *callee, E *const *args, size_t nargs,
+                          const E *sret_dst, int32_t ret_local);
 
 //
 // codegen.c

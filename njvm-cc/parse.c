@@ -3342,6 +3342,8 @@ static Node *funcall(Token **rest, Token *tok, Node *fn) {
   node->func_ty = ty;
   node->ty = ty->return_ty;
   node->args = head.next;
+  if (fn->kind == ND_VAR && fn->var->is_alloca_builtin && current_fn)
+    current_fn->uses_alloca = true;
 
   // If a function returns a struct, it is caller's responsibility
   // to allocate a space for the return value.
@@ -4296,6 +4298,12 @@ static void declare_builtin_functions(void) {
   builtin_alloca = new_gvar("alloca", ty);
   builtin_alloca->is_definition = false;
   builtin_alloca->is_alloca_builtin = true;
+
+  Type *bty = func_type(pointer_to(ty_void));
+  bty->params = copy_type(target.ptr_size == 8 ? ty_ulong : ty_uint);
+  Obj *ba = new_gvar("__builtin_alloca", bty);
+  ba->is_definition = false;
+  ba->is_alloca_builtin = true;
 }
 
 // program = (typedef | function-definition | global-variable)*

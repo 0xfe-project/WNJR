@@ -16,6 +16,7 @@ test: wcc
 	cd $(CURDIR) && ./test/dump-test.sh
 	cd $(CURDIR) && ./test/target-layout.sh
 	cd $(CURDIR) && ./test/linux-headers.sh
+	cd $(CURDIR) && ./test/njvm-v2-codegen.sh
 
 clean:
 	rm -f $(OBJS) wcc

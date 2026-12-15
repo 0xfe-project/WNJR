@@ -105,6 +105,24 @@ E *e_load(const char *memty, E *ptr, uint32_t offset, uint32_t align) {
   return e;
 }
 
+E *e_ptr_i32(int32_t v) {
+  E *e = e_alloc(E_CONST_I32, "Ptr");
+  e->val = v;
+  return e;
+}
+
+E *e_ptr_i64(int64_t v) {
+  E *e = e_alloc(E_CONST_I64, "Ptr");
+  e->val = v;
+  return e;
+}
+
+E *e_extern_global_addr(uint32_t idx) {
+  E *e = e_alloc(E_EXTERN_GLOBAL_ADDR, "Ptr");
+  e->idx = idx;
+  return e;
+}
+
 E *e_memsize(void) {
   return e_alloc(E_MEMSIZE, "I32");
 }
@@ -281,6 +299,12 @@ void nj_emit_expr(Mp *m, const E *e) {
   }
   case E_LABELADDR: {
     int mk = mp_variant(m, "LabelAddr");
+    mp_uint(m, e->idx);
+    mp_end_container(m, mk, 1);
+    return;
+  }
+  case E_EXTERN_GLOBAL_ADDR: {
+    int mk = mp_variant(m, "ExternGlobalAddr");
     mp_uint(m, e->idx);
     mp_end_container(m, mk, 1);
     return;
@@ -694,6 +718,73 @@ void nj_op_localset_callindirect(Mp *m, uint32_t idx, uint32_t type_idx, uint32_
 
 void nj_op_unreachable(Mp *m) {
   mp_variant_unit(m, "Unreachable");
+}
+
+void nj_op_callc(Mp *m, uint32_t func_idx, int32_t sig_override, E *const *args, size_t nargs,
+                 const E *sret_dst, int32_t ret_local) {
+  int fields;
+  int mk = op_variant(m, "CallC", &fields);
+  size_t n = 0;
+  mp_key(m, "func_idx");
+  mp_uint(m, func_idx);
+  n++;
+  mp_key(m, "sig_override");
+  if (sig_override >= 0)
+    mp_uint(m, (uint32_t)sig_override);
+  else
+    mp_nil(m);
+  n++;
+  mp_key(m, "args");
+  int a = mp_begin_arr(m);
+  for (size_t i = 0; i < nargs; i++)
+    nj_emit_expr(m, args[i]);
+  mp_end_container(m, a, nargs);
+  n++;
+  mp_key(m, "sret_dst");
+  if (sret_dst)
+    nj_emit_expr(m, sret_dst);
+  else
+    mp_nil(m);
+  n++;
+  mp_key(m, "ret_local");
+  if (ret_local >= 0)
+    mp_uint(m, (uint32_t)ret_local);
+  else
+    mp_nil(m);
+  n++;
+  op_end(m, mk, fields, n);
+}
+
+void nj_op_callc_indirect(Mp *m, uint32_t sig_idx, const E *callee, E *const *args, size_t nargs,
+                          const E *sret_dst, int32_t ret_local) {
+  int fields;
+  int mk = op_variant(m, "CallCIndirect", &fields);
+  size_t n = 0;
+  mp_key(m, "sig_idx");
+  mp_uint(m, sig_idx);
+  n++;
+  mp_key(m, "callee");
+  nj_emit_expr(m, callee);
+  n++;
+  mp_key(m, "args");
+  int a = mp_begin_arr(m);
+  for (size_t i = 0; i < nargs; i++)
+    nj_emit_expr(m, args[i]);
+  mp_end_container(m, a, nargs);
+  n++;
+  mp_key(m, "sret_dst");
+  if (sret_dst)
+    nj_emit_expr(m, sret_dst);
+  else
+    mp_nil(m);
+  n++;
+  mp_key(m, "ret_local");
+  if (ret_local >= 0)
+    mp_uint(m, (uint32_t)ret_local);
+  else
+    mp_nil(m);
+  n++;
+  op_end(m, mk, fields, n);
 }
 
 void nj_op_nop(Mp *m) {
