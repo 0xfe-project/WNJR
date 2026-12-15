@@ -53,7 +53,40 @@ pub fn walk_expr(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
             walk_expr(callee, f);
             walk_all(args, f);
         }
-        Expr::Const { .. } | Expr::LocalGet(_) | Expr::GlobalGet(_) | Expr::LabelAddr(_) => {}
+        Expr::SimdUnary { val, .. } | Expr::SimdSplat { val, .. } => walk_expr(val, f),
+        Expr::SimdBinary { lhs, rhs, .. } | Expr::SimdShuffle { lhs, rhs, .. } => {
+            walk_expr(lhs, f);
+            walk_expr(rhs, f);
+        }
+        Expr::SimdTernary { a, b, c, .. } => {
+            walk_expr(a, f);
+            walk_expr(b, f);
+            walk_expr(c, f);
+        }
+        Expr::SimdShift { vec, shift, .. } => {
+            walk_expr(vec, f);
+            walk_expr(shift, f);
+        }
+        Expr::SimdExtractLane { vec, .. } => walk_expr(vec, f),
+        Expr::SimdReplaceLane { vec, val, .. } => {
+            walk_expr(vec, f);
+            walk_expr(val, f);
+        }
+        Expr::SimdLoadExt { ptr, .. } => walk_expr(ptr, f),
+        Expr::SimdLoadLane { ptr, vec, .. } => {
+            walk_expr(ptr, f);
+            walk_expr(vec, f);
+        }
+        Expr::CallC { args, .. } => walk_all(args, f),
+        Expr::CallCIndirect { callee, args, .. } => {
+            walk_expr(callee, f);
+            walk_all(args, f);
+        }
+        Expr::Const { .. }
+        | Expr::LocalGet(_)
+        | Expr::GlobalGet(_)
+        | Expr::LabelAddr(_)
+        | Expr::ExternGlobalAddr(_) => {}
     }
     f(e);
 }
@@ -66,6 +99,10 @@ pub fn walk_op(op: &mut Op, f: &mut dyn FnMut(&mut Expr)) {
         Op::Store { ptr, val, .. } => {
             walk_expr(ptr, f);
             walk_expr(val, f);
+        }
+        Op::SimdStoreLane { ptr, vec, .. } => {
+            walk_expr(ptr, f);
+            walk_expr(vec, f);
         }
         Op::Block { body } | Op::Loop { body } => walk_ops(body, f),
         Op::If {
@@ -98,6 +135,28 @@ pub fn walk_op(op: &mut Op, f: &mut dyn FnMut(&mut Expr)) {
         Op::Call { args, .. } => walk_all(args, f),
         Op::CallIndirect { callee, args, .. } => {
             walk_expr(callee, f);
+            walk_all(args, f);
+        }
+        Op::CallC { args, sret_dst, .. } => {
+            walk_all(args, f);
+            if let Some(dst) = sret_dst {
+                walk_expr(dst, f);
+            }
+        }
+        Op::CallCIndirect {
+            callee,
+            args,
+            sret_dst,
+            ..
+        } => {
+            walk_expr(callee, f);
+            walk_all(args, f);
+            if let Some(dst) = sret_dst {
+                walk_expr(dst, f);
+            }
+        }
+        Op::Syscall { nr, args, .. } => {
+            walk_expr(nr, f);
             walk_all(args, f);
         }
         Op::TryTable { body, catches } => {
@@ -179,9 +238,23 @@ pub fn commute_pure_operands(module: &Module) -> Module {
             // reorder against another access.
             Expr::MemorySize => true,
             Expr::MemoryGrow { .. } => false,
+            Expr::ExternGlobalAddr(_) => true,
+            Expr::SimdUnary { val, .. }
+            | Expr::SimdSplat { val, .. }
+            | Expr::SimdExtractLane { vec: val, .. }
+            | Expr::SimdLoadExt { ptr: val, .. } => pure(val),
+            Expr::SimdBinary { lhs, rhs, .. } | Expr::SimdShuffle { lhs, rhs, .. } => {
+                pure(lhs) && pure(rhs)
+            }
+            Expr::SimdShift { vec, shift, .. } => pure(vec) && pure(shift),
+            Expr::SimdReplaceLane { vec, val, .. } => pure(vec) && pure(val),
+            Expr::SimdLoadLane { ptr, vec, .. } => pure(ptr) && pure(vec),
+            Expr::SimdTernary { a, b, c, .. } => pure(a) && pure(b) && pure(c),
             Expr::LocalTee { .. }
             | Expr::Call { .. }
             | Expr::CallIndirect { .. }
+            | Expr::CallC { .. }
+            | Expr::CallCIndirect { .. }
             | Expr::LabelAddr(_) => false,
         }
     }

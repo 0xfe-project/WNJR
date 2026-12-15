@@ -298,8 +298,17 @@ dependencies = [
 name = "njvm-io"
 version = "0.9.3"
 dependencies = [
+ "njvm-ir",
  "njvm-link",
  "rmp-serde",
+ "serde",
+]
+
+[[package]]
+name = "njvm-ir"
+version = "0.9.3"
+dependencies = [
+ "njvm-tracked-alloc",
  "serde",
 ]
 
@@ -307,6 +316,7 @@ dependencies = [
 name = "njvm-link"
 version = "0.9.3"
 dependencies = [
+ "njvm-ir",
  "njvm-tracked-alloc",
  "serde",
  "wasm-encoder 0.246.2",

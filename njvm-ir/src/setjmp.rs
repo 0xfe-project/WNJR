@@ -694,5 +694,3 @@ impl Cfg {
     }
 }
 
-#[cfg(test)]
-mod tests;

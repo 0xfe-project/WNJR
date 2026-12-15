@@ -537,6 +537,7 @@ fn src(from: Type) -> Expr {
         Type::I64 | Type::U64 => c64(from, -3),
         Type::F32 => cf32(-3.75),
         Type::F64 => cf64(-3.75),
+        Type::V128 => unreachable!(),
     }
 }
 
@@ -782,6 +783,7 @@ fn store_load(st: MemType, val: Expr, ld: MemType) -> Value {
         MemType::I64 => (load, Type::I64),
         MemType::F32 => (load, Type::F32),
         MemType::F64 => (load, Type::F64),
+        MemType::Ptr | MemType::V128 => unreachable!(),
     };
     let body = vec![
         Op::Store {

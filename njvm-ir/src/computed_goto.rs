@@ -482,12 +482,38 @@ macro_rules! op_exprs {
                 $f(ptr);
                 $f(val);
             }
+            Op::SimdStoreLane { ptr, vec, .. } => {
+                $f(ptr);
+                $f(vec);
+            }
             Op::If { cond, .. } => $f(cond),
             Op::Return { vals } => vals.$iter().for_each(|e| $f(e)),
             Op::Switch { scrutinee, .. } | Op::TypeSwitch { scrutinee, .. } => $f(scrutinee),
             Op::Call { args, .. } => args.$iter().for_each(|e| $f(e)),
             Op::CallIndirect { callee, args, .. } => {
                 $f(callee);
+                args.$iter().for_each(|e| $f(e));
+            }
+            Op::CallC { args, sret_dst, .. } => {
+                args.$iter().for_each(|e| $f(e));
+                if let Some(dst) = sret_dst {
+                    $f(dst);
+                }
+            }
+            Op::CallCIndirect {
+                callee,
+                args,
+                sret_dst,
+                ..
+            } => {
+                $f(callee);
+                args.$iter().for_each(|e| $f(e));
+                if let Some(dst) = sret_dst {
+                    $f(dst);
+                }
+            }
+            Op::Syscall { nr, args, .. } => {
+                $f(nr);
                 args.$iter().for_each(|e| $f(e));
             }
             Op::Throw { args, .. } => args.$iter().for_each(|e| $f(e)),
@@ -567,7 +593,41 @@ fn walk_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             walk_expr(callee, f);
             args.iter().for_each(|a| walk_expr(a, f));
         }
-        Expr::Const { .. } | Expr::LocalGet(_) | Expr::GlobalGet(_) | Expr::LabelAddr(_) => {}
+        Expr::SimdUnary { val, .. } => walk_expr(val, f),
+        Expr::SimdBinary { lhs, rhs, .. } | Expr::SimdShuffle { lhs, rhs, .. } => {
+            walk_expr(lhs, f);
+            walk_expr(rhs, f);
+        }
+        Expr::SimdTernary { a, b, c, .. } => {
+            walk_expr(a, f);
+            walk_expr(b, f);
+            walk_expr(c, f);
+        }
+        Expr::SimdShift { vec, shift, .. } => {
+            walk_expr(vec, f);
+            walk_expr(shift, f);
+        }
+        Expr::SimdSplat { val, .. } => walk_expr(val, f),
+        Expr::SimdExtractLane { vec, .. } => walk_expr(vec, f),
+        Expr::SimdReplaceLane { vec, val, .. } => {
+            walk_expr(vec, f);
+            walk_expr(val, f);
+        }
+        Expr::SimdLoadExt { ptr, .. } => walk_expr(ptr, f),
+        Expr::SimdLoadLane { ptr, vec, .. } => {
+            walk_expr(ptr, f);
+            walk_expr(vec, f);
+        }
+        Expr::CallC { args, .. } => args.iter().for_each(|a| walk_expr(a, f)),
+        Expr::CallCIndirect { callee, args, .. } => {
+            walk_expr(callee, f);
+            args.iter().for_each(|a| walk_expr(a, f));
+        }
+        Expr::Const { .. }
+        | Expr::LocalGet(_)
+        | Expr::GlobalGet(_)
+        | Expr::LabelAddr(_)
+        | Expr::ExternGlobalAddr(_) => {}
     }
 }
 
@@ -598,7 +658,41 @@ fn walk_expr_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
             walk_expr_mut(callee, f);
             args.iter_mut().for_each(|a| walk_expr_mut(a, f));
         }
-        Expr::Const { .. } | Expr::LocalGet(_) | Expr::GlobalGet(_) | Expr::LabelAddr(_) => {}
+        Expr::SimdUnary { val, .. } => walk_expr_mut(val, f),
+        Expr::SimdBinary { lhs, rhs, .. } | Expr::SimdShuffle { lhs, rhs, .. } => {
+            walk_expr_mut(lhs, f);
+            walk_expr_mut(rhs, f);
+        }
+        Expr::SimdTernary { a, b, c, .. } => {
+            walk_expr_mut(a, f);
+            walk_expr_mut(b, f);
+            walk_expr_mut(c, f);
+        }
+        Expr::SimdShift { vec, shift, .. } => {
+            walk_expr_mut(vec, f);
+            walk_expr_mut(shift, f);
+        }
+        Expr::SimdSplat { val, .. } => walk_expr_mut(val, f),
+        Expr::SimdExtractLane { vec, .. } => walk_expr_mut(vec, f),
+        Expr::SimdReplaceLane { vec, val, .. } => {
+            walk_expr_mut(vec, f);
+            walk_expr_mut(val, f);
+        }
+        Expr::SimdLoadExt { ptr, .. } => walk_expr_mut(ptr, f),
+        Expr::SimdLoadLane { ptr, vec, .. } => {
+            walk_expr_mut(ptr, f);
+            walk_expr_mut(vec, f);
+        }
+        Expr::CallC { args, .. } => args.iter_mut().for_each(|a| walk_expr_mut(a, f)),
+        Expr::CallCIndirect { callee, args, .. } => {
+            walk_expr_mut(callee, f);
+            args.iter_mut().for_each(|a| walk_expr_mut(a, f));
+        }
+        Expr::Const { .. }
+        | Expr::LocalGet(_)
+        | Expr::GlobalGet(_)
+        | Expr::LabelAddr(_)
+        | Expr::ExternGlobalAddr(_) => {}
     }
 }
 

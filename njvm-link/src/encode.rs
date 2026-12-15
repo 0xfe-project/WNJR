@@ -432,6 +432,7 @@ fn to_val_type(ty: Type) -> Result<ValType, ()> {
         Type::I64 | Type::U64 => Ok(ValType::I64),
         Type::F32 => Ok(ValType::F32),
         Type::F64 => Ok(ValType::F64),
+        Type::V128 => Ok(ValType::V128),
     }
 }
 
@@ -467,6 +468,9 @@ fn to_const_expr(init: &InitExpr) -> ConstExpr {
         }
         InitExpr::Const(ConstVal::F64(bits)) => {
             ConstExpr::f64_const(Ieee64::from(f64::from_bits(*bits)))
+        }
+        InitExpr::Const(ConstVal::V128(bytes)) => {
+            ConstExpr::v128_const(i128::from_le_bytes(*bytes))
         }
         InitExpr::GlobalGet(idx) => ConstExpr::global_get(*idx),
     }

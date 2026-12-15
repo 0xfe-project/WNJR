@@ -6,11 +6,12 @@ use crate::collections::Vec;
 
 use super::expr::Expr;
 use super::module::{
-    DataSegment, ElementSegment, Export, ExportKind, Function, FunctionType, Global, GlobalType,
-    Import, ImportKind, InitExpr, MemoryType, Module, TableType, Tag,
+    AbiStructLayout, CallCSig, DataSegment, ElementSegment, Export, ExportKind, ExternFunc,
+    ExternGlobal, Function, FunctionType, Global, GlobalType, Import, ImportKind, InitExpr,
+    MemoryType, Module, TableType, Tag,
 };
 use super::op::{LabelId, Op};
-use super::types::{ConstVal, Type};
+use super::types::{AbiStructId, ConstVal, TargetLayout, Type};
 
 /// A builder for constructing an NJVM-IR function incrementally.
 ///
@@ -87,11 +88,51 @@ pub struct ModuleBuilder {
 }
 
 impl ModuleBuilder {
-    /// Create a new empty module builder.
+    /// Create a new empty module builder (Wasm32 target layout by default).
     pub fn new() -> Self {
         ModuleBuilder {
             module: Module::new(),
         }
+    }
+
+    /// Create a new empty module builder with the given target layout.
+    pub fn with_target_layout(layout: TargetLayout) -> Self {
+        ModuleBuilder {
+            module: Module::with_target_layout(layout),
+        }
+    }
+
+    /// Set the target layout header on the module.
+    pub fn set_target_layout(&mut self, layout: TargetLayout) {
+        self.module.target_layout = layout;
+    }
+
+    /// Add a declarative C ABI struct layout and return its `AbiStructId`.
+    pub fn add_abi_struct(&mut self, layout: AbiStructLayout) -> AbiStructId {
+        let id = AbiStructId(self.module.abi_structs.len() as u32);
+        self.module.abi_structs.push(layout);
+        id
+    }
+
+    /// Add a `CallCSig` and return its index.
+    pub fn add_call_c_sig(&mut self, sig: CallCSig) -> u32 {
+        let idx = self.module.call_c_sigs.len() as u32;
+        self.module.call_c_sigs.push(sig);
+        idx
+    }
+
+    /// Add an `ExternFunc` and return its index.
+    pub fn add_extern_func(&mut self, func: ExternFunc) -> u32 {
+        let idx = self.module.extern_funcs.len() as u32;
+        self.module.extern_funcs.push(func);
+        idx
+    }
+
+    /// Add an `ExternGlobal` and return its index.
+    pub fn add_extern_global(&mut self, global: ExternGlobal) -> u32 {
+        let idx = self.module.extern_globals.len() as u32;
+        self.module.extern_globals.push(global);
+        idx
     }
 
     /// Add a function type to the module.

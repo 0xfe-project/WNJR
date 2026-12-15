@@ -1,0 +1,11 @@
+[package]
+name = "njvm-ir"
+version.workspace = true
+edition = "2021"
+rust-version = "1.94"
+description = "NJVM-IR v2 data structures, verifier, and target-independent pre-lowering passes (no_std)"
+license = "Apache-2.0"
+
+[dependencies]
+tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../tools/tracked-alloc" }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }

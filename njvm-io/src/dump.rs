@@ -23,9 +23,9 @@
 
 use std::fmt::Write;
 
-use njvm_link::{
-    AtomicOp, BinaryOp, ConstVal, Expr, Function, ImportKind, InitExpr, MemType, Module, Op,
-    SegmentMode, Type, UnaryOp,
+use njvm_ir::{
+    AbiType, AtomicOp, BinaryOp, ConstVal, Expr, Function, ImportKind, InitExpr, MemType, Module,
+    Op, SegmentMode, Type, UnaryOp,
 };
 
 /// Render `module` as text. `version` is the envelope version printed in the
@@ -59,6 +59,14 @@ impl Printer {
     }
 
     fn module(&mut self, m: &Module) {
+        self.line(format_args!(
+            "target: {:?} ptr={} align={} long={} endian={:?}",
+            m.target_layout.target,
+            m.target_layout.ptr_bytes,
+            m.target_layout.ptr_align,
+            m.target_layout.long_bytes,
+            m.target_layout.endian
+        ));
         if !m.types.is_empty() {
             self.line(format_args!("types:"));
             self.nested(|p| {
@@ -180,6 +188,64 @@ impl Printer {
         }
         if let Some(g) = m.tls_base {
             self.line(format_args!("tls_base: global {g}"));
+        }
+        if !m.abi_structs.is_empty() {
+            self.line(format_args!("abi_structs:"));
+            self.nested(|p| {
+                for (i, st) in m.abi_structs.iter().enumerate() {
+                    let fields: Vec<String> = st
+                        .fields
+                        .iter()
+                        .map(|f| format!("+{}:{}", f.offset, abi_ty(f.ty)))
+                        .collect();
+                    p.line(format_args!(
+                        "struct {i}: size={} align={} [{}]",
+                        st.size,
+                        st.align,
+                        fields.join(", ")
+                    ));
+                }
+            });
+        }
+        if !m.call_c_sigs.is_empty() {
+            self.line(format_args!("call_c_sigs:"));
+            self.nested(|p| {
+                for (i, sig) in m.call_c_sigs.iter().enumerate() {
+                    let ps: Vec<String> = sig.params.iter().map(|t| abi_ty(*t)).collect();
+                    let va = match sig.fixed_args {
+                        Some(k) => format!(" fixed={k}"),
+                        None => String::new(),
+                    };
+                    p.line(format_args!(
+                        "sig {i}: ({}) -> {}{va}",
+                        ps.join(", "),
+                        abi_ty(sig.ret)
+                    ));
+                }
+            });
+        }
+        if !m.extern_funcs.is_empty() {
+            self.line(format_args!("extern_funcs:"));
+            self.nested(|p| {
+                for (i, ef) in m.extern_funcs.iter().enumerate() {
+                    p.line(format_args!("extern_func {i} {:?}: sig {}", ef.name, ef.sig));
+                }
+            });
+        }
+        if !m.extern_globals.is_empty() {
+            self.line(format_args!("extern_globals:"));
+            self.nested(|p| {
+                for (i, eg) in m.extern_globals.iter().enumerate() {
+                    let mflag = if eg.mutable { "mut " } else { "" };
+                    p.line(format_args!(
+                        "extern_global {i} {:?}: {mflag}{} size={} align={}",
+                        eg.name,
+                        ty(eg.ty),
+                        eg.size,
+                        eg.align
+                    ));
+                }
+            });
         }
         let first = m.imported_functions();
         for (i, f) in m.functions.iter().enumerate() {
@@ -419,6 +485,64 @@ impl Printer {
                 self.line(format_args!("drop"));
                 self.exprs(&[val]);
             }
+            Op::SimdStoreLane {
+                width_bits,
+                lane,
+                ptr,
+                vec,
+                offset,
+                align,
+            } => {
+                self.line(format_args!(
+                    "simd.store_lane w={width_bits} lane={lane} offset={offset} align={align}"
+                ));
+                self.exprs(&[ptr, vec]);
+            }
+            Op::CallC {
+                func_idx,
+                sig_override,
+                args,
+                sret_dst,
+                ret_local,
+            } => {
+                let ov = sig_override
+                    .map(|s| format!(" sig={s}"))
+                    .unwrap_or_default();
+                let rl = ret_local
+                    .map(|l| format!(" -> local {l}"))
+                    .unwrap_or_default();
+                self.line(format_args!("call_c extern {func_idx}{ov}{rl}"));
+                let mut es: Vec<&Expr> = args.iter().collect();
+                if let Some(dst) = sret_dst {
+                    es.push(dst);
+                }
+                self.exprs(&es);
+            }
+            Op::CallCIndirect {
+                sig_idx,
+                callee,
+                args,
+                sret_dst,
+                ret_local,
+            } => {
+                let rl = ret_local
+                    .map(|l| format!(" -> local {l}"))
+                    .unwrap_or_default();
+                self.line(format_args!("call_c_indirect sig {sig_idx}{rl}"));
+                let mut es: Vec<&Expr> = vec![callee];
+                es.extend(args.iter());
+                if let Some(dst) = sret_dst {
+                    es.push(dst);
+                }
+                self.exprs(&es);
+            }
+            Op::Syscall { nr, args, dest } => {
+                let d = dest.map(|l| format!(" -> local {l}")).unwrap_or_default();
+                self.line(format_args!("syscall{d}"));
+                let mut es: Vec<&Expr> = vec![nr];
+                es.extend(args.iter());
+                self.exprs(&es);
+            }
             Op::Nop => self.line(format_args!("nop")),
         }
     }
@@ -494,6 +618,95 @@ impl Printer {
                 self.exprs(&es);
             }
             Expr::LabelAddr(l) => self.line(format_args!("label.addr L{l}")),
+            Expr::SimdUnary { op, val } => {
+                self.line(format_args!("simd.unary {op:?}"));
+                self.exprs(&[val]);
+            }
+            Expr::SimdBinary { op, lhs, rhs } => {
+                self.line(format_args!("simd.binary {op:?}"));
+                self.exprs(&[lhs, rhs]);
+            }
+            Expr::SimdTernary { op, a, b, c } => {
+                self.line(format_args!("simd.ternary {op:?}"));
+                self.exprs(&[a, b, c]);
+            }
+            Expr::SimdShift { op, vec, shift } => {
+                self.line(format_args!("simd.shift {op:?}"));
+                self.exprs(&[vec, shift]);
+            }
+            Expr::SimdSplat { shape, val } => {
+                self.line(format_args!("simd.splat {shape:?}"));
+                self.exprs(&[val]);
+            }
+            Expr::SimdExtractLane {
+                shape,
+                signed,
+                lane,
+                vec,
+            } => {
+                let s = if *signed { "s" } else { "u" };
+                self.line(format_args!("simd.extract_lane {shape:?} {s} lane={lane}"));
+                self.exprs(&[vec]);
+            }
+            Expr::SimdReplaceLane {
+                shape,
+                lane,
+                vec,
+                val,
+            } => {
+                self.line(format_args!("simd.replace_lane {shape:?} lane={lane}"));
+                self.exprs(&[vec, val]);
+            }
+            Expr::SimdShuffle { lanes, lhs, rhs } => {
+                self.line(format_args!("simd.shuffle {lanes:?}"));
+                self.exprs(&[lhs, rhs]);
+            }
+            Expr::SimdLoadExt {
+                kind,
+                ptr,
+                offset,
+                align,
+            } => {
+                self.line(format_args!(
+                    "simd.load_ext {kind:?} offset={offset} align={align}"
+                ));
+                self.exprs(&[ptr]);
+            }
+            Expr::SimdLoadLane {
+                width_bits,
+                lane,
+                ptr,
+                vec,
+                offset,
+                align,
+            } => {
+                self.line(format_args!(
+                    "simd.load_lane w={width_bits} lane={lane} offset={offset} align={align}"
+                ));
+                self.exprs(&[ptr, vec]);
+            }
+            Expr::ExternGlobalAddr(i) => self.line(format_args!("extern_global.addr {i}")),
+            Expr::CallC {
+                func_idx,
+                sig_override,
+                args,
+            } => {
+                let ov = sig_override
+                    .map(|s| format!(" sig={s}"))
+                    .unwrap_or_default();
+                self.line(format_args!("call_c extern {func_idx}{ov}"));
+                self.exprs(&args.iter().collect::<Vec<_>>());
+            }
+            Expr::CallCIndirect {
+                sig_idx,
+                callee,
+                args,
+            } => {
+                self.line(format_args!("call_c_indirect sig {sig_idx}"));
+                let mut es: Vec<&Expr> = vec![callee];
+                es.extend(args.iter());
+                self.exprs(&es);
+            }
         }
     }
 }
@@ -511,6 +724,7 @@ fn ty(t: Type) -> &'static str {
         Type::F32 => "f32",
         Type::F64 => "f64",
         Type::Ptr => "ptr",
+        Type::V128 => "v128",
     }
 }
 
@@ -529,6 +743,8 @@ fn mem(t: MemType) -> &'static str {
         MemType::I64 => "i64",
         MemType::F32 => "f32",
         MemType::F64 => "f64",
+        MemType::Ptr => "ptr",
+        MemType::V128 => "v128",
     }
 }
 
@@ -599,6 +815,10 @@ fn constval(v: &ConstVal) -> String {
         ConstVal::I64(x) => format!("i64:{x}"),
         ConstVal::F32(b) => format!("f32:0x{b:08x} ({:?})", f32::from_bits(*b)),
         ConstVal::F64(b) => format!("f64:0x{b:016x} ({:?})", f64::from_bits(*b)),
+        ConstVal::V128(bytes) => {
+            let hex: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            format!("v128:[{}]", hex.join(" "))
+        }
     }
 }
 
@@ -622,5 +842,13 @@ fn limits(min: u32, max: Option<u32>) -> String {
     match max {
         Some(max) => format!("min {min} max {max}"),
         None => format!("min {min}"),
+    }
+}
+
+fn abi_ty(t: AbiType) -> String {
+    match t {
+        AbiType::Void => "void".into(),
+        AbiType::Struct(id) => format!("struct({})", id.0),
+        other => ty(other.to_ir_type().unwrap()).into(),
     }
 }

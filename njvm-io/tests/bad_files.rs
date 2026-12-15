@@ -29,9 +29,9 @@ fn wrong_version_is_a_version_error() {
         "envelope prefix changed"
     );
     assert_eq!(bytes[VERSION_BYTE], FORMAT_VERSION as u8);
-    bytes[VERSION_BYTE] = 2; // positive fixint 2
+    bytes[VERSION_BYTE] = 1; // positive fixint 1 (v1 rejected by v2 reader)
     match read_module(&bytes) {
-        Err(Error::UnsupportedVersion { found: 2, expected }) => {
+        Err(Error::UnsupportedVersion { found: 1, expected }) => {
             assert_eq!(expected, FORMAT_VERSION)
         }
         other => panic!("expected UnsupportedVersion, got {other:?}"),
