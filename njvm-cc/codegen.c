@@ -167,6 +167,73 @@ static ImportEnt *imports;
 static int nimports;
 static int import_cap;
 
+// ───────────── NJVM v2 CallC / AbiStruct / ExternGlobal tables ─────────────
+
+typedef enum {
+  ABI_VOID,
+  ABI_I8,
+  ABI_U8,
+  ABI_I16,
+  ABI_U16,
+  ABI_I32,
+  ABI_U32,
+  ABI_I64,
+  ABI_U64,
+  ABI_F32,
+  ABI_F64,
+  ABI_PTR,
+  ABI_STRUCT,
+} AbiKind;
+
+typedef struct {
+  AbiKind kind;
+  uint32_t struct_id;
+} AbiTypeVal;
+
+typedef struct {
+  uint32_t offset;
+  AbiTypeVal ty;
+} AbiFieldEnt;
+
+typedef struct {
+  uint32_t size;
+  uint32_t align;
+  AbiFieldEnt *fields;
+  int nfields;
+} AbiStructEnt;
+
+typedef struct {
+  AbiTypeVal *params;
+  int nparams;
+  AbiTypeVal ret;
+  int32_t fixed_args; // -1 for None
+} CallCSigEnt;
+
+typedef struct {
+  const char *name;
+  uint32_t sig;
+} ExternFuncEnt;
+
+typedef struct {
+  const char *name;
+  const char *ty;
+  bool mutable;
+  uint32_t size;
+  uint32_t align;
+} ExternGlobalEnt;
+
+static AbiStructEnt *abi_structs;
+static int nabi_structs, abi_struct_cap;
+
+static CallCSigEnt *call_c_sigs;
+static int ncall_c_sigs, call_c_sig_cap;
+
+static ExternFuncEnt *extern_funcs;
+static int nextern_funcs, extern_func_cap;
+
+static ExternGlobalEnt *extern_globals;
+static int nextern_globals, extern_global_cap;
+
 // Ops emitted into the current function body so far.
 static size_t body_len;
 
@@ -213,11 +280,8 @@ static bool is_addr_value(Type *ty) {
   return is_aggregate(ty) || ty->kind == TY_FUNC || ty->kind == TY_VLA;
 }
 
-// Pointers occupy eight bytes in chibicc's LP64 layout (type.c), but only the
-// low 32 bits are an address today, so a pointer is read and written as an i32
-// word and the upper half is left alone. #634 puts the GC tag in that upper
-// half; when it lands this becomes "I64" and nothing else in this file moves.
-#define PTR_MEM "I32"
+// Pointer-width memory access: MemType::Ptr is 4 bytes on Wasm32 and 8 bytes on Native64.
+#define PTR_MEM "Ptr"
 // An address as a value, rather than as the contents of a memory word. NJVM-IR
 // has a type of its own for this (Type::Ptr, "equivalent to I32 in code
 // generation"), and the difference is not cosmetic: the signedness of a type is
@@ -226,6 +290,14 @@ static bool is_addr_value(Type *ty) {
 // came out signed, so (void *)0xffffffffffffffff > (void *)0 answered 0 here
 // where C says 1.
 #define PTR_TY "Ptr"
+
+static E *e_ptr(int64_t v) {
+  return target.ptr_size == 8 ? e_ptr_i64(v) : e_ptr_i32((int32_t)v);
+}
+
+static const char *sp_ir_ty(void) {
+  return target.ptr_size == 8 ? PTR_TY : "I32";
+}
 
 // Where the thread-local block is. There is one execution context in this
 // runtime, so there is one TLS block, laid out with the globals and never copied:
@@ -560,6 +632,278 @@ static uint32_t sig_of(Token *tok, Type *fnty) {
   return (uint32_t)nsigs++;
 }
 
+// ───────────── NJVM v2 ABI / CallC / ExternGlobal helpers ─────────────
+
+static bool abi_type_eq(AbiTypeVal a, AbiTypeVal b) {
+  if (a.kind != b.kind)
+    return false;
+  return a.kind != ABI_STRUCT || a.struct_id == b.struct_id;
+}
+
+static const char *abi_type_ir_name(AbiTypeVal t) {
+  switch (t.kind) {
+  case ABI_I8: return "I8";
+  case ABI_U8: return "U8";
+  case ABI_I16: return "I16";
+  case ABI_U16: return "U16";
+  case ABI_I32: return "I32";
+  case ABI_U32: return "U32";
+  case ABI_I64: return "I64";
+  case ABI_U64: return "U64";
+  case ABI_F32: return "F32";
+  case ABI_F64: return "F64";
+  case ABI_PTR:
+  case ABI_STRUCT:
+    return PTR_TY;
+  default:
+    return "I32";
+  }
+}
+
+static void emit_abi_type(Mp *m, AbiTypeVal t) {
+  switch (t.kind) {
+  case ABI_VOID: mp_variant_unit(m, "Void"); return;
+  case ABI_I8: mp_variant_unit(m, "I8"); return;
+  case ABI_U8: mp_variant_unit(m, "U8"); return;
+  case ABI_I16: mp_variant_unit(m, "I16"); return;
+  case ABI_U16: mp_variant_unit(m, "U16"); return;
+  case ABI_I32: mp_variant_unit(m, "I32"); return;
+  case ABI_U32: mp_variant_unit(m, "U32"); return;
+  case ABI_I64: mp_variant_unit(m, "I64"); return;
+  case ABI_U64: mp_variant_unit(m, "U64"); return;
+  case ABI_F32: mp_variant_unit(m, "F32"); return;
+  case ABI_F64: mp_variant_unit(m, "F64"); return;
+  case ABI_PTR: mp_variant_unit(m, "Ptr"); return;
+  case ABI_STRUCT: {
+    int mk = mp_variant(m, "Struct");
+    mp_uint(m, t.struct_id);
+    mp_end_container(m, mk, 1);
+    return;
+  }
+  }
+}
+
+static AbiTypeVal c_type_to_abi(Type *ty);
+
+static void push_abi_field(AbiFieldEnt **fields, int *n, int *cap, uint32_t offset, AbiTypeVal ty) {
+  if (*n == *cap) {
+    *cap = *cap ? *cap * 2 : 8;
+    *fields = realloc(*fields, (size_t)(*cap) * sizeof(**fields));
+    if (!*fields)
+      error("out of memory");
+  }
+  (*fields)[*n].offset = offset;
+  (*fields)[*n].ty = ty;
+  (*n)++;
+}
+
+static void collect_abi_fields(Type *ty, uint32_t base_offset, AbiFieldEnt **fields, int *n, int *cap) {
+  if (ty->kind == TY_ARRAY) {
+    if (ty->array_len <= 0 || !ty->base || ty->base->size <= 0)
+      return;
+    for (int i = 0; i < ty->array_len; i++)
+      collect_abi_fields(ty->base, base_offset + (uint32_t)(i * ty->base->size), fields, n, cap);
+    return;
+  }
+  push_abi_field(fields, n, cap, base_offset, c_type_to_abi(ty));
+}
+
+static uint32_t intern_abi_struct(Type *ty) {
+  uint32_t size = ty->size > 0 ? (uint32_t)ty->size : 0;
+  uint32_t align = ty->align > 0 ? (uint32_t)ty->align : 1;
+  if ((align & (align - 1)) != 0) {
+    uint32_t p = 1;
+    while (p < align)
+      p <<= 1;
+    align = p;
+  }
+  AbiFieldEnt *fields = NULL;
+  int nfields = 0, cap = 0;
+  bool has_last_bf = false;
+  uint32_t last_bf_off = 0;
+  for (Member *m = ty->members; m; m = m->next) {
+    if (m->ty->kind == TY_VOID)
+      continue;
+    if (m->is_bitfield) {
+      if (m->bit_width == 0)
+        continue;
+      if (has_last_bf && (uint32_t)m->offset == last_bf_off)
+        continue;
+      has_last_bf = true;
+      last_bf_off = (uint32_t)m->offset;
+    } else {
+      has_last_bf = false;
+    }
+    if ((uint32_t)m->offset >= size)
+      continue;
+    collect_abi_fields(m->ty, (uint32_t)m->offset, &fields, &nfields, &cap);
+  }
+
+  for (int i = 0; i < nabi_structs; i++) {
+    AbiStructEnt *s = &abi_structs[i];
+    if (s->size != size || s->align != align || s->nfields != nfields)
+      continue;
+    bool same = true;
+    for (int j = 0; j < nfields && same; j++)
+      if (s->fields[j].offset != fields[j].offset || !abi_type_eq(s->fields[j].ty, fields[j].ty))
+        same = false;
+    if (same) {
+      free(fields);
+      return (uint32_t)i;
+    }
+  }
+
+  if (nabi_structs == abi_struct_cap) {
+    abi_struct_cap = abi_struct_cap ? abi_struct_cap * 2 : 8;
+    abi_structs = realloc(abi_structs, (size_t)abi_struct_cap * sizeof(*abi_structs));
+    if (!abi_structs)
+      error("out of memory");
+  }
+  AbiStructEnt *s = &abi_structs[nabi_structs];
+  s->size = size;
+  s->align = align;
+  s->fields = fields;
+  s->nfields = nfields;
+  return (uint32_t)nabi_structs++;
+}
+
+static AbiTypeVal c_type_to_abi(Type *ty) {
+  AbiTypeVal v = {ABI_VOID, 0};
+  if (!ty)
+    return v;
+  switch (ty->kind) {
+  case TY_VOID:
+    v.kind = ABI_VOID;
+    return v;
+  case TY_BOOL:
+    v.kind = ABI_U8;
+    return v;
+  case TY_CHAR:
+    v.kind = ty->is_unsigned ? ABI_U8 : ABI_I8;
+    return v;
+  case TY_SHORT:
+    v.kind = ty->is_unsigned ? ABI_U16 : ABI_I16;
+    return v;
+  case TY_INT:
+  case TY_ENUM:
+    v.kind = ty->is_unsigned ? ABI_U32 : ABI_I32;
+    return v;
+  case TY_LONG:
+  case TY_LLONG:
+    if (ty->size == 8)
+      v.kind = ty->is_unsigned ? ABI_U64 : ABI_I64;
+    else
+      v.kind = ty->is_unsigned ? ABI_U32 : ABI_I32;
+    return v;
+  case TY_FLOAT:
+    v.kind = ABI_F32;
+    return v;
+  case TY_DOUBLE:
+  case TY_LDOUBLE:
+    v.kind = ABI_F64;
+    return v;
+  case TY_PTR:
+  case TY_ARRAY:
+  case TY_FUNC:
+  case TY_VLA:
+    v.kind = ABI_PTR;
+    return v;
+  case TY_STRUCT:
+  case TY_UNION:
+    v.kind = ABI_STRUCT;
+    v.struct_id = intern_abi_struct(ty);
+    return v;
+  }
+  return v;
+}
+
+static uint32_t intern_call_c_sig(const AbiTypeVal *params, int nparams, AbiTypeVal ret,
+                                  int32_t fixed_args) {
+  for (int i = 0; i < ncall_c_sigs; i++) {
+    CallCSigEnt *s = &call_c_sigs[i];
+    if (s->nparams != nparams || s->fixed_args != fixed_args || !abi_type_eq(s->ret, ret))
+      continue;
+    bool same = true;
+    for (int j = 0; j < nparams && same; j++)
+      if (!abi_type_eq(s->params[j], params[j]))
+        same = false;
+    if (same)
+      return (uint32_t)i;
+  }
+  if (ncall_c_sigs == call_c_sig_cap) {
+    call_c_sig_cap = call_c_sig_cap ? call_c_sig_cap * 2 : 8;
+    call_c_sigs = realloc(call_c_sigs, (size_t)call_c_sig_cap * sizeof(*call_c_sigs));
+    if (!call_c_sigs)
+      error("out of memory");
+  }
+  CallCSigEnt *s = &call_c_sigs[ncall_c_sigs];
+  s->params = nparams ? calloc((size_t)nparams, sizeof(*s->params)) : NULL;
+  if (nparams && !s->params)
+    error("out of memory");
+  if (nparams)
+    memcpy(s->params, params, (size_t)nparams * sizeof(*s->params));
+  s->nparams = nparams;
+  s->ret = ret;
+  s->fixed_args = fixed_args;
+  return (uint32_t)ncall_c_sigs++;
+}
+
+static uint32_t intern_extern_func(const char *name, Type *fnty) {
+  for (int i = 0; i < nextern_funcs; i++)
+    if (!strcmp(extern_funcs[i].name, name))
+      return (uint32_t)i;
+  int np = 0;
+  for (Type *p = fnty ? fnty->params : NULL; p; p = p->next)
+    np++;
+  AbiTypeVal *params = np ? calloc((size_t)np, sizeof(*params)) : NULL;
+  if (np && !params)
+    error("out of memory");
+  int idx = 0;
+  for (Type *p = fnty ? fnty->params : NULL; p; p = p->next)
+    params[idx++] = c_type_to_abi(p);
+  AbiTypeVal ret = c_type_to_abi(fnty ? fnty->return_ty : ty_void);
+  int32_t fixed = takes_varargs(fnty) ? (int32_t)np : -1;
+  uint32_t sig = intern_call_c_sig(params, np, ret, fixed);
+  free(params);
+
+  if (nextern_funcs == extern_func_cap) {
+    extern_func_cap = extern_func_cap ? extern_func_cap * 2 : 8;
+    extern_funcs = realloc(extern_funcs, (size_t)extern_func_cap * sizeof(*extern_funcs));
+    if (!extern_funcs)
+      error("out of memory");
+  }
+  extern_funcs[nextern_funcs].name = name;
+  extern_funcs[nextern_funcs].sig = sig;
+  return (uint32_t)nextern_funcs++;
+}
+
+static uint32_t intern_extern_global(Obj *var) {
+  for (int i = 0; i < nextern_globals; i++)
+    if (!strcmp(extern_globals[i].name, var->name))
+      return (uint32_t)i;
+  if (nextern_globals == extern_global_cap) {
+    extern_global_cap = extern_global_cap ? extern_global_cap * 2 : 8;
+    extern_globals = realloc(extern_globals, (size_t)extern_global_cap * sizeof(*extern_globals));
+    if (!extern_globals)
+      error("out of memory");
+  }
+  ExternGlobalEnt *eg = &extern_globals[nextern_globals];
+  eg->name = var->name;
+  eg->ty = (var->ty && is_scalar(var->ty)) ? ir_ty(var->ty) : PTR_TY;
+  eg->mutable = true;
+  eg->size = (var->ty && var->ty->size > 0) ? (uint32_t)var->ty->size : (uint32_t)target.ptr_size;
+  uint32_t al = var->align >= 1 ? (uint32_t)var->align
+                : (var->ty && var->ty->align >= 1 ? (uint32_t)var->ty->align : 1u);
+  if ((al & (al - 1)) != 0) {
+    uint32_t p = 1;
+    while (p < al)
+      p <<= 1;
+    al = p;
+  }
+  eg->align = al;
+  return (uint32_t)nextern_globals++;
+}
+
 // ───────────────────────── locals ─────────────────────────
 
 static void reset_locals(void) {
@@ -646,6 +990,8 @@ static void temp_release(int mark) {
 static E *e_addr(E *base, int offset) {
   if (!offset)
     return base;
+  if (!strcmp(base->ty, PTR_TY))
+    return e_binary("Add", PTR_TY, base, e_ptr(offset));
   return e_binary("Add", base->ty, base, as_type(e_i32(offset), base->ty));
 }
 
@@ -665,9 +1011,9 @@ static void restore_frame(void) {
   // sp = fp + frame_size. A function with alloca but no frame still has to come
   // back: fp is what sp held on entry, and alloca moved sp below it.
   E *v = frame_size ? e_binary("Add", PTR_TY, e_local(fp_local, PTR_TY),
-                               as_type(e_i32(frame_size), PTR_TY))
+                               e_ptr(frame_size))
                     : e_local(fp_local, PTR_TY);
-  OP(nj_op_globalset(out, sp_global, as_type(v, "I32")));
+  OP(nj_op_globalset(out, sp_global, as_type(v, sp_ir_ty())));
 }
 
 // The address of a local, as a Ptr: two of them may be compared, and C compares
@@ -833,14 +1179,16 @@ static E *gen_addr(Node *node) {
       indirect_used = true;
       if (!fn->is_definition && !fn->import_module && !fn->is_alias) {
         note_missing(node->tok, fn->name);
-        return e_i32(0);
+        return e_ptr(0);
       }
-      return as_type(e_i32(fn->offset), PTR_TY);
+      return e_ptr(fn->offset);
     }
     Obj *def = definition_of(node->var);
     if (!def->is_definition) {
+      if (!target.link_embedded_libc)
+        return e_extern_global_addr(intern_extern_global(def));
       note_missing(node->tok, def->name);
-      return e_i32(0);
+      return e_ptr(0);
     }
     // In --shared-memory mode a _Thread_local variable lives in the per-thread
     // TLS block, whose base address is in global __tls_base.  The offset
@@ -848,15 +1196,16 @@ static E *gen_addr(Node *node) {
     // per-thread address is: GlobalGet(__tls_base) + (def->offset - tls_base).
     if (opt_shared_memory && def->is_tls) {
       int32_t delta = (int32_t)def->offset - (int32_t)tls_base;
+      const char *sty = sp_ir_ty();
       if (delta == 0)
-        return as_type(e_global((uint32_t)tls_global, "I32"), PTR_TY);
-      return as_type(e_binary("Add", "I32",
-                              e_global((uint32_t)tls_global, "I32"),
-                              e_i32(delta)), PTR_TY);
+        return as_type(e_global((uint32_t)tls_global, sty), PTR_TY);
+      return as_type(e_binary("Add", sty,
+                              e_global((uint32_t)tls_global, sty),
+                              !strcmp(sty, PTR_TY) ? e_ptr(delta) : e_i32(delta)), PTR_TY);
     }
-    return as_type(e_i32(def->offset), PTR_TY);
+    return e_ptr(def->offset);
   case ND_DEREF:
-    return gen_expr(node->lhs);
+    return as_type(gen_expr(node->lhs), PTR_TY);
   // The designator of a variable-length array: the place where the address alloca
   // returned is stored. "int x[n];" becomes "x = alloca(...)" through this node.
   case ND_VLA_PTR:
@@ -986,6 +1335,8 @@ static E *zero_of(const char *ty) {
     return e_f32(0);
   if (!strcmp(ty, "F64"))
     return e_f64(0);
+  if (!strcmp(ty, PTR_TY))
+    return e_ptr(0);
   if (!strcmp(ty, "I64") || !strcmp(ty, "U64"))
     return as_type(e_i64(0), ty);
   return as_type(e_i32(0), ty);
@@ -1016,6 +1367,8 @@ static const char *common_ty(E *a, E *b) {
     return "F64";
   if (!strcmp(a->ty, "F32") || !strcmp(b->ty, "F32"))
     return "F32";
+  if (target.ptr_size == 8 && (!strcmp(a->ty, PTR_TY) || !strcmp(b->ty, PTR_TY)))
+    return PTR_TY;
   if (!strcmp(a->ty, "I64") || !strcmp(b->ty, "I64") ||
       !strcmp(a->ty, "U64") || !strcmp(b->ty, "U64"))
     return "I64";
@@ -1291,16 +1644,99 @@ static void store_va_arg(Obj *vb, int off, Type *ty, E *val) {
 // the frame base downwards. Locals are addressed upwards from the frame base, so
 // moving the stack pointer down cannot disturb one, and every Return puts it back.
 static E *gen_alloca(Node *node) {
-  E *size = as_type(gen_expr(node->args), "I32");
+  const char *sty = sp_ir_ty();
+  E *size = as_type(gen_expr(node->args), sty);
   // Down, then 16-byte aligned. Rounding down leaves the region strictly below the
   // stack pointer, which is what keeps it from overlapping anything live.
-  E *p = e_binary("And", "I32",
-                  e_binary("Sub", "I32", e_global((uint32_t)sp_global, "I32"), size),
-                  e_i32(-16));
-  int t = new_temp("I32");
+  E *mask = !strcmp(sty, PTR_TY) ? e_ptr(-16) : e_i32(-16);
+  E *p = e_binary("And", sty,
+                  e_binary("Sub", sty, e_global((uint32_t)sp_global, sty), size),
+                  mask);
+  int t = new_temp(sty);
   set_local((uint32_t)t, p);
-  OP(nj_op_globalset(out, (uint32_t)sp_global, e_local((uint32_t)t, "I32")));
-  return as_type(e_local((uint32_t)t, "I32"), PTR_TY);
+  OP(nj_op_globalset(out, (uint32_t)sp_global, e_local((uint32_t)t, sty)));
+  return as_type(e_local((uint32_t)t, sty), PTR_TY);
+}
+
+static E *gen_call_c(Node *node, Obj *fn) {
+  Type *fnty = fn->ty && fn->ty->kind == TY_FUNC ? fn->ty : node->func_ty;
+  uint32_t ef_idx = intern_extern_func(fn->name, fnty);
+  uint32_t base_sig = extern_funcs[ef_idx].sig;
+
+  Obj *rb = is_aggregate(node->ty) ? node->ret_buffer : NULL;
+  if (is_aggregate(node->ty) && !rb)
+    unsupported(node->tok, "a struct or union returned by this call");
+
+  int nargs = 0;
+  for (Node *arg = node->args; arg; arg = arg->next)
+    nargs++;
+  E **args = nargs ? calloc((size_t)nargs, sizeof(E *)) : NULL;
+  AbiTypeVal *arg_abis = nargs ? calloc((size_t)nargs, sizeof(AbiTypeVal)) : NULL;
+  if (nargs && (!args || !arg_abis))
+    error("out of memory");
+
+  bool variadic = takes_varargs(fnty);
+  Type *declared = fnty ? fnty->params : NULL;
+  int nfixed = 0;
+  int i = 0;
+  for (Node *arg = node->args; arg; arg = arg->next) {
+    if (!is_scalar(arg->ty) && !is_aggregate(arg->ty))
+      unsupported(arg->tok, "a variable-length array argument");
+    E *val = gen_expr(arg);
+    if (declared) {
+      AbiTypeVal ab = c_type_to_abi(declared);
+      arg_abis[i] = ab;
+      if (ab.kind == ABI_STRUCT)
+        args[i] = as_type(val, PTR_TY);
+      else
+        args[i] = as_type(val, abi_type_ir_name(ab));
+      declared = declared->next;
+      nfixed++;
+      i++;
+      continue;
+    }
+    // Variadic or unprototyped argument: apply C default argument promotions.
+    Type *pty = vararg_promoted(arg->ty);
+    if (pty != arg->ty) {
+      val = is_integer(arg->ty) ? to_narrow(val, arg->ty)
+                                : e_convert("F32", "F64", val);
+    }
+    AbiTypeVal ab = c_type_to_abi(pty);
+    arg_abis[i] = ab;
+    if (ab.kind == ABI_STRUCT)
+      args[i] = as_type(val, PTR_TY);
+    else
+      args[i] = as_type(val, abi_type_ir_name(ab));
+    i++;
+  }
+
+  AbiTypeVal ret_abi = c_type_to_abi(fnty ? fnty->return_ty : node->ty);
+  int32_t fixed_args = variadic ? (int32_t)nfixed : -1;
+  uint32_t call_sig = intern_call_c_sig(arg_abis, i, ret_abi, fixed_args);
+  int32_t sig_override = (call_sig == base_sig) ? -1 : (int32_t)call_sig;
+
+  E *result;
+  if (rb) {
+    E *dst = frame_addr(rb->offset);
+    OP(nj_op_callc(out, ef_idx, sig_override, args, (size_t)i, dst, -1));
+    e_free(dst);
+    result = frame_addr(rb->offset);
+  } else if (ret_abi.kind == ABI_VOID) {
+    OP(nj_op_callc(out, ef_idx, sig_override, args, (size_t)i, NULL, -1));
+    result = e_i32(0);
+  } else {
+    const char *rty = abi_type_ir_name(ret_abi);
+    int t = new_temp(rty);
+    OP(nj_op_callc(out, ef_idx, sig_override, args, (size_t)i, NULL, t));
+    E *raw = e_local((uint32_t)t, local_ty[t]);
+    result = is_aggregate(node->ty) ? raw : to_narrow(raw, node->ty);
+  }
+
+  for (int j = 0; j < i; j++)
+    e_free(args[j]);
+  free(args);
+  free(arg_abis);
+  return result;
 }
 
 static E *gen_call(Node *node) {
@@ -1312,6 +1748,11 @@ static E *gen_call(Node *node) {
   // A direct call names a function of this translation unit; anything else is
   // an indirect call through a function pointer, whose value is a table index.
   bool direct = callee->kind == ND_VAR && callee->var->is_function;
+  if (direct && !target.link_embedded_libc) {
+    Obj *def = definition_of(callee->var);
+    if (!def->is_definition && !def->import_module && !def->is_alias)
+      return gen_call_c(node, def);
+  }
   uint32_t idx = 0;
   uint32_t type_idx = 0;
   if (direct) {
@@ -1386,7 +1827,7 @@ static E *gen_call(Node *node) {
     // A call with no "..." argument of its own still has to fill the slot
     // (parse.c makes the buffer only when there is one), and a null address
     // says there is nothing for the callee to read.
-    args[i++] = vb ? frame_addr(vb->offset) : as_type(e_i32(0), PTR_TY);
+    args[i++] = vb ? frame_addr(vb->offset) : e_ptr(0);
   }
   size_t narg = (size_t)i;
 
@@ -1526,20 +1967,21 @@ static E *gen_expr(Node *node) {
   // a tree and frees every node in it, so one node reached twice would be freed
   // twice.
   case ND_TLS: {
+    const char *sty = sp_ir_ty();
     if (node->fclass == TLS_GET_STACK_PTR)
-      return as_type(e_global((uint32_t)sp_global, "I32"), ir_ty(node->ty));
+      return as_type(e_global((uint32_t)sp_global, sty), ir_ty(node->ty));
     if (node->fclass == TLS_SET_BASE || node->fclass == TLS_SET_STACK_PTR) {
       // GlobalSet(__tls_base, val) or GlobalSet(__stack_pointer, val)
       uint32_t gidx = (node->fclass == TLS_SET_STACK_PTR) ? (uint32_t)sp_global
                                                            : (uint32_t)tls_global;
-      OP(nj_op_globalset(out, gidx, as_type(gen_expr(node->lhs), "I32")));
+      OP(nj_op_globalset(out, gidx, as_type(gen_expr(node->lhs), sty)));
       // Return a dummy i32 like ND_ATOMIC_FENCE: ND_EXPR_STMT drops the value.
       return e_new(E_CONST_I32, "I32");
     }
     if (node->fclass == TLS_BASE && opt_shared_memory) {
       // In --shared-memory mode __tls_base is a runtime global (each thread
       // sets its own), not the compile-time constant.
-      return as_type(e_global((uint32_t)tls_global, "I32"), ir_ty(node->ty));
+      return as_type(e_global((uint32_t)tls_global, sty), ir_ty(node->ty));
     }
     // The block is laid out with the globals, so all three are known here.
     int64_t v = node->fclass == TLS_BASE   ? tls_base
@@ -1669,18 +2111,14 @@ static E *gen_expr(Node *node) {
     // The destination is evaluated once; its address is also the value, which is
     // what C's memcpy and memset return.
     int t = new_temp(PTR_TY);
-    set_local((uint32_t)t, gen_expr(node->lhs));
+    set_local((uint32_t)t, as_type(gen_expr(node->lhs), PTR_TY));
     E *src = gen_expr(node->rhs);
-    // A length is a size_t, which is eight bytes wide here, and both engine ops
-    // take a 32-bit count.
-    E *len = gen_expr(node->cond);
-    const char *lty = ir_ty(node->cond->ty);
-    if (strcmp(lty, PTR_MEM))
-      len = e_convert(lty, PTR_MEM, len);
+    // Both engine ops take a 32-bit count.
+    E *len = as_type(gen_expr(node->cond), "I32");
     if (node->kind == ND_MEMCPY)
-      OP(nj_op_memorycopy(out, e_local((uint32_t)t, PTR_TY), src, len));
+      OP(nj_op_memorycopy(out, e_local((uint32_t)t, PTR_TY), as_type(src, PTR_TY), len));
     else
-      OP(nj_op_memoryfill(out, e_local((uint32_t)t, PTR_TY), src, len));
+      OP(nj_op_memoryfill(out, e_local((uint32_t)t, PTR_TY), as_type(src, "I32"), len));
     return e_local((uint32_t)t, PTR_TY);
   }
 
@@ -1722,7 +2160,7 @@ static E *gen_expr(Node *node) {
     // naming the operation, so the name is supplied here.
     const char *op = node->kind == ND_EXCH ? "Xchg" : node->atomic_op;
     bool store = !strcmp(op, "Store");
-    E *val = store ? e_new(E_CONST_I32, vty) : as_type(gen_expr(node->rhs), vty);
+    E *val = store ? (w == 8 ? e_i64(0) : e_i32(0)) : as_type(gen_expr(node->rhs), vty);
     if (store) {
       // __sync_lock_release(p) stores zero and yields nothing.
       val->val = 0;
@@ -2202,16 +2640,20 @@ static Obj *add_provided_symbols(Obj *prog) {
   gc_data_end_obj = new_provided_object("__njvm_data_end");
   gc_stack_base_obj = new_provided_object("__njvm_stack_base");
   gc_stack_top_obj = new_provided_object("__njvm_stack_top");
-  Obj *ctor = new_provided_function("__wasm_call_ctors");
-  ctor_obj = ctor;
-  ctor->next = heap_base_obj;
   heap_base_obj->next = heap_end_obj;
   heap_end_obj->next = gc_data_start_obj;
   gc_data_start_obj->next = gc_data_end_obj;
   gc_data_end_obj->next = gc_stack_base_obj;
   gc_stack_base_obj->next = gc_stack_top_obj;
   gc_stack_top_obj->next = prog;
-  return ctor;
+  if (target.kind == TGT_WASM32) {
+    Obj *ctor = new_provided_function("__wasm_call_ctors");
+    ctor_obj = ctor;
+    ctor->next = heap_base_obj;
+    return ctor;
+  }
+  ctor_obj = NULL;
+  return heap_base_obj;
 }
 
 // In --shared-memory mode: collect the segments we will make passive so that
@@ -2441,12 +2883,14 @@ static void emit_function(Obj *fn) {
 
   // Prologue.
   if (frame_size) {
+    const char *sty = sp_ir_ty();
+    E *fsize = !strcmp(sty, PTR_TY) ? e_ptr(frame_size) : e_i32(frame_size);
+    E *sbase = !strcmp(sty, PTR_TY) ? e_ptr((int64_t)stack_base) : e_i32((int32_t)stack_base);
     OP(nj_op_localset(out, (uint32_t)fp_local,
-                      as_type(e_binary("Sub", "I32", e_global((uint32_t)sp_global, "I32"),
-                                       e_i32(frame_size)),
+                      as_type(e_binary("Sub", sty, e_global((uint32_t)sp_global, sty), fsize),
                               PTR_TY)));
     OP(nj_op_globalset(out, (uint32_t)sp_global,
-                       as_type(e_local((uint32_t)fp_local, PTR_TY), "I32")));
+                       as_type(e_local((uint32_t)fp_local, PTR_TY), sty)));
     // The stack has no guard page below it, so without this an overflow walks
     // down into the data area and corrupts whatever it finds there. One compare
     // turns that into a trap at the moment it happens.
@@ -2454,14 +2898,13 @@ static void emit_function(Obj *fn) {
       uint32_t ok = next_label++;
       OP(nj_op_jmpif(
           out,
-          e_binary("Ge", "I32", e_global((uint32_t)sp_global, "I32"),
-                   e_i32((int32_t)stack_base)),
+          e_binary("Ge", sty, e_global((uint32_t)sp_global, sty), sbase),
           ok));
       OP(nj_op_unreachable(out));
       OP(nj_op_label(out, ok));
     }
   } else if (fn->uses_alloca) {
-    set_local((uint32_t)fp_local, as_type(e_global((uint32_t)sp_global, "I32"), PTR_TY));
+    set_local((uint32_t)fp_local, as_type(e_global((uint32_t)sp_global, sp_ir_ty()), PTR_TY));
   }
   int i = arg_base;
   for (Obj *p = first_param; p; p = p->next) {
@@ -2579,6 +3022,10 @@ void njvm_emit_module(Obj *prog, Mp *m) {
   out = m;
   nsigs = 0;
   indirect_used = false;
+  nabi_structs = 0;
+  ncall_c_sigs = 0;
+  nextern_funcs = 0;
+  nextern_globals = 0;
   // One object per name, the symbols the linker would provide, then the table
   // that resolves a name to one of them.
   prog = collapse_definitions(prog);
@@ -2677,10 +3124,27 @@ void njvm_emit_module(Obj *prog, Mp *m) {
 
   int env = mp_begin_map(out);
   mp_key(out, "version");
-  mp_uint(out, 1);
+  mp_uint(out, 2);
   mp_key(out, "module");
   int mod = mp_begin_map(out);
   size_t fields = 0;
+
+  mp_key(out, "target_layout");
+  {
+    int tl = mp_begin_map(out);
+    mp_key(out, "target");
+    mp_variant_unit(out, target.ir_target_name);
+    mp_key(out, "ptr_bytes");
+    mp_uint(out, (uint64_t)target.ptr_size);
+    mp_key(out, "ptr_align");
+    mp_uint(out, (uint64_t)target.ptr_align);
+    mp_key(out, "long_bytes");
+    mp_uint(out, (uint64_t)target.long_size);
+    mp_key(out, "endian");
+    mp_variant_unit(out, "Little");
+    mp_end_container(out, tl, 5);
+  }
+  fields++;
 
   // The imports themselves: the signature index is a wasm type index, which is
   // Module.types' index (the encoder seeds its type section from that list).
@@ -2821,19 +3285,21 @@ void njvm_emit_module(Obj *prog, Mp *m) {
 
   mp_key(out, "globals");
   {
+    const char *sty = sp_ir_ty();
+    const char *cvar = target.ptr_size == 8 ? "I64" : "I32";
     int a = mp_begin_arr(out);
     int g = mp_begin_map(out);
     mp_key(out, "ty");
     int gt = mp_begin_map(out);
     mp_key(out, "ty");
-    mp_variant_unit(out, "I32");
+    mp_variant_unit(out, sty);
     mp_key(out, "mutable");
     mp_bool(out, true);
     mp_end_container(out, gt, 2);
     mp_key(out, "init");
     int init = mp_variant(out, "Const");
-    int cv = mp_variant(out, "I32");
-    mp_int(out, (int)stack_top);
+    int cv = mp_variant(out, cvar);
+    mp_int(out, (int64_t)stack_top);
     mp_end_container(out, cv, 1);
     mp_end_container(out, init, 1);
     mp_end_container(out, g, 2);
@@ -2845,14 +3311,14 @@ void njvm_emit_module(Obj *prog, Mp *m) {
       mp_key(out, "ty");
       int gt2 = mp_begin_map(out);
       mp_key(out, "ty");
-      mp_variant_unit(out, "I32");
+      mp_variant_unit(out, sty);
       mp_key(out, "mutable");
       mp_bool(out, true);
       mp_end_container(out, gt2, 2);
       mp_key(out, "init");
       int init2 = mp_variant(out, "Const");
-      int cv2 = mp_variant(out, "I32");
-      mp_int(out, (int)tls_base);
+      int cv2 = mp_variant(out, cvar);
+      mp_int(out, (int64_t)tls_base);
       mp_end_container(out, cv2, 1);
       mp_end_container(out, init2, 1);
       mp_end_container(out, g2, 2);
@@ -3019,6 +3485,94 @@ void njvm_emit_module(Obj *prog, Mp *m) {
     mp_uint(out, (uint32_t)tls_global);
   else
     mp_nil(out);
+  fields++;
+
+  mp_key(out, "abi_structs");
+  {
+    int a = mp_begin_arr(out);
+    for (int i = 0; i < nabi_structs; i++) {
+      AbiStructEnt *s = &abi_structs[i];
+      int sm = mp_begin_map(out);
+      mp_key(out, "size");
+      mp_uint(out, s->size);
+      mp_key(out, "align");
+      mp_uint(out, s->align);
+      mp_key(out, "fields");
+      int fa = mp_begin_arr(out);
+      for (int j = 0; j < s->nfields; j++) {
+        int fm = mp_begin_map(out);
+        mp_key(out, "offset");
+        mp_uint(out, s->fields[j].offset);
+        mp_key(out, "ty");
+        emit_abi_type(out, s->fields[j].ty);
+        mp_end_container(out, fm, 2);
+      }
+      mp_end_container(out, fa, (size_t)s->nfields);
+      mp_end_container(out, sm, 3);
+    }
+    mp_end_container(out, a, (size_t)nabi_structs);
+  }
+  fields++;
+
+  mp_key(out, "call_c_sigs");
+  {
+    int a = mp_begin_arr(out);
+    for (int i = 0; i < ncall_c_sigs; i++) {
+      CallCSigEnt *s = &call_c_sigs[i];
+      int sm = mp_begin_map(out);
+      mp_key(out, "params");
+      int pa = mp_begin_arr(out);
+      for (int j = 0; j < s->nparams; j++)
+        emit_abi_type(out, s->params[j]);
+      mp_end_container(out, pa, (size_t)s->nparams);
+      mp_key(out, "ret");
+      emit_abi_type(out, s->ret);
+      mp_key(out, "fixed_args");
+      if (s->fixed_args >= 0)
+        mp_uint(out, (uint32_t)s->fixed_args);
+      else
+        mp_nil(out);
+      mp_end_container(out, sm, 3);
+    }
+    mp_end_container(out, a, (size_t)ncall_c_sigs);
+  }
+  fields++;
+
+  mp_key(out, "extern_funcs");
+  {
+    int a = mp_begin_arr(out);
+    for (int i = 0; i < nextern_funcs; i++) {
+      int em = mp_begin_map(out);
+      mp_key(out, "name");
+      mp_str(out, extern_funcs[i].name, strlen(extern_funcs[i].name));
+      mp_key(out, "sig");
+      mp_uint(out, extern_funcs[i].sig);
+      mp_end_container(out, em, 2);
+    }
+    mp_end_container(out, a, (size_t)nextern_funcs);
+  }
+  fields++;
+
+  mp_key(out, "extern_globals");
+  {
+    int a = mp_begin_arr(out);
+    for (int i = 0; i < nextern_globals; i++) {
+      ExternGlobalEnt *eg = &extern_globals[i];
+      int em = mp_begin_map(out);
+      mp_key(out, "name");
+      mp_str(out, eg->name, strlen(eg->name));
+      mp_key(out, "ty");
+      mp_variant_unit(out, eg->ty);
+      mp_key(out, "mutable");
+      mp_bool(out, eg->mutable);
+      mp_key(out, "size");
+      mp_uint(out, eg->size);
+      mp_key(out, "align");
+      mp_uint(out, eg->align);
+      mp_end_container(out, em, 5);
+    }
+    mp_end_container(out, a, (size_t)nextern_globals);
+  }
   fields++;
 
   mp_end_container(out, mod, fields);
