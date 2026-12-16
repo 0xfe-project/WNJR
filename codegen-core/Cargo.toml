@@ -1,0 +1,15 @@
+[package]
+name = "codegen-core"
+version.workspace = true
+edition = "2021"
+rust-version = "1.94"
+description = "Pure compilation backend (middle/machine/arch) emitting section bytes and abstract relocations"
+license = "Apache-2.0"
+
+[lib]
+name = "codegen_core"
+path = "src/lib.rs"
+
+[dependencies]
+tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../tools/tracked-alloc" }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
