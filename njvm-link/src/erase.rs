@@ -67,7 +67,10 @@ use super::expr::Expr;
 use super::module::{Function, ImportKind, Module};
 use super::op::{Catch, Op};
 use super::stackify::{stackify, Node, StackifyError};
-use super::types::{AtomicOp, BinaryOp, ConstVal, MemType, Type, UnaryOp};
+use super::types::{
+    AtomicOp, BinaryOp, ConstVal, MemType, SimdBinaryOp, SimdLaneShape, SimdLoadKind, SimdShiftOp,
+    SimdTernaryOp, SimdUnaryOp, Type, UnaryOp,
+};
 
 /// Why a function body could not be lowered. `at` is the index of the
 /// top-level op in `Function::body` (for `NarrowLocal`, `None`).
@@ -162,6 +165,16 @@ pub enum EraseErrorKind {
     /// An access width wasm has no atomic instruction for.
     AtomicWidth {
         width: u8,
+    },
+    /// A SIMD128 operator is not valid for the given lane shape.
+    IllegalSimd {
+        op: &'static str,
+        shape: SimdLaneShape,
+    },
+    /// A SIMD128 lane index or lane width is out of range.
+    SimdLaneOutOfRange {
+        lane: u8,
+        max_lanes: u8,
     },
 }
 
@@ -889,20 +902,713 @@ impl Cx<'_, '_> {
                 single(&r)
             }
             Expr::LabelAddr(_) => Err(EraseErrorKind::UnloweredComputedGoto),
-            Expr::SimdUnary { .. } => Err(EraseErrorKind::Unsupported { op: "SimdUnary" }),
-            Expr::SimdBinary { .. } => Err(EraseErrorKind::Unsupported { op: "SimdBinary" }),
-            Expr::SimdTernary { .. } => Err(EraseErrorKind::Unsupported { op: "SimdTernary" }),
-            Expr::SimdShift { .. } => Err(EraseErrorKind::Unsupported { op: "SimdShift" }),
-            Expr::SimdSplat { .. } => Err(EraseErrorKind::Unsupported { op: "SimdSplat" }),
-            Expr::SimdExtractLane { .. } => Err(EraseErrorKind::Unsupported { op: "SimdExtractLane" }),
-            Expr::SimdReplaceLane { .. } => Err(EraseErrorKind::Unsupported { op: "SimdReplaceLane" }),
-            Expr::SimdShuffle { .. } => Err(EraseErrorKind::Unsupported { op: "SimdShuffle" }),
-            Expr::SimdLoadExt { .. } => Err(EraseErrorKind::Unsupported { op: "SimdLoadExt" }),
-            Expr::SimdLoadLane { .. } => Err(EraseErrorKind::Unsupported { op: "SimdLoadLane" }),
+            Expr::SimdUnary { op, val } => self.simd_unary(s, *op, val),
+            Expr::SimdBinary { op, lhs, rhs } => self.simd_binary(s, *op, lhs, rhs),
+            Expr::SimdTernary { op, a, b, c } => self.simd_ternary(s, *op, a, b, c),
+            Expr::SimdShift { op, vec, shift } => self.simd_shift(s, *op, vec, shift),
+            Expr::SimdSplat { shape, val } => self.simd_splat(s, *shape, val),
+            Expr::SimdExtractLane {
+                shape,
+                signed,
+                lane,
+                vec,
+            } => self.simd_extract_lane(s, *shape, *signed, *lane, vec),
+            Expr::SimdReplaceLane {
+                shape,
+                lane,
+                vec,
+                val,
+            } => self.simd_replace_lane(s, *shape, *lane, vec, val),
+            Expr::SimdShuffle { lanes, lhs, rhs } => self.simd_shuffle(s, *lanes, lhs, rhs),
+            Expr::SimdLoadExt {
+                kind,
+                ptr,
+                offset,
+                align,
+            } => self.simd_load_ext(s, *kind, ptr, *offset, *align),
+            Expr::SimdLoadLane {
+                width_bits,
+                lane,
+                ptr,
+                vec,
+                offset,
+                align,
+            } => self.simd_load_lane(s, *width_bits, *lane, ptr, vec, *offset, *align),
             Expr::ExternGlobalAddr(_) => Err(EraseErrorKind::Unsupported { op: "ExternGlobalAddr" }),
             Expr::CallC { .. } => Err(EraseErrorKind::Unsupported { op: "CallC" }),
             Expr::CallCIndirect { .. } => Err(EraseErrorKind::Unsupported { op: "CallCIndirect" }),
         }
+    }
+
+
+    fn simd_unary(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        op: SimdUnaryOp,
+        val: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        self.expect(s, val, Type::V128)?;
+        use SimdLaneShape::*;
+        use SimdUnaryOp::*;
+        let ret = match op {
+            V128Not => {
+                s.v128_not();
+                Type::V128
+            }
+            V128AnyTrue => {
+                s.v128_any_true();
+                Type::I32
+            }
+            AllTrue(shape) => {
+                match shape {
+                    I8x16 => s.i8x16_all_true(),
+                    I16x8 => s.i16x8_all_true(),
+                    I32x4 => s.i32x4_all_true(),
+                    I64x2 => s.i64x2_all_true(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "AllTrue", shape }),
+                };
+                Type::I32
+            }
+            Bitmask(shape) => {
+                match shape {
+                    I8x16 => s.i8x16_bitmask(),
+                    I16x8 => s.i16x8_bitmask(),
+                    I32x4 => s.i32x4_bitmask(),
+                    I64x2 => s.i64x2_bitmask(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "Bitmask", shape }),
+                };
+                Type::I32
+            }
+            Abs(shape) => {
+                match shape {
+                    I8x16 => s.i8x16_abs(),
+                    I16x8 => s.i16x8_abs(),
+                    I32x4 => s.i32x4_abs(),
+                    I64x2 => s.i64x2_abs(),
+                    F32x4 => s.f32x4_abs(),
+                    F64x2 => s.f64x2_abs(),
+                };
+                Type::V128
+            }
+            Neg(shape) => {
+                match shape {
+                    I8x16 => s.i8x16_neg(),
+                    I16x8 => s.i16x8_neg(),
+                    I32x4 => s.i32x4_neg(),
+                    I64x2 => s.i64x2_neg(),
+                    F32x4 => s.f32x4_neg(),
+                    F64x2 => s.f64x2_neg(),
+                };
+                Type::V128
+            }
+            Sqrt(shape) => {
+                match shape {
+                    F32x4 => s.f32x4_sqrt(),
+                    F64x2 => s.f64x2_sqrt(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "Sqrt", shape }),
+                };
+                Type::V128
+            }
+            Ceil(shape) => {
+                match shape {
+                    F32x4 => s.f32x4_ceil(),
+                    F64x2 => s.f64x2_ceil(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "Ceil", shape }),
+                };
+                Type::V128
+            }
+            Floor(shape) => {
+                match shape {
+                    F32x4 => s.f32x4_floor(),
+                    F64x2 => s.f64x2_floor(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "Floor", shape }),
+                };
+                Type::V128
+            }
+            Trunc(shape) => {
+                match shape {
+                    F32x4 => s.f32x4_trunc(),
+                    F64x2 => s.f64x2_trunc(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "Trunc", shape }),
+                };
+                Type::V128
+            }
+            Nearest(shape) => {
+                match shape {
+                    F32x4 => s.f32x4_nearest(),
+                    F64x2 => s.f64x2_nearest(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "Nearest", shape }),
+                };
+                Type::V128
+            }
+            PopcntI8x16 => {
+                s.i8x16_popcnt();
+                Type::V128
+            }
+            ExtendLowS(shape) => {
+                match shape {
+                    I16x8 => s.i16x8_extend_low_i8x16_s(),
+                    I32x4 => s.i32x4_extend_low_i16x8_s(),
+                    I64x2 => s.i64x2_extend_low_i32x4_s(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "ExtendLowS", shape }),
+                };
+                Type::V128
+            }
+            ExtendHighS(shape) => {
+                match shape {
+                    I16x8 => s.i16x8_extend_high_i8x16_s(),
+                    I32x4 => s.i32x4_extend_high_i16x8_s(),
+                    I64x2 => s.i64x2_extend_high_i32x4_s(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "ExtendHighS", shape }),
+                };
+                Type::V128
+            }
+            ExtendLowU(shape) => {
+                match shape {
+                    I16x8 => s.i16x8_extend_low_i8x16_u(),
+                    I32x4 => s.i32x4_extend_low_i16x8_u(),
+                    I64x2 => s.i64x2_extend_low_i32x4_u(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "ExtendLowU", shape }),
+                };
+                Type::V128
+            }
+            ExtendHighU(shape) => {
+                match shape {
+                    I16x8 => s.i16x8_extend_high_i8x16_u(),
+                    I32x4 => s.i32x4_extend_high_i16x8_u(),
+                    I64x2 => s.i64x2_extend_high_i32x4_u(),
+                    _ => return Err(EraseErrorKind::IllegalSimd { op: "ExtendHighU", shape }),
+                };
+                Type::V128
+            }
+            TruncSatF32x4S => {
+                s.i32x4_trunc_sat_f32x4_s();
+                Type::V128
+            }
+            TruncSatF32x4U => {
+                s.i32x4_trunc_sat_f32x4_u();
+                Type::V128
+            }
+            ConvertI32x4S => {
+                s.f32x4_convert_i32x4_s();
+                Type::V128
+            }
+            ConvertI32x4U => {
+                s.f32x4_convert_i32x4_u();
+                Type::V128
+            }
+            DemoteF64x2Zero => {
+                s.f32x4_demote_f64x2_zero();
+                Type::V128
+            }
+            PromoteLowF32x4 => {
+                s.f64x2_promote_low_f32x4();
+                Type::V128
+            }
+        };
+        Ok(ret)
+    }
+
+    fn simd_binary(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        op: SimdBinaryOp,
+        lhs: &Expr,
+        rhs: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        self.expect(s, lhs, Type::V128)?;
+        self.expect(s, rhs, Type::V128)?;
+        use SimdBinaryOp::*;
+        use SimdLaneShape::*;
+        match op {
+            V128And => s.v128_and(),
+            V128AndNot => s.v128_andnot(),
+            V128Or => s.v128_or(),
+            V128Xor => s.v128_xor(),
+            Add(shape) => match shape {
+                I8x16 => s.i8x16_add(),
+                I16x8 => s.i16x8_add(),
+                I32x4 => s.i32x4_add(),
+                I64x2 => s.i64x2_add(),
+                F32x4 => s.f32x4_add(),
+                F64x2 => s.f64x2_add(),
+            },
+            Sub(shape) => match shape {
+                I8x16 => s.i8x16_sub(),
+                I16x8 => s.i16x8_sub(),
+                I32x4 => s.i32x4_sub(),
+                I64x2 => s.i64x2_sub(),
+                F32x4 => s.f32x4_sub(),
+                F64x2 => s.f64x2_sub(),
+            },
+            Mul(shape) => match shape {
+                I16x8 => s.i16x8_mul(),
+                I32x4 => s.i32x4_mul(),
+                I64x2 => s.i64x2_mul(),
+                F32x4 => s.f32x4_mul(),
+                F64x2 => s.f64x2_mul(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "Mul", shape }),
+            },
+            Div(shape) => match shape {
+                F32x4 => s.f32x4_div(),
+                F64x2 => s.f64x2_div(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "Div", shape }),
+            },
+            MinS(shape) => match shape {
+                I8x16 => s.i8x16_min_s(),
+                I16x8 => s.i16x8_min_s(),
+                I32x4 => s.i32x4_min_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "MinS", shape }),
+            },
+            MinU(shape) => match shape {
+                I8x16 => s.i8x16_min_u(),
+                I16x8 => s.i16x8_min_u(),
+                I32x4 => s.i32x4_min_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "MinU", shape }),
+            },
+            MaxS(shape) => match shape {
+                I8x16 => s.i8x16_max_s(),
+                I16x8 => s.i16x8_max_s(),
+                I32x4 => s.i32x4_max_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "MaxS", shape }),
+            },
+            MaxU(shape) => match shape {
+                I8x16 => s.i8x16_max_u(),
+                I16x8 => s.i16x8_max_u(),
+                I32x4 => s.i32x4_max_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "MaxU", shape }),
+            },
+            MinF(shape) => match shape {
+                F32x4 => s.f32x4_min(),
+                F64x2 => s.f64x2_min(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "MinF", shape }),
+            },
+            MaxF(shape) => match shape {
+                F32x4 => s.f32x4_max(),
+                F64x2 => s.f64x2_max(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "MaxF", shape }),
+            },
+            PMin(shape) => match shape {
+                F32x4 => s.f32x4_pmin(),
+                F64x2 => s.f64x2_pmin(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "PMin", shape }),
+            },
+            PMax(shape) => match shape {
+                F32x4 => s.f32x4_pmax(),
+                F64x2 => s.f64x2_pmax(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "PMax", shape }),
+            },
+            AddSatS(shape) => match shape {
+                I8x16 => s.i8x16_add_sat_s(),
+                I16x8 => s.i16x8_add_sat_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "AddSatS", shape }),
+            },
+            AddSatU(shape) => match shape {
+                I8x16 => s.i8x16_add_sat_u(),
+                I16x8 => s.i16x8_add_sat_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "AddSatU", shape }),
+            },
+            SubSatS(shape) => match shape {
+                I8x16 => s.i8x16_sub_sat_s(),
+                I16x8 => s.i16x8_sub_sat_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "SubSatS", shape }),
+            },
+            SubSatU(shape) => match shape {
+                I8x16 => s.i8x16_sub_sat_u(),
+                I16x8 => s.i16x8_sub_sat_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "SubSatU", shape }),
+            },
+            Eq(shape) => match shape {
+                I8x16 => s.i8x16_eq(),
+                I16x8 => s.i16x8_eq(),
+                I32x4 => s.i32x4_eq(),
+                I64x2 => s.i64x2_eq(),
+                F32x4 => s.f32x4_eq(),
+                F64x2 => s.f64x2_eq(),
+            },
+            Ne(shape) => match shape {
+                I8x16 => s.i8x16_ne(),
+                I16x8 => s.i16x8_ne(),
+                I32x4 => s.i32x4_ne(),
+                I64x2 => s.i64x2_ne(),
+                F32x4 => s.f32x4_ne(),
+                F64x2 => s.f64x2_ne(),
+            },
+            LtS(shape) => match shape {
+                I8x16 => s.i8x16_lt_s(),
+                I16x8 => s.i16x8_lt_s(),
+                I32x4 => s.i32x4_lt_s(),
+                I64x2 => s.i64x2_lt_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "LtS", shape }),
+            },
+            LtU(shape) => match shape {
+                I8x16 => s.i8x16_lt_u(),
+                I16x8 => s.i16x8_lt_u(),
+                I32x4 => s.i32x4_lt_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "LtU", shape }),
+            },
+            LtF(shape) => match shape {
+                F32x4 => s.f32x4_lt(),
+                F64x2 => s.f64x2_lt(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "LtF", shape }),
+            },
+            LeS(shape) => match shape {
+                I8x16 => s.i8x16_le_s(),
+                I16x8 => s.i16x8_le_s(),
+                I32x4 => s.i32x4_le_s(),
+                I64x2 => s.i64x2_le_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "LeS", shape }),
+            },
+            LeU(shape) => match shape {
+                I8x16 => s.i8x16_le_u(),
+                I16x8 => s.i16x8_le_u(),
+                I32x4 => s.i32x4_le_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "LeU", shape }),
+            },
+            LeF(shape) => match shape {
+                F32x4 => s.f32x4_le(),
+                F64x2 => s.f64x2_le(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "LeF", shape }),
+            },
+            GtS(shape) => match shape {
+                I8x16 => s.i8x16_gt_s(),
+                I16x8 => s.i16x8_gt_s(),
+                I32x4 => s.i32x4_gt_s(),
+                I64x2 => s.i64x2_gt_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "GtS", shape }),
+            },
+            GtU(shape) => match shape {
+                I8x16 => s.i8x16_gt_u(),
+                I16x8 => s.i16x8_gt_u(),
+                I32x4 => s.i32x4_gt_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "GtU", shape }),
+            },
+            GtF(shape) => match shape {
+                F32x4 => s.f32x4_gt(),
+                F64x2 => s.f64x2_gt(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "GtF", shape }),
+            },
+            GeS(shape) => match shape {
+                I8x16 => s.i8x16_ge_s(),
+                I16x8 => s.i16x8_ge_s(),
+                I32x4 => s.i32x4_ge_s(),
+                I64x2 => s.i64x2_ge_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "GeS", shape }),
+            },
+            GeU(shape) => match shape {
+                I8x16 => s.i8x16_ge_u(),
+                I16x8 => s.i16x8_ge_u(),
+                I32x4 => s.i32x4_ge_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "GeU", shape }),
+            },
+            GeF(shape) => match shape {
+                F32x4 => s.f32x4_ge(),
+                F64x2 => s.f64x2_ge(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "GeF", shape }),
+            },
+            SwizzleI8x16 => s.i8x16_swizzle(),
+            NarrowI8x16S => s.i8x16_narrow_i16x8_s(),
+            NarrowI8x16U => s.i8x16_narrow_i16x8_u(),
+            NarrowI16x8S => s.i16x8_narrow_i32x4_s(),
+            NarrowI16x8U => s.i16x8_narrow_i32x4_u(),
+            DotI32x4I16x8S => s.i32x4_dot_i16x8_s(),
+        };
+        Ok(Type::V128)
+    }
+
+    fn simd_ternary(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        op: SimdTernaryOp,
+        a: &Expr,
+        b: &Expr,
+        c: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        self.expect(s, a, Type::V128)?;
+        self.expect(s, b, Type::V128)?;
+        self.expect(s, c, Type::V128)?;
+        match op {
+            SimdTernaryOp::V128Bitselect => {
+                s.v128_bitselect();
+            }
+        }
+        Ok(Type::V128)
+    }
+
+    fn simd_shift(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        op: SimdShiftOp,
+        vec: &Expr,
+        shift: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        self.expect(s, vec, Type::V128)?;
+        self.expect_class(s, shift, ValType::I32)?;
+        use SimdLaneShape::*;
+        match op {
+            SimdShiftOp::Shl(shape) => match shape {
+                I8x16 => s.i8x16_shl(),
+                I16x8 => s.i16x8_shl(),
+                I32x4 => s.i32x4_shl(),
+                I64x2 => s.i64x2_shl(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "Shl", shape }),
+            },
+            SimdShiftOp::ShrS(shape) => match shape {
+                I8x16 => s.i8x16_shr_s(),
+                I16x8 => s.i16x8_shr_s(),
+                I32x4 => s.i32x4_shr_s(),
+                I64x2 => s.i64x2_shr_s(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "ShrS", shape }),
+            },
+            SimdShiftOp::ShrU(shape) => match shape {
+                I8x16 => s.i8x16_shr_u(),
+                I16x8 => s.i16x8_shr_u(),
+                I32x4 => s.i32x4_shr_u(),
+                I64x2 => s.i64x2_shr_u(),
+                _ => return Err(EraseErrorKind::IllegalSimd { op: "ShrU", shape }),
+            },
+        };
+        Ok(Type::V128)
+    }
+
+    fn simd_splat(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        shape: SimdLaneShape,
+        val: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        match shape {
+            SimdLaneShape::I8x16 => {
+                self.expect_class(s, val, ValType::I32)?;
+                s.i8x16_splat();
+            }
+            SimdLaneShape::I16x8 => {
+                self.expect_class(s, val, ValType::I32)?;
+                s.i16x8_splat();
+            }
+            SimdLaneShape::I32x4 => {
+                self.expect_class(s, val, ValType::I32)?;
+                s.i32x4_splat();
+            }
+            SimdLaneShape::I64x2 => {
+                self.expect_class(s, val, ValType::I64)?;
+                s.i64x2_splat();
+            }
+            SimdLaneShape::F32x4 => {
+                self.expect_class(s, val, ValType::F32)?;
+                s.f32x4_splat();
+            }
+            SimdLaneShape::F64x2 => {
+                self.expect_class(s, val, ValType::F64)?;
+                s.f64x2_splat();
+            }
+        }
+        Ok(Type::V128)
+    }
+
+    fn simd_extract_lane(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        shape: SimdLaneShape,
+        signed: bool,
+        lane: u8,
+        vec: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        let max_lanes = shape.lane_count();
+        if lane >= max_lanes {
+            return Err(EraseErrorKind::SimdLaneOutOfRange { lane, max_lanes });
+        }
+        self.expect(s, vec, Type::V128)?;
+        Ok(match shape {
+            SimdLaneShape::I8x16 => {
+                if signed {
+                    s.i8x16_extract_lane_s(lane);
+                } else {
+                    s.i8x16_extract_lane_u(lane);
+                }
+                Type::I32
+            }
+            SimdLaneShape::I16x8 => {
+                if signed {
+                    s.i16x8_extract_lane_s(lane);
+                } else {
+                    s.i16x8_extract_lane_u(lane);
+                }
+                Type::I32
+            }
+            SimdLaneShape::I32x4 => {
+                s.i32x4_extract_lane(lane);
+                Type::I32
+            }
+            SimdLaneShape::I64x2 => {
+                s.i64x2_extract_lane(lane);
+                Type::I64
+            }
+            SimdLaneShape::F32x4 => {
+                s.f32x4_extract_lane(lane);
+                Type::F32
+            }
+            SimdLaneShape::F64x2 => {
+                s.f64x2_extract_lane(lane);
+                Type::F64
+            }
+        })
+    }
+
+    fn simd_replace_lane(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        shape: SimdLaneShape,
+        lane: u8,
+        vec: &Expr,
+        val: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        let max_lanes = shape.lane_count();
+        if lane >= max_lanes {
+            return Err(EraseErrorKind::SimdLaneOutOfRange { lane, max_lanes });
+        }
+        self.expect(s, vec, Type::V128)?;
+        match shape {
+            SimdLaneShape::I8x16 => {
+                self.expect_class(s, val, ValType::I32)?;
+                s.i8x16_replace_lane(lane);
+            }
+            SimdLaneShape::I16x8 => {
+                self.expect_class(s, val, ValType::I32)?;
+                s.i16x8_replace_lane(lane);
+            }
+            SimdLaneShape::I32x4 => {
+                self.expect_class(s, val, ValType::I32)?;
+                s.i32x4_replace_lane(lane);
+            }
+            SimdLaneShape::I64x2 => {
+                self.expect_class(s, val, ValType::I64)?;
+                s.i64x2_replace_lane(lane);
+            }
+            SimdLaneShape::F32x4 => {
+                self.expect_class(s, val, ValType::F32)?;
+                s.f32x4_replace_lane(lane);
+            }
+            SimdLaneShape::F64x2 => {
+                self.expect_class(s, val, ValType::F64)?;
+                s.f64x2_replace_lane(lane);
+            }
+        }
+        Ok(Type::V128)
+    }
+
+    fn simd_shuffle(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        lanes: [u8; 16],
+        lhs: &Expr,
+        rhs: &Expr,
+    ) -> Result<Type, EraseErrorKind> {
+        for lane in lanes {
+            if lane >= 32 {
+                return Err(EraseErrorKind::SimdLaneOutOfRange {
+                    lane,
+                    max_lanes: 32,
+                });
+            }
+        }
+        self.expect(s, lhs, Type::V128)?;
+        self.expect(s, rhs, Type::V128)?;
+        s.i8x16_shuffle(lanes);
+        Ok(Type::V128)
+    }
+
+    fn simd_load_ext(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        kind: SimdLoadKind,
+        ptr: &Expr,
+        offset: u32,
+        align: u32,
+    ) -> Result<Type, EraseErrorKind> {
+        self.addr(s, ptr)?;
+        let m = memarg(offset, align);
+        match kind {
+            SimdLoadKind::Load8x8S => s.v128_load8x8_s(m),
+            SimdLoadKind::Load8x8U => s.v128_load8x8_u(m),
+            SimdLoadKind::Load16x4S => s.v128_load16x4_s(m),
+            SimdLoadKind::Load16x4U => s.v128_load16x4_u(m),
+            SimdLoadKind::Load32x2S => s.v128_load32x2_s(m),
+            SimdLoadKind::Load32x2U => s.v128_load32x2_u(m),
+            SimdLoadKind::Load8Splat => s.v128_load8_splat(m),
+            SimdLoadKind::Load16Splat => s.v128_load16_splat(m),
+            SimdLoadKind::Load32Splat => s.v128_load32_splat(m),
+            SimdLoadKind::Load64Splat => s.v128_load64_splat(m),
+            SimdLoadKind::Load32Zero => s.v128_load32_zero(m),
+            SimdLoadKind::Load64Zero => s.v128_load64_zero(m),
+        };
+        Ok(Type::V128)
+    }
+
+    fn simd_load_lane(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        width_bits: u8,
+        lane: u8,
+        ptr: &Expr,
+        vec: &Expr,
+        offset: u32,
+        align: u32,
+    ) -> Result<Type, EraseErrorKind> {
+        let max_lanes = match width_bits {
+            8 => 16,
+            16 => 8,
+            32 => 4,
+            64 => 2,
+            _ => return Err(EraseErrorKind::SimdLaneOutOfRange { lane, max_lanes: 0 }),
+        };
+        if lane >= max_lanes {
+            return Err(EraseErrorKind::SimdLaneOutOfRange { lane, max_lanes });
+        }
+        self.addr(s, ptr)?;
+        self.expect(s, vec, Type::V128)?;
+        let m = memarg(offset, align);
+        match width_bits {
+            8 => s.v128_load8_lane(m, lane),
+            16 => s.v128_load16_lane(m, lane),
+            32 => s.v128_load32_lane(m, lane),
+            64 => s.v128_load64_lane(m, lane),
+            _ => unreachable!(),
+        };
+        Ok(Type::V128)
+    }
+
+    fn simd_store_lane(
+        &mut self,
+        s: &mut InstructionSink<'_>,
+        width_bits: u8,
+        lane: u8,
+        ptr: &Expr,
+        vec: &Expr,
+        offset: u32,
+        align: u32,
+    ) -> Result<(), EraseErrorKind> {
+        let max_lanes = match width_bits {
+            8 => 16,
+            16 => 8,
+            32 => 4,
+            64 => 2,
+            _ => return Err(EraseErrorKind::SimdLaneOutOfRange { lane, max_lanes: 0 }),
+        };
+        if lane >= max_lanes {
+            return Err(EraseErrorKind::SimdLaneOutOfRange { lane, max_lanes });
+        }
+        self.addr(s, ptr)?;
+        self.expect(s, vec, Type::V128)?;
+        let m = memarg(offset, align);
+        match width_bits {
+            8 => s.v128_store8_lane(m, lane),
+            16 => s.v128_store16_lane(m, lane),
+            32 => s.v128_store32_lane(m, lane),
+            64 => s.v128_store64_lane(m, lane),
+            _ => unreachable!(),
+        };
+        Ok(())
     }
 
     /// Lower `Op::Switch`. Both strategies share one wasm layout:
@@ -1669,7 +2375,14 @@ impl Cx<'_, '_> {
                 self.expr(s, val)?;
                 s.drop();
             }
-            Op::SimdStoreLane { .. } => return Err(EraseErrorKind::Unsupported { op: "SimdStoreLane" }),
+            Op::SimdStoreLane {
+                width_bits,
+                lane,
+                ptr,
+                vec,
+                offset,
+                align,
+            } => self.simd_store_lane(s, *width_bits, *lane, ptr, vec, *offset, *align)?,
             Op::CallC { .. } => return Err(EraseErrorKind::Unsupported { op: "CallC" }),
             Op::CallCIndirect { .. } => return Err(EraseErrorKind::Unsupported { op: "CallCIndirect" }),
             Op::Syscall { .. } => return Err(EraseErrorKind::Unsupported { op: "Syscall" }),
