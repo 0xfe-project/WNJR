@@ -4,22 +4,21 @@
 //! backend uses it as a module-wide arena for finalized native code.
 //!
 //! All OS coupling — page allocation, W^X toggling, instruction-cache
-//! invalidation — is delegated to [`crate::vm::jit::runtime::os`]. This module
+//! invalidation — is delegated to [`crate::os`]. This module
 //! holds only the per-buffer state (`base`, `capacity`, `offset`) and the
 //! offset-bumping emit helpers.
 
-use crate::config::Config;
 use core::ptr;
 
-use super::os;
+use crate::os;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-use super::trap_signal;
+use crate::trap_signal;
 #[cfg(debug_assertions)]
 use tracked_alloc::{
     AllocationDescriptor, AllocationHandle, AllocationState, RUNTIME_MEMORY_OWNER,
 };
 
-pub(crate) struct CodeBuffer {
+pub struct CodeBuffer {
     base: *mut u8,
     capacity: usize,
     offset: usize,
@@ -56,12 +55,7 @@ impl core::fmt::Debug for CodeBuffer {
 }
 
 impl CodeBuffer {
-    #[inline]
-    pub(crate) fn new(config: &Config) -> Result<Self, &'static str> {
-        Self::with_capacity(config.get_code_arena_bytes())
-    }
-
-    pub(crate) fn with_capacity(capacity: usize) -> Result<Self, &'static str> {
+    pub fn with_capacity(capacity: usize) -> Result<Self, &'static str> {
         let base = os::alloc_executable(capacity)?;
         let buffer = Self {
             base,
@@ -94,17 +88,17 @@ impl CodeBuffer {
     /// buffer offsets, so no function-relative length can align anything.
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     #[inline]
-    pub(crate) fn next_write_addr(&self) -> usize {
+    pub fn next_write_addr(&self) -> usize {
         self.base as usize + self.offset
     }
 
     #[inline]
-    pub(crate) fn begin_write(&mut self) {
+    pub fn begin_write(&mut self) {
         unsafe { os::begin_write_executable(self.base, self.capacity) };
     }
 
     #[inline]
-    pub(crate) fn finish_write(&mut self, written_start: usize, written_len: usize) {
+    pub fn finish_write(&mut self, written_start: usize, written_len: usize) {
         unsafe {
             os::finish_write_executable(self.base, self.capacity, written_start, written_len);
         }
@@ -112,9 +106,9 @@ impl CodeBuffer {
         self.trace.update(self.trace_state());
     }
 
-    #[cfg(any(target_arch = "x86_64", any(), any(), target_arch = "riscv64"))]
+    #[cfg(any(target_arch = "x86_64", target_arch = "riscv64"))]
     #[inline]
-    pub(crate) fn emit_u8(&mut self, byte: u8) -> usize {
+    pub fn emit_u8(&mut self, byte: u8) -> usize {
         let offset = self.offset;
         if self.exhausted || offset >= self.capacity {
             self.exhausted = true;
@@ -128,14 +122,14 @@ impl CodeBuffer {
     }
 
     #[inline]
-    pub(crate) fn emit_u32(&mut self, inst: u32) -> usize {
+    pub fn emit_u32(&mut self, inst: u32) -> usize {
         let offset = self.offset;
         if self.exhausted || offset + 4 > self.capacity {
             self.exhausted = true;
             return offset;
         }
         unsafe {
-            (self.base.add(offset) as *mut u32).write(inst);
+            (self.base.add(offset) as *mut u32).write_unaligned(inst);
         }
         self.offset += 4;
         offset
@@ -147,21 +141,21 @@ impl CodeBuffer {
         target_arch = "riscv64"
     ))]
     #[inline]
-    pub(crate) fn emit_u64(&mut self, value: u64) -> usize {
+    pub fn emit_u64(&mut self, value: u64) -> usize {
         let offset = self.offset;
         if self.exhausted || offset + 8 > self.capacity {
             self.exhausted = true;
             return offset;
         }
         unsafe {
-            (self.base.add(offset) as *mut u64).write(value);
+            (self.base.add(offset) as *mut u64).write_unaligned(value);
         }
         self.offset += 8;
         offset
     }
 
     #[inline]
-    pub(crate) fn emit_bytes(&mut self, bytes: &[u8]) -> usize {
+    pub fn emit_bytes(&mut self, bytes: &[u8]) -> usize {
         let offset = self.offset;
         if self.exhausted || offset + bytes.len() > self.capacity {
             self.exhausted = true;
@@ -175,13 +169,16 @@ impl CodeBuffer {
     }
 
     #[inline]
-    pub(crate) fn patch_u32(&mut self, offset: usize, inst: u32) {
+    pub fn patch_u32(&mut self, offset: usize, inst: u32) {
         if self.exhausted {
             return;
         }
-        assert!(offset + 4 <= self.offset, "patch beyond written region");
+        assert!(
+            offset.checked_add(4).is_some_and(|end| end <= self.offset),
+            "patch beyond written region"
+        );
         unsafe {
-            (self.base.add(offset) as *mut u32).write(inst);
+            (self.base.add(offset) as *mut u32).write_unaligned(inst);
         }
     }
 
@@ -191,18 +188,21 @@ impl CodeBuffer {
         target_arch = "riscv64"
     ))]
     #[inline]
-    pub(crate) fn patch_u64(&mut self, offset: usize, value: u64) {
+    pub fn patch_u64(&mut self, offset: usize, value: u64) {
         if self.exhausted {
             return;
         }
-        assert!(offset + 8 <= self.offset, "patch beyond written region");
+        assert!(
+            offset.checked_add(8).is_some_and(|end| end <= self.offset),
+            "patch beyond written region"
+        );
         unsafe {
-            (self.base.add(offset) as *mut u64).write(value);
+            (self.base.add(offset) as *mut u64).write_unaligned(value);
         }
     }
 
     #[inline]
-    pub(crate) fn byte(&self, offset: usize) -> u8 {
+    pub fn byte(&self, offset: usize) -> u8 {
         if self.exhausted {
             return 0;
         }
@@ -211,7 +211,7 @@ impl CodeBuffer {
     }
 
     #[inline]
-    pub(crate) unsafe fn fn_ptr<F>(&self, offset: usize) -> F
+    pub unsafe fn fn_ptr<F>(&self, offset: usize) -> F
     where
         F: Copy,
     {
@@ -220,24 +220,24 @@ impl CodeBuffer {
     }
 
     #[inline]
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.offset
     }
 
     #[inline]
-    pub(crate) fn as_ptr(&self) -> *const u8 {
+    pub fn as_ptr(&self) -> *const u8 {
         self.base.cast::<u8>()
     }
 
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     #[inline]
-    pub(crate) fn as_slice(&self) -> &[u8] {
+    pub fn as_slice(&self) -> &[u8] {
         unsafe { core::slice::from_raw_parts(self.base, self.offset) }
     }
 
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     #[inline]
-    pub(crate) unsafe fn ptr(&self, offset: usize) -> *const u8 {
+    pub unsafe fn ptr(&self, offset: usize) -> *const u8 {
         unsafe { self.base.add(offset) }.cast::<u8>()
     }
 
@@ -245,17 +245,17 @@ impl CodeBuffer {
     /// this and turn a full arena into an error before anything the
     /// buffer holds can be executed.
     #[inline]
-    pub(crate) fn exhausted(&self) -> bool {
+    pub fn exhausted(&self) -> bool {
         self.exhausted
     }
 
     #[inline]
-    pub(crate) fn capacity(&self) -> usize {
+    pub fn capacity(&self) -> usize {
         self.capacity
     }
 
     #[inline]
-    pub(crate) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         self.unregister_trap_ranges();
         self.offset = 0;
@@ -265,7 +265,7 @@ impl CodeBuffer {
     }
 
     #[inline]
-    pub(crate) fn set_len(&mut self, len: usize) {
+    pub fn set_len(&mut self, len: usize) {
         if self.exhausted || len > self.capacity {
             self.exhausted = true;
             return;
@@ -276,15 +276,20 @@ impl CodeBuffer {
     }
 
     #[inline]
-    pub(crate) fn move_region(&mut self, src_offset: usize, dst_offset: usize, len: usize) {
+    pub fn move_region(&mut self, src_offset: usize, dst_offset: usize, len: usize) {
         if self.exhausted {
             return;
         }
         assert!(
-            src_offset + len <= self.offset,
+            src_offset
+                .checked_add(len)
+                .is_some_and(|end| end <= self.offset),
             "move source beyond written region"
         );
-        if dst_offset + len > self.capacity {
+        if dst_offset
+            .checked_add(len)
+            .is_none_or(|end| end > self.capacity)
+        {
             self.exhausted = true;
             return;
         }

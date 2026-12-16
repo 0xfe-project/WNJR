@@ -4,7 +4,7 @@
 //! including gc-tagged pointers, call / call_indirect, globals, exceptions,
 //! and setjmp/longjmp.
 
-use wnjr_core::njvm::{
+use njvm_link::{
     BinaryOp, Catch, ConstVal, ElementSegment, Expr, Function, FunctionType, InitExpr, MemType,
     MemoryType, Module, ModuleBuilder, Op, SegmentMode, TableType, Tag, Type, UnaryOp,
 };

@@ -38,7 +38,7 @@ unsafe extern "C" {
     );
 }
 
-pub(crate) fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str> {
+pub fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str> {
     let base = unsafe { wnjr_os_alloc_executable(capacity) };
     if base.is_null() {
         return Err("wnjr_os_alloc_executable returned null");
@@ -46,7 +46,7 @@ pub(crate) fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str>
     Ok(base)
 }
 
-pub(crate) fn free_executable(base: *mut u8, capacity: usize) {
+pub fn free_executable(base: *mut u8, capacity: usize) {
     if base.is_null() {
         return;
     }
@@ -54,12 +54,12 @@ pub(crate) fn free_executable(base: *mut u8, capacity: usize) {
 }
 
 #[inline]
-pub(crate) unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
+pub unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
     unsafe { wnjr_os_begin_write_executable(base, capacity) };
 }
 
 #[inline]
-pub(crate) unsafe fn finish_write_executable(
+pub unsafe fn finish_write_executable(
     base: *mut u8,
     capacity: usize,
     written_start: usize,

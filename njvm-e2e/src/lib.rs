@@ -36,7 +36,7 @@ use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
 
-use wnjr_core::njvm::{self, ExportKind, Module, Type};
+use njvm_link::{self as njvm, ExportKind, Module, Type};
 use wnjr_core::{Config, Engine, Module as WasmModule, RuntimeWorld, Value};
 
 // ───────────────────────────── values ─────────────────────────────

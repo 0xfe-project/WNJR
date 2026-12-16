@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "codegen-core",
+    "jit-core",
     "wnjr-core",
     "njvm-ir",
     "njvm-link",

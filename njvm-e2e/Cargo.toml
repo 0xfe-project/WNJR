@@ -12,6 +12,7 @@ name = "njvm-e2e-wnjr"
 path = "src/bin/njvm-e2e-wnjr.rs"
 
 [dependencies]
+njvm-link = { path = "../njvm-link" }
 wnjr-core = { path = "../wnjr-core" }
 wnjr-wasi = { path = "../wnjr-wasi" }
 serde_json = "1.0"

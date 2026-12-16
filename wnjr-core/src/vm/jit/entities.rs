@@ -377,7 +377,9 @@ impl ModuleInst {
             .try_borrow_mut()
             .map_err(|_| "module native code buffer is already borrowed")?;
         if native_buf.is_none() {
-            *native_buf = Some(CodeBuffer::new(&self.config)?);
+            *native_buf = Some(CodeBuffer::with_capacity(
+                self.config.get_code_arena_bytes(),
+            )?);
         }
         Ok(core::cell::RefMut::map(
             native_buf,

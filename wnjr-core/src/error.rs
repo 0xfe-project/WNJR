@@ -252,3 +252,9 @@ impl From<PayloadError> for WasmError {
         }
     }
 }
+
+impl From<jit_core::JitError> for WasmError {
+    fn from(error: jit_core::JitError) -> Self {
+        Self::internal(error.message())
+    }
+}

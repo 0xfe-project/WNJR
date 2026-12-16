@@ -15,7 +15,6 @@ use crate::{
 
 #[cfg(debug_assertions)]
 use crate::vm::jit::arch::common::types::DebugRegion;
-use crate::vm::jit::arch::common::types::{DirectCallPatch, DirectCallPatchSite};
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use crate::vm::jit::runtime::trap_signal;
 
@@ -84,8 +83,12 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
     for (index, artifact) in artifacts.iter_mut().enumerate() {
         let function_base = base_offsets[index];
         for patch in &artifact.local_ptr_patches {
-            let target_addr = unsafe { base_ptr.add(function_base + patch.target_offset) } as u64;
-            artifact.text.patch_u64(patch.literal_offset, target_addr);
+            jit_core::reloc::patch_local(
+                &mut artifact.text,
+                0,
+                base_ptr as usize + function_base,
+                *patch,
+            )?;
         }
         for patch in &artifact.direct_call_patches {
             let callee_addr = *internal_entry_addrs
@@ -95,7 +98,13 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
             let function_addr_base = (base_ptr as usize)
                 .checked_add(function_base)
                 .ok_or_else(|| WasmError::internal("direct-call function base overflow"))?;
-            patch_direct_call(&mut artifact.text, function_addr_base, patch, callee_addr)?;
+            jit_core::reloc::patch_direct_call(
+                &mut artifact.text,
+                0,
+                function_addr_base,
+                patch.site,
+                callee_addr,
+            )?;
         }
     }
 
@@ -198,109 +207,14 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
     Ok(entries)
 }
 
-fn patch_direct_call(
-    text: &mut crate::vm::jit::arch::common::text_emitter::TextEmitter,
-    _function_base: usize,
-    patch: &DirectCallPatch,
-    callee_addr: usize,
-) -> Result<(), WasmError> {
-    match patch.site {
-        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-        DirectCallPatchSite::AddressLiteral { offset } => {
-            text.patch_u64(offset, callee_addr as u64);
-            Ok(())
-        }
+impl jit_core::reloc::PatchText for crate::vm::jit::arch::common::text_emitter::TextEmitter {
+    fn write32(&mut self, offset: usize, value: u32) {
         #[cfg(target_arch = "x86_64")]
-        DirectCallPatchSite::X64Rel32 { rel32_offset } => {
-            let next_inst_addr = _function_base
-                .checked_add(rel32_offset)
-                .and_then(|addr| addr.checked_add(4))
-                .ok_or_else(|| WasmError::internal("x86_64 direct-call patch address overflow"))?;
-            let rel = (callee_addr as i64) - (next_inst_addr as i64);
-            let rel32 = i32::try_from(rel).map_err(|_| {
-                WasmError::internal("x86_64 direct-call target is out of rel32 range")
-            })?;
-            text.patch_i32(rel32_offset, rel32);
-            Ok(())
-        }
-        #[cfg(target_arch = "aarch64")]
-        DirectCallPatchSite::Arm64Bl {
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-        } => patch_arm64_direct_branch(
-            text,
-            _function_base,
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-            callee_addr,
-            true,
-        ),
-        #[cfg(target_arch = "aarch64")]
-        DirectCallPatchSite::Arm64B {
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-        } => patch_arm64_direct_branch(
-            text,
-            _function_base,
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-            callee_addr,
-            false,
-        ),
+        self.patch_i32(offset, value as i32);
+        #[cfg(not(target_arch = "x86_64"))]
+        self.patch_u32(offset, value);
     }
-}
-
-#[cfg(target_arch = "aarch64")]
-fn patch_arm64_direct_branch(
-    text: &mut crate::vm::jit::arch::common::text_emitter::TextEmitter,
-    function_base: usize,
-    inst_offset: usize,
-    fallback_veneer_offset: usize,
-    fallback_literal_offset: usize,
-    callee_addr: usize,
-    link: bool,
-) -> Result<(), WasmError> {
-    text.patch_u64(fallback_literal_offset, callee_addr as u64);
-    let inst_addr = function_base
-        .checked_add(inst_offset)
-        .ok_or_else(|| WasmError::internal("arm64 direct-call patch address overflow"))?;
-    let fallback_addr = function_base
-        .checked_add(fallback_veneer_offset)
-        .ok_or_else(|| WasmError::internal("arm64 direct-call veneer address overflow"))?;
-    let target = if arm64_branch_delta_words(inst_addr, callee_addr).is_ok() {
-        callee_addr
-    } else {
-        fallback_addr
-    };
-    let delta_words = arm64_branch_delta_words(inst_addr, target)?;
-    let encoded = if link {
-        crate::vm::jit::arch::arm64::enc::bl(delta_words)
-    } else {
-        crate::vm::jit::arch::arm64::enc::b(delta_words)
-    };
-    text.patch_u32(inst_offset, encoded);
-    Ok(())
-}
-
-#[cfg(target_arch = "aarch64")]
-fn arm64_branch_delta_words(from_addr: usize, to_addr: usize) -> Result<i32, WasmError> {
-    let delta_bytes = to_addr as isize - from_addr as isize;
-    if delta_bytes & 0b11 != 0 {
-        return Err(WasmError::internal(
-            "arm64 direct branch target is unaligned",
-        ));
+    fn write64(&mut self, offset: usize, value: u64) {
+        self.patch_u64(offset, value);
     }
-    let delta_words = delta_bytes / 4;
-    const IMM26_WORD_MIN: isize = -(1 << 25);
-    const IMM26_WORD_MAX: isize = (1 << 25) - 1;
-    if !(IMM26_WORD_MIN..=IMM26_WORD_MAX).contains(&delta_words) {
-        return Err(WasmError::internal(
-            "arm64 direct-call veneer is out of range",
-        ));
-    }
-    Ok(delta_words as i32)
 }
