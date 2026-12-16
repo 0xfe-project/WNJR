@@ -1,7 +1,7 @@
 //! Generic rewriting of NJVM-IR expressions, for IR-to-IR passes written
 //! against this harness (including the deliberately wrong pass the self-test uses).
 
-use wnjr_core::njvm::{BinaryOp, Expr, Module, Op};
+use njvm_link::{BinaryOp, Expr, Module, Op};
 
 /// Apply 'f' to every expression node of every function body, children
 /// before parents.

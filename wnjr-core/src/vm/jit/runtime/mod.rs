@@ -15,7 +15,7 @@ use core::marker::PhantomData;
 use core::ptr::NonNull;
 
 pub(crate) mod code;
-pub(crate) mod code_buf;
+pub(crate) use jit_core::code_buf;
 #[cfg(not(target_os = "none"))]
 pub(crate) mod wait_table;
 
@@ -23,14 +23,14 @@ pub(crate) mod common;
 pub(crate) mod context;
 pub(crate) mod dispatch_view;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) mod guard_pages;
+pub(crate) use jit_core::guard_pages;
 pub(crate) mod layout;
-pub(crate) mod os;
+pub(crate) use jit_core::os;
 pub(crate) mod preserved;
 pub(crate) mod runtime_call;
 pub(crate) mod trap;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) mod trap_signal;
+pub(crate) use jit_core::trap_signal;
 
 mod native_eval;
 

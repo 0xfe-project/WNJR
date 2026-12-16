@@ -29,7 +29,7 @@ const PAGE_EXECUTE_READ: u32 = 0x20;
 
 // ── Executable memory ───────────────────────────────────────────────────────
 
-pub(crate) fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str> {
+pub fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str> {
     let base = unsafe {
         VirtualAlloc(
             ptr::null_mut(),
@@ -44,7 +44,7 @@ pub(crate) fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str>
     Ok(base)
 }
 
-pub(crate) fn free_executable(base: *mut u8, _capacity: usize) {
+pub fn free_executable(base: *mut u8, _capacity: usize) {
     if base.is_null() {
         return;
     }
@@ -52,7 +52,7 @@ pub(crate) fn free_executable(base: *mut u8, _capacity: usize) {
 }
 
 #[inline]
-pub(crate) unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
+pub unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
     unsafe {
         let mut old: u32 = 0;
         let rc = VirtualProtect(base, capacity, PAGE_READWRITE, &mut old);
@@ -61,7 +61,7 @@ pub(crate) unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
 }
 
 #[inline]
-pub(crate) unsafe fn finish_write_executable(
+pub unsafe fn finish_write_executable(
     base: *mut u8,
     capacity: usize,
     written_start: usize,
@@ -78,7 +78,7 @@ pub(crate) unsafe fn finish_write_executable(
 // ── Guarded linear memory ───────────────────────────────────────────────────
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) fn reserve_guarded(total: usize) -> Result<*mut u8, &'static str> {
+pub fn reserve_guarded(total: usize) -> Result<*mut u8, &'static str> {
     let base = unsafe { VirtualAlloc(ptr::null_mut(), total, MEM_RESERVE, PAGE_NOACCESS) };
     if base.is_null() {
         return Err("guard-page memory: VirtualAlloc reserve failed");
@@ -87,7 +87,7 @@ pub(crate) fn reserve_guarded(total: usize) -> Result<*mut u8, &'static str> {
 }
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) fn commit_guarded(base: *mut u8, offset: usize, len: usize) -> Result<(), &'static str> {
+pub fn commit_guarded(base: *mut u8, offset: usize, len: usize) -> Result<(), &'static str> {
     if len == 0 {
         return Ok(());
     }
@@ -100,7 +100,7 @@ pub(crate) fn commit_guarded(base: *mut u8, offset: usize, len: usize) -> Result
 }
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) fn release_guarded(base: *mut u8, _total: usize) {
+pub fn release_guarded(base: *mut u8, _total: usize) {
     // MEM_RELEASE requires size = 0; it frees the entire reservation rooted at base.
     unsafe { VirtualFree(base, 0, MEM_RELEASE) };
 }

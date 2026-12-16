@@ -2,16 +2,10 @@ use super::types::MachineFloatWidth;
 
 use crate::collections;
 
-use super::types::{MachineBlockId, MachineConstId, MachineFuncId, MachineReg};
+use super::types::{MachineBlockId, MachineFuncId, MachineReg};
 use crate::vm::jit::backend::BackendConfig;
 
-/// One read-only constant-pool record referenced from machine IR.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct MachineConstData {
-    pub id: MachineConstId,
-    pub align: u32,
-    pub bytes: collections::Vec<u8>,
-}
+pub(crate) use codegen_core::machine::machine_ir::MachineConstData;
 
 /// Full machine program for one function.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

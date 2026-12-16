@@ -10,9 +10,9 @@
 //! - the one-shot install latch for the OS-specific signal handler.
 //!
 //! The per-(arch × os) ucontext parsing, register surgery, and sigaction
-//! wiring live under [`crate::vm::jit::runtime::os::signal`]. Each platform
+//! wiring live under [`crate::os::signal`]. Each platform
 //! module there exports a single `install_platform_handler()` and reads
-//! back into this module through the two `pub(in crate::vm::jit::runtime)`
+//! back into this module through the two `pub(crate)`
 //! accessors below:
 //!
 //! - [`signal_count_inc_and_check`] — bumps the storm counter, returns
@@ -28,11 +28,11 @@
 //!
 //! This module is gated on `#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]`.
 
-use crate::collections;
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 use tracked_alloc::boxed::Box;
+use tracked_alloc::vec as collections;
 
-use super::os::signal::install_platform_handler;
+use crate::os::signal::install_platform_handler;
 
 /// Debug counter: aborts after too many consecutive signals (infinite loop detection).
 static SIGNAL_COUNT: AtomicUsize = AtomicUsize::new(0);
@@ -64,11 +64,11 @@ static TRAP_KIND_OFFSET: AtomicUsize = AtomicUsize::new(0);
 static STACK_END_OFFSET: AtomicUsize = AtomicUsize::new(0);
 static STACK_GUARD_END_OFFSET: AtomicUsize = AtomicUsize::new(0);
 
-pub(crate) const TRAP_MEMORY_OUT_OF_BOUNDS: u32 = 1;
-pub(crate) const TRAP_STACK_OVERFLOW: u32 = 8;
+pub const TRAP_MEMORY_OUT_OF_BOUNDS: u32 = 1;
+pub const TRAP_STACK_OVERFLOW: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::vm::jit::runtime) struct TrapResolution {
+pub(crate) struct TrapResolution {
     pub error_ret: usize,
     pub trap_kind_offset: usize,
     pub stack_end_offset: usize,
@@ -119,7 +119,7 @@ where
 }
 
 /// Register JIT code ranges in the global trap table.
-pub(crate) fn register_jit_ranges(ranges: &[(usize, usize, usize)]) {
+pub fn register_jit_ranges(ranges: &[(usize, usize, usize)]) {
     with_published(|table| {
         for &(start, end, error_ret) in ranges {
             table.push(JitCodeRange {
@@ -138,7 +138,7 @@ pub(crate) fn register_jit_ranges(ranges: &[(usize, usize, usize)]) {
 /// reset or dropped, any existing fault-to-error-tail mapping inside that
 /// address interval is stale even if the OS later reuses the same virtual
 /// address for another module.
-pub(crate) fn unregister_jit_ranges_in(code_start: usize, code_end: usize) {
+pub fn unregister_jit_ranges_in(code_start: usize, code_end: usize) {
     with_published(|table| {
         table.retain(|range| range.code_end <= code_start || range.code_start >= code_end);
     });
@@ -169,7 +169,7 @@ fn lookup_return_error(pc: usize) -> Option<usize> {
 /// infinite-loop detector that prevents a bad trap-table from producing
 /// an unbounded re-entry loop.
 #[inline]
-pub(in crate::vm::jit::runtime) fn signal_count_inc_and_check() -> bool {
+pub(crate) fn signal_count_inc_and_check() -> bool {
     SIGNAL_COUNT.fetch_add(1, Ordering::Relaxed) > 100
 }
 
@@ -191,7 +191,7 @@ pub(in crate::vm::jit::runtime) fn signal_count_inc_and_check() -> bool {
 /// and does not allocate. A snapshot published earlier is never freed, so the
 /// pointer stays valid for the rest of the process.
 #[inline]
-pub(in crate::vm::jit::runtime) unsafe fn try_resolve_trap(pc: usize) -> Option<TrapResolution> {
+pub(crate) unsafe fn try_resolve_trap(pc: usize) -> Option<TrapResolution> {
     let error_ret = lookup_return_error(pc)?;
     let trap_kind_offset = TRAP_KIND_OFFSET.load(Ordering::Relaxed);
     let stack_end_offset = STACK_END_OFFSET.load(Ordering::Relaxed);
@@ -210,7 +210,7 @@ pub(in crate::vm::jit::runtime) unsafe fn try_resolve_trap(pc: usize) -> Option<
 /// faulting address lands in the wasm-stack guard range, report stack
 /// overflow; otherwise keep the historical guarded-memory classification.
 #[inline]
-pub(in crate::vm::jit::runtime) unsafe fn classify_trap_kind(
+pub(crate) unsafe fn classify_trap_kind(
     ctx_ptr: *mut u8,
     fault_addr: usize,
     resolution: TrapResolution,
@@ -228,7 +228,7 @@ pub(in crate::vm::jit::runtime) unsafe fn classify_trap_kind(
 }
 
 /// Install the signal handler (idempotent).
-pub(crate) fn install_signal_handler() {
+pub fn install_signal_handler() {
     if HANDLER_INSTALLED.load(Ordering::Relaxed) {
         return;
     }
@@ -249,13 +249,13 @@ pub(crate) fn install_signal_handler() {
 /// one wasm invocation should either complete or trap after the first fault.
 /// Resetting here prevents expected trapping test cases from accumulating
 /// counts across many independent invocations.
-pub(crate) fn reset_debug_state() {
+pub fn reset_debug_state() {
     SIGNAL_COUNT.store(0, Ordering::Relaxed);
 }
 
 /// Set the byte offset of `NativeContext::trap_kind` so the signal handler
 /// can write it without knowing the struct layout at compile time.
-pub(crate) fn set_context_offsets(
+pub fn set_context_offsets(
     trap_kind_offset: usize,
     stack_end_offset: usize,
     stack_guard_end_offset: usize,

@@ -77,7 +77,7 @@ use crate::{
         jit::arch,
         jit::arch::common::{
             helpers::page_align_function,
-            types::{DirectCallPatch, DirectCallPatchSite, FunctionArtifact},
+            types::{DirectCallPatch, FunctionArtifact},
         },
         jit::instance::JitInstance,
         jit::machine::{
@@ -398,147 +398,20 @@ fn frame_span_region(span: FrameSpan) -> MachineFrameRegion {
     }
 }
 
-/// Patch a call target into the code buffer using this ISA's address encoding.
-fn patch_code_buffer_word(
-    executable: &mut crate::vm::jit::runtime::code_buf::CodeBuffer,
-    code_offset: usize,
-    value: usize,
-) {
-    #[cfg(any(
-        target_arch = "aarch64",
-        target_arch = "riscv64",
-        target_arch = "x86_64"
-    ))]
-    {
-        executable.patch_u64(code_offset, value as u64);
-    }
-    #[cfg(any())]
-    {
-        crate::vm::jit::arch::arm32::compile::patch_movw_movt_code_buffer(
-            executable,
-            code_offset,
-            value as u32,
-        );
-    }
-}
-
 fn patch_direct_call_code_buffer(
-    executable: &mut crate::vm::jit::runtime::code_buf::CodeBuffer,
+    executable: &mut CodeBuffer,
     function_base: usize,
     patch: &DirectCallPatch,
-    callee_addr: usize,
+    callee: usize,
 ) -> Result<(), WasmError> {
-    match patch.site {
-        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-        DirectCallPatchSite::AddressLiteral { offset } => {
-            let code_offset = function_base
-                .checked_add(offset)
-                .ok_or_else(|| WasmError::internal("direct-call patch offset overflow"))?;
-            patch_code_buffer_word(executable, code_offset, callee_addr);
-            Ok(())
-        }
-        #[cfg(target_arch = "x86_64")]
-        DirectCallPatchSite::X64Rel32 { rel32_offset } => {
-            let code_offset = function_base
-                .checked_add(rel32_offset)
-                .ok_or_else(|| WasmError::internal("direct-call patch offset overflow"))?;
-            let next_inst_addr = (executable.as_ptr() as usize)
-                .checked_add(code_offset)
-                .and_then(|addr| addr.checked_add(4))
-                .ok_or_else(|| WasmError::internal("direct-call patch address overflow"))?;
-            let rel = (callee_addr as i64) - (next_inst_addr as i64);
-            let rel32 = i32::try_from(rel).map_err(|_| {
-                WasmError::internal("x86_64 direct-call target is out of rel32 range")
-            })?;
-            executable.patch_u32(code_offset, rel32 as u32);
-            Ok(())
-        }
-        #[cfg(target_arch = "aarch64")]
-        DirectCallPatchSite::Arm64Bl {
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-        } => patch_arm64_direct_branch_code_buffer(
-            executable,
-            function_base,
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-            callee_addr,
-            true,
-        ),
-        #[cfg(target_arch = "aarch64")]
-        DirectCallPatchSite::Arm64B {
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-        } => patch_arm64_direct_branch_code_buffer(
-            executable,
-            function_base,
-            inst_offset,
-            fallback_veneer_offset,
-            fallback_literal_offset,
-            callee_addr,
-            false,
-        ),
-    }
-}
-
-#[cfg(target_arch = "aarch64")]
-fn patch_arm64_direct_branch_code_buffer(
-    executable: &mut crate::vm::jit::runtime::code_buf::CodeBuffer,
-    function_base: usize,
-    inst_offset: usize,
-    fallback_veneer_offset: usize,
-    fallback_literal_offset: usize,
-    callee_addr: usize,
-    link: bool,
-) -> Result<(), WasmError> {
-    let fallback_literal_code_offset = function_base
-        .checked_add(fallback_literal_offset)
-        .ok_or_else(|| WasmError::internal("arm64 fallback literal offset overflow"))?;
-    executable.patch_u64(fallback_literal_code_offset, callee_addr as u64);
-
-    let inst_code_offset = function_base
-        .checked_add(inst_offset)
-        .ok_or_else(|| WasmError::internal("arm64 direct branch offset overflow"))?;
-    let inst_addr = unsafe { executable.as_ptr().add(inst_code_offset) } as usize;
-    let fallback_code_offset = function_base
-        .checked_add(fallback_veneer_offset)
-        .ok_or_else(|| WasmError::internal("arm64 fallback veneer offset overflow"))?;
-    let fallback_addr = unsafe { executable.as_ptr().add(fallback_code_offset) } as usize;
-    let target = if arm64_branch_delta_words(inst_addr, callee_addr).is_ok() {
-        callee_addr
-    } else {
-        fallback_addr
-    };
-    let delta_words = arm64_branch_delta_words(inst_addr, target)?;
-    let encoded = if link {
-        arch::arm64::enc::bl(delta_words)
-    } else {
-        arch::arm64::enc::b(delta_words)
-    };
-    executable.patch_u32(inst_code_offset, encoded);
-    Ok(())
-}
-
-#[cfg(target_arch = "aarch64")]
-fn arm64_branch_delta_words(from_addr: usize, to_addr: usize) -> Result<i32, WasmError> {
-    let delta_bytes = to_addr as isize - from_addr as isize;
-    if delta_bytes & 0b11 != 0 {
-        return Err(WasmError::internal(
-            "arm64 direct branch target is unaligned",
-        ));
-    }
-    let delta_words = delta_bytes / 4;
-    const IMM26_WORD_MIN: isize = -(1 << 25);
-    const IMM26_WORD_MAX: isize = (1 << 25) - 1;
-    if !(IMM26_WORD_MIN..=IMM26_WORD_MAX).contains(&delta_words) {
-        return Err(WasmError::internal(
-            "arm64 direct-call veneer is out of range",
-        ));
-    }
-    Ok(delta_words as i32)
+    let address = executable.as_ptr() as usize + function_base;
+    Ok(jit_core::reloc::patch_direct_call(
+        executable,
+        function_base,
+        address,
+        patch.site,
+        callee,
+    )?)
 }
 
 fn build_static_summaries(
@@ -1043,7 +916,8 @@ fn link_streaming_artifact(
     artifact: FunctionArtifact,
     emitted: &mut [Option<FunctionEmitSummary>],
     pending_direct_patches: &mut [collections::Vec<PendingPatch>],
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))] cache_image: &mut crate::vm::jit::disk_cache::NativeCacheImage,
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    cache_image: &mut crate::vm::jit::disk_cache::NativeCacheImage,
 ) -> Result<(), WasmError> {
     let FunctionArtifact {
         text,
@@ -1088,12 +962,12 @@ fn link_streaming_artifact(
     }
 
     for patch in &local_ptr_patches {
-        let target_addr = unsafe { base_ptr.add(function_base + patch.target_offset) } as usize;
-        patch_code_buffer_word(
+        jit_core::reloc::patch_local(
             executable,
-            function_base + patch.literal_offset,
-            target_addr,
-        );
+            function_base,
+            base_ptr as usize + function_base,
+            *patch,
+        )?;
     }
 
     let internal_entry_addr =
@@ -1232,7 +1106,8 @@ fn finish_native_compile_streaming(
         }
     };
 
-    let mut executable = CodeBuffer::new(module.config()).map_err(WasmError::internal)?;
+    let mut executable = CodeBuffer::with_capacity(module.config().get_code_arena_bytes())
+        .map_err(WasmError::internal)?;
     executable.begin_write();
     executable.reset();
     let base_ptr = executable.as_ptr();

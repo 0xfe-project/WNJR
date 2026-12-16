@@ -31,16 +31,7 @@ impl MachineBlockId {
     }
 }
 
-/// One local-function identifier in the machine-level call graph.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
-pub(crate) struct MachineFuncId(pub(crate) u32);
-
-/// One read-only constant-pool record referenced from machine IR.
-///
-/// This is used for immutable helper metadata or other finalized constant data
-/// that should live beside code, not inside writable frame scratch.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
-pub(crate) struct MachineConstId(pub(crate) u32);
+pub(crate) use codegen_core::machine::machine_ir::{MachineConstId, MachineFuncId};
 
 /// One readable machine operand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

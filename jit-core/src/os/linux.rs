@@ -65,7 +65,11 @@ unsafe fn clear_instruction_cache(start: *mut u8, end: *mut u8) {
     }
 }
 
-#[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64", target_arch = "riscv64")))]
+#[cfg(not(any(
+    target_arch = "aarch64",
+    target_arch = "x86_64",
+    target_arch = "riscv64"
+)))]
 #[inline]
 unsafe fn clear_instruction_cache(_start: *mut u8, _end: *mut u8) {
     // Unsupported architecture: no-op. Update this for new architectures.
@@ -73,7 +77,7 @@ unsafe fn clear_instruction_cache(_start: *mut u8, _end: *mut u8) {
 
 // ── Executable memory ───────────────────────────────────────────────────────
 
-pub(crate) fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str> {
+pub fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str> {
     let base = unsafe {
         mmap(
             ptr::null_mut(),
@@ -90,7 +94,7 @@ pub(crate) fn alloc_executable(capacity: usize) -> Result<*mut u8, &'static str>
     Ok(base)
 }
 
-pub(crate) fn free_executable(base: *mut u8, capacity: usize) {
+pub fn free_executable(base: *mut u8, capacity: usize) {
     if base.is_null() || base == MAP_FAILED {
         return;
     }
@@ -98,7 +102,7 @@ pub(crate) fn free_executable(base: *mut u8, capacity: usize) {
 }
 
 #[inline]
-pub(crate) unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
+pub unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
     unsafe {
         let rc = mprotect(base, capacity, PROT_READ | PROT_WRITE);
         assert_eq!(rc, 0, "mprotect RW failed for native code buffer");
@@ -106,7 +110,7 @@ pub(crate) unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
 }
 
 #[inline]
-pub(crate) unsafe fn finish_write_executable(
+pub unsafe fn finish_write_executable(
     base: *mut u8,
     capacity: usize,
     written_start: usize,
@@ -124,7 +128,7 @@ pub(crate) unsafe fn finish_write_executable(
 // ── Guarded linear memory ───────────────────────────────────────────────────
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) fn reserve_guarded(total: usize) -> Result<*mut u8, &'static str> {
+pub fn reserve_guarded(total: usize) -> Result<*mut u8, &'static str> {
     let base = unsafe {
         mmap(
             ptr::null_mut(),
@@ -142,7 +146,7 @@ pub(crate) fn reserve_guarded(total: usize) -> Result<*mut u8, &'static str> {
 }
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) fn commit_guarded(base: *mut u8, offset: usize, len: usize) -> Result<(), &'static str> {
+pub fn commit_guarded(base: *mut u8, offset: usize, len: usize) -> Result<(), &'static str> {
     if len == 0 {
         return Ok(());
     }
@@ -154,6 +158,6 @@ pub(crate) fn commit_guarded(base: *mut u8, offset: usize, len: usize) -> Result
 }
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-pub(crate) fn release_guarded(base: *mut u8, total: usize) {
+pub fn release_guarded(base: *mut u8, total: usize) {
     unsafe { munmap(base, total) };
 }

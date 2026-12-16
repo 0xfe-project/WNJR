@@ -8,21 +8,21 @@
 //!
 //! This module is gated on `#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]`. All OS coupling
 //! — reservation, per-page commit, release — is delegated to
-//! [`crate::vm::jit::runtime::os`].
+//! [`crate::os`].
 
 use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
 
 use tracked_alloc::sync::Arc;
 
-use crate::error::WasmError;
+use crate::error::JitError;
 
-use super::os;
+use crate::os;
 #[cfg(debug_assertions)]
 use tracked_alloc::{
     AllocationDescriptor, AllocationHandle, AllocationState, RUNTIME_MEMORY_OWNER,
 };
 
-const WASM_PAGE_SIZE: usize = crate::constants::WASM_PAGE_SIZE;
+pub const WASM_PAGE_SIZE: usize = 65_536;
 
 /// Total virtual reservation per memory: 8 GB + 64 KB.
 ///
@@ -47,7 +47,7 @@ const fn align_up(value: usize, align: usize) -> usize {
 /// Owned through an `Arc` so that a host handle keeps the reservation alive
 /// after the instance that created it is gone: the mapping is released when the
 /// last owner drops, not when the instance does.
-pub(crate) struct Reservation {
+pub struct Reservation {
     base: *mut u8,
     size: usize,
 }
@@ -60,12 +60,12 @@ unsafe impl Sync for Reservation {}
 
 impl Reservation {
     #[inline]
-    pub(crate) fn base(&self) -> *mut u8 {
+    pub fn base(&self) -> *mut u8 {
         self.base
     }
 
     #[inline]
-    pub(crate) fn size(&self) -> usize {
+    pub fn size(&self) -> usize {
         self.size
     }
 }
@@ -90,7 +90,7 @@ pub type GrowListener = dyn Fn(u64, usize) + Send + Sync;
 /// answer "how long is this memory now", which is why it is an atomic and not a
 /// plain field: the handle is `Send + Sync` even though wasm runs on one
 /// thread.
-pub(crate) struct GuardState {
+pub struct GuardState {
     committed: AtomicUsize,
     /// A `Box<GrowListener>` as a raw pointer: `AtomicPtr` holds sized types, and
     /// a boxed trait object is the sized handle to a callback of unknown type.
@@ -106,7 +106,7 @@ impl GuardState {
     }
 
     #[inline]
-    pub(crate) fn committed(&self) -> usize {
+    pub fn committed(&self) -> usize {
         self.committed.load(Ordering::Acquire)
     }
 
@@ -115,7 +115,7 @@ impl GuardState {
     /// The earlier callback is leaked rather than freed: a grow running on
     /// another thread may still be inside it, and this is not a hot path.
     /// Registering once per memory, before the instance runs, leaks nothing.
-    pub(crate) fn set_on_grow(&self, listener: Option<alloc::boxed::Box<GrowListener>>) {
+    pub fn set_on_grow(&self, listener: Option<alloc::boxed::Box<GrowListener>>) {
         let raw = match listener {
             Some(cb) => alloc::boxed::Box::into_raw(alloc::boxed::Box::new(cb)),
             None => core::ptr::null_mut(),
@@ -140,7 +140,7 @@ impl GuardState {
 ///
 /// The base pointer is stable for the lifetime of the allocation (no
 /// reallocation on grow). Only the committed size changes.
-pub(crate) struct GuardPageMemory {
+pub struct GuardPageMemory {
     reservation: Arc<Reservation>,
     state: Arc<GuardState>,
     #[cfg(debug_assertions)]
@@ -154,16 +154,15 @@ unsafe impl Sync for GuardPageMemory {}
 
 impl GuardPageMemory {
     /// Allocate a guarded memory with `initial_pages` committed.
-    pub(crate) fn new(initial_pages: usize) -> Result<Self, WasmError> {
+    pub fn new(initial_pages: usize) -> Result<Self, JitError> {
         let initial_bytes = initial_pages * WASM_PAGE_SIZE;
         if initial_bytes > GUARD_RESERVATION {
-            return Err(WasmError::internal(
+            return Err(JitError::new(
                 "guard-page memory: initial size exceeds reservation".into(),
             ));
         }
 
-        let base =
-            os::reserve_guarded(GUARD_RESERVATION).map_err(|msg| WasmError::internal(msg))?;
+        let base = os::reserve_guarded(GUARD_RESERVATION).map_err(|msg| JitError::new(msg))?;
         let reservation = Arc::new(Reservation {
             base,
             size: GUARD_RESERVATION,
@@ -171,7 +170,7 @@ impl GuardPageMemory {
 
         if initial_bytes > 0 {
             if let Err(msg) = os::commit_guarded(base, 0, initial_bytes) {
-                return Err(WasmError::internal(msg));
+                return Err(JitError::new(msg));
             }
         }
 
@@ -203,21 +202,21 @@ impl GuardPageMemory {
     /// Commits pages and only then publishes the new length, so a reader never
     /// sees a length whose pages are not committed yet. A failure leaves the
     /// length alone and fires no callback.
-    pub(crate) fn grow(&self, delta_pages: usize) -> Result<usize, WasmError> {
+    pub fn grow(&self, delta_pages: usize) -> Result<usize, JitError> {
         let committed = self.len();
         let old_pages = committed / WASM_PAGE_SIZE;
         let new_bytes = committed
             .checked_add(delta_pages * WASM_PAGE_SIZE)
-            .ok_or_else(|| WasmError::internal("guard-page memory: grow overflow"))?;
+            .ok_or_else(|| JitError::new("guard-page memory: grow overflow"))?;
         if new_bytes > GUARD_RESERVATION {
-            return Err(WasmError::internal(
+            return Err(JitError::new(
                 "guard-page memory: grow exceeds reservation".into(),
             ));
         }
 
         if new_bytes > committed {
             os::commit_guarded(self.base(), committed, new_bytes - committed)
-                .map_err(|msg| WasmError::internal(msg))?;
+                .map_err(|msg| JitError::new(msg))?;
             self.state.committed.store(new_bytes, Ordering::Release);
         }
         #[cfg(debug_assertions)]
@@ -227,7 +226,7 @@ impl GuardPageMemory {
 
     /// The grow callback shared with host handles.
     #[inline]
-    pub(crate) fn state(&self) -> &Arc<GuardState> {
+    pub fn state(&self) -> &Arc<GuardState> {
         &self.state
     }
 
@@ -237,23 +236,23 @@ impl GuardPageMemory {
     /// [`Self::grow`] so a caller can widen the commit and notify as one step,
     /// and so a failed grow has nothing to announce.
     #[inline]
-    pub(crate) fn notify_grow(&self, id: u64) {
+    pub fn notify_grow(&self, id: u64) {
         self.state.fire(id, self.len());
     }
 
     #[inline]
-    pub(crate) fn base(&self) -> *mut u8 {
+    pub fn base(&self) -> *mut u8 {
         self.reservation.base()
     }
 
     #[inline]
-    pub(crate) fn len(&self) -> usize {
+    pub fn len(&self) -> usize {
         self.state.committed()
     }
 
     /// Bytes the reservation can ever commit, fixed at creation.
     #[inline]
-    pub(crate) fn reservation_size(&self) -> usize {
+    pub fn reservation_size(&self) -> usize {
         self.reservation.size()
     }
 }
@@ -278,7 +277,7 @@ impl core::fmt::Debug for GuardPageMemory {
 
 /// Native wasm-value stack backed by an OS reservation with a guard range
 /// immediately above the usable stack bytes.
-pub(crate) struct GuardPageStack {
+pub struct GuardPageStack {
     base: *mut u8,
     usable: usize,
     guard: usize,
@@ -290,7 +289,7 @@ pub(crate) struct GuardPageStack {
 unsafe impl Send for GuardPageStack {}
 
 impl GuardPageStack {
-    pub(crate) fn new(requested_bytes: usize, max_frame_bytes: usize) -> Result<Self, WasmError> {
+    pub fn new(requested_bytes: usize, max_frame_bytes: usize) -> Result<Self, JitError> {
         let usable = align_up(
             requested_bytes.max(core::mem::size_of::<u64>()),
             WASM_PAGE_SIZE,
@@ -298,12 +297,12 @@ impl GuardPageStack {
         let guard = align_up(max_frame_bytes.max(STACK_GUARD_MIN_BYTES), WASM_PAGE_SIZE);
         let total = usable
             .checked_add(guard)
-            .ok_or_else(|| WasmError::internal("guard-page stack: reservation overflow"))?;
+            .ok_or_else(|| JitError::new("guard-page stack: reservation overflow"))?;
 
-        let base = os::reserve_guarded(total).map_err(|msg| WasmError::internal(msg))?;
+        let base = os::reserve_guarded(total).map_err(|msg| JitError::new(msg))?;
         if let Err(msg) = os::commit_guarded(base, 0, usable) {
             os::release_guarded(base, total);
-            return Err(WasmError::internal(msg));
+            return Err(JitError::new(msg));
         }
 
         Ok(Self {
@@ -322,22 +321,22 @@ impl GuardPageStack {
     }
 
     #[inline]
-    pub(crate) fn base(&self) -> *mut u64 {
+    pub fn base(&self) -> *mut u64 {
         self.base.cast()
     }
 
     #[inline]
-    pub(crate) fn end(&self) -> *mut u64 {
+    pub fn end(&self) -> *mut u64 {
         unsafe { self.base.add(self.usable).cast() }
     }
 
     #[inline]
-    pub(crate) fn guard_end(&self) -> *mut u8 {
+    pub fn guard_end(&self) -> *mut u8 {
         unsafe { self.base.add(self.usable + self.guard) }
     }
 
     #[inline]
-    pub(crate) fn supports(&self, requested_bytes: usize, max_frame_bytes: usize) -> bool {
+    pub fn supports(&self, requested_bytes: usize, max_frame_bytes: usize) -> bool {
         self.usable >= requested_bytes.max(core::mem::size_of::<u64>())
             && self.guard >= max_frame_bytes.max(STACK_GUARD_MIN_BYTES)
     }

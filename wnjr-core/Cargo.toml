@@ -11,16 +11,13 @@ keywords = ["wasm", "webassembly", "jit", "no_std"]
 categories = ["wasm", "no-std"]
 
 [dependencies]
-njvm-link = { version = "0.9.0", path = "../njvm-link" }
+codegen-core = { version = "0.9.3", path = "../codegen-core" }
+jit-core = { version = "0.9.3", path = "../jit-core" }
 tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../tools/tracked-alloc" }
 parking_lot = "0.12"
 
 wasm-encoder = { version = "0.246.2", default-features = false }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc", "rc"] }
-
-[target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
-sha2 = { version = "0.10", default-features = false }
-bincode = "1.3"
 
 [dev-dependencies]
 wat = "1.246.2"

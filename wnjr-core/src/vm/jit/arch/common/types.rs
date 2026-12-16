@@ -4,7 +4,7 @@ use crate::collections;
 use tracked_alloc::string::String;
 
 use crate::vm::jit::machine::machine_ir::{
-    MachineBlockId, MachineBlockParam, MachineFloatWidth, MachineFuncId, MachineReg, MachineValue,
+    MachineBlockId, MachineBlockParam, MachineFloatWidth, MachineReg, MachineValue,
 };
 
 use super::text_emitter::TextEmitter;
@@ -40,11 +40,7 @@ pub(crate) struct EdgeStub {
 
 // ── Patch types ──────────────────────────────────────────────────────────────
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct LocalPtrPatch {
-    pub literal_offset: usize,
-    pub target_offset: usize,
-}
+pub(crate) use codegen_core::arch::common::types::LocalPtrPatch;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PendingLocalPtrPatch {
@@ -52,110 +48,9 @@ pub(crate) struct PendingLocalPtrPatch {
     pub target_label: usize,
 }
 
-/// Process-independent identity of a host helper whose absolute address is
-/// embedded in x86_64 native text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(crate) enum HostSymbol {
-    RaiseTrap,
-    RuntimeCallEntry,
-    PreservedEntry,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ConstPoolPatch {
-    pub literal_offset: usize,
-    pub const_id: crate::vm::jit::machine::machine_ir::MachineConstId,
-    pub old_address: u64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct HostSymbolPatch {
-    pub literal_offset: usize,
-    pub symbol: HostSymbol,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct DirectCallPatch {
-    pub callee: MachineFuncId,
-    pub site: DirectCallPatchSite,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DirectCallPatchSite {
-    /// A raw callee address written into the instruction stream. arm64
-    /// and x86_64 patch their direct branch encodings in place instead.
-    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-    AddressLiteral { offset: usize },
-    /// The rel32 displacement field of an x86_64 near `call`/`jmp`. All
-    /// function text links into one code buffer, so rel32 always reaches;
-    /// the patcher fails loudly if it ever does not.
-    #[cfg(target_arch = "x86_64")]
-    X64Rel32 { rel32_offset: usize },
-    #[cfg(target_arch = "aarch64")]
-    Arm64Bl {
-        inst_offset: usize,
-        fallback_veneer_offset: usize,
-        fallback_literal_offset: usize,
-    },
-    #[cfg(target_arch = "aarch64")]
-    Arm64B {
-        inst_offset: usize,
-        fallback_veneer_offset: usize,
-        fallback_literal_offset: usize,
-    },
-}
-
-impl DirectCallPatch {
-    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
-    pub(crate) const fn address_literal(offset: usize, callee: MachineFuncId) -> Self {
-        Self {
-            callee,
-            site: DirectCallPatchSite::AddressLiteral { offset },
-        }
-    }
-
-    #[cfg(target_arch = "x86_64")]
-    pub(crate) const fn x64_rel32(rel32_offset: usize, callee: MachineFuncId) -> Self {
-        Self {
-            callee,
-            site: DirectCallPatchSite::X64Rel32 { rel32_offset },
-        }
-    }
-
-    #[cfg(target_arch = "aarch64")]
-    pub(crate) const fn arm64_bl(
-        inst_offset: usize,
-        fallback_veneer_offset: usize,
-        fallback_literal_offset: usize,
-        callee: MachineFuncId,
-    ) -> Self {
-        Self {
-            callee,
-            site: DirectCallPatchSite::Arm64Bl {
-                inst_offset,
-                fallback_veneer_offset,
-                fallback_literal_offset,
-            },
-        }
-    }
-
-    #[cfg(target_arch = "aarch64")]
-    pub(crate) const fn arm64_b(
-        inst_offset: usize,
-        fallback_veneer_offset: usize,
-        fallback_literal_offset: usize,
-        callee: MachineFuncId,
-    ) -> Self {
-        Self {
-            callee,
-            site: DirectCallPatchSite::Arm64B {
-                inst_offset,
-                fallback_veneer_offset,
-                fallback_literal_offset,
-            },
-        }
-    }
-}
+pub(crate) use codegen_core::arch::common::types::{
+    ConstPoolPatch, DirectCallPatch, HostSymbol, HostSymbolPatch,
+};
 
 // ── Function artifact ────────────────────────────────────────────────────────
 
