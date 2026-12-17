@@ -4007,7 +4007,7 @@ static Token *function(Token *tok, Type *basety, VarAttr *attr) {
   if (attr->is_used)
     fn->is_live = true;
 
-  fn->is_root = !(fn->is_static && fn->is_inline);
+  fn->is_root = !(fn->is_static && (fn->is_inline || native_link)) || fn->export_name;
 
   // One declaration can hold several function declarators:
   //   int __overflow(FILE *, int), __uflow(FILE *);

@@ -1006,7 +1006,7 @@ static E *e_addr(E *base, int offset) {
 static bool restore_needed;
 
 static void restore_frame(void) {
-  if (!restore_needed)
+  if (native_link || !restore_needed)
     return;
   // sp = fp + frame_size. A function with alloca but no frame still has to come
   // back: fp is what sp held on entry, and alloca moved sp below it.
@@ -1211,7 +1211,12 @@ static E *gen_addr(Node *node) {
                               e_global((uint32_t)tls_global, sty),
                               !strcmp(sty, PTR_TY) ? e_ptr(delta) : e_i32(delta)), PTR_TY);
     }
-    return image_addr(def->offset);
+    if (native_link) {
+      Obj data = {.name = "__wcc_data", .align = 16};
+      return e_addr(e_extern_global_addr(intern_extern_global(&data)), def->offset);
+    }
+    return e_ptr(def->offset);
+
   case ND_DEREF:
     return as_type(gen_expr(node->lhs), PTR_TY);
   // The designator of a variable-length array: the place where the address alloca
@@ -1795,7 +1800,7 @@ static E *gen_call(Node *node) {
 
   int i = 0;
   if (rb)
-    args[i++] = frame_addr(rb->offset);
+    args[i++] = native_link ? frame_addr(rb->offset) : as_type(e_i32(rb->offset), PTR_TY);
   for (Node *arg = node->args; arg; arg = arg->next) {
     // A struct argument is passed as the address of the argument object; the
     // callee copies it into its own frame, so by-value semantics hold without a
@@ -1852,7 +1857,7 @@ static E *gen_call(Node *node) {
       OP(nj_op_call(out, idx, args, narg));
     else
       OP(nj_op_callindirect(out, type_idx, 0, callee_e, args, narg));
-    result = frame_addr(rb->offset);
+    result = native_link ? frame_addr(rb->offset) : as_type(e_i32(rb->offset), PTR_TY);
   } else if ((fnty ? fnty->return_ty : node->ty)->kind == TY_VOID) {
     if (direct)
       OP(nj_op_call(out, idx, args, narg));
@@ -2889,8 +2894,15 @@ static void emit_function(Obj *fn) {
   mp_key(out, "body");
   int body = mp_begin_arr(out);
 
-  // Prologue.
-  if (frame_size) {
+  // Native frames are reserved by the backend next to the local spill slots.
+  if (native_link && fn->uses_alloca)
+    error_tok(fn->tok, "native alloca is unsupported");
+  if (native_link && frame_size) {
+    Obj frame = {.name = format("__wcc_frame_%d", frame_size), .align = 16};
+    uint32_t id = intern_extern_global(&frame);
+    extern_globals[id].size = frame_size;
+    set_local(fp_local, e_extern_global_addr(id));
+  } else if (frame_size) {
     const char *sty = sp_ir_ty();
     E *fsize = !strcmp(sty, PTR_TY) ? e_ptr(frame_size) : e_i32(frame_size);
     E *sbase = !strcmp(sty, PTR_TY) ? image_addr(stack_base) : e_i32((int32_t)stack_base);
@@ -3027,6 +3039,14 @@ static void emit_function(Obj *fn) {
 }
 
 void njvm_emit_module(Obj *prog, Mp *m) {
+  if (native_link) {
+    for (Obj *v = prog; v; v = v->next) {
+      if (v->is_function && v->is_static && !v->is_live && !v->export_name)
+        v->is_definition = false;
+      if (v->rel)
+        error("native static pointer initializers are unsupported");
+    }
+  }
   out = m;
   nsigs = 0;
   indirect_used = false;
@@ -3307,7 +3327,7 @@ void njvm_emit_module(Obj *prog, Mp *m) {
     mp_key(out, "init");
     int init = mp_variant(out, "Const");
     int cv = mp_variant(out, cvar);
-    mp_int(out, (int64_t)stack_top);
+    mp_int(out, native_link ? data_end : (int64_t)stack_top);
     mp_end_container(out, cv, 1);
     mp_end_container(out, init, 1);
     mp_end_container(out, g, 2);

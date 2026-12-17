@@ -69,11 +69,11 @@ fn ends(op: &Op) -> bool {
             | Op::Unreachable
     )
 }
-fn lower(f: &Function) -> Result<(Vec<Block>, u32)> {
+fn lower(f: &Function, body: &[Op]) -> Result<(Vec<Block>, u32)> {
     let mut labels = BTreeMap::new();
     let mut id = 0;
     let mut occupied = false;
-    for op in &f.body {
+    for op in body {
         if let Op::Label { id: l, .. } = op {
             if occupied {
                 id += 1;
@@ -96,7 +96,7 @@ fn lower(f: &Function) -> Result<(Vec<Block>, u32)> {
         peak: base,
     };
     let mut blocks = Vec::new();
-    for mut op in f.body.iter().cloned() {
+    for mut op in body.iter().cloned() {
         let next = b.current.id.0 + 1;
         let term = match op {
             Op::Label { id, .. } if labels[&id] == next => Term::Goto(edge(next)),
@@ -257,7 +257,26 @@ struct Fix {
 }
 impl Emitter<'_> {
     fn function(&mut self, t: TargetSpec, f: &Function) -> Result<()> {
-        let (blocks, frame) = lower(f)?;
+        // A leading address of the reserved wcc frame denotes per-call storage,
+        // never a process-global object. Keep space above the SSA spill slots.
+        let mut body = f.body.as_slice();
+        let mut storage = None;
+        if let Some(Op::LocalSet {
+            idx,
+            val: Expr::ExternGlobalAddr(id),
+        }) = body.first()
+        {
+            let g = &self.module.extern_globals[*id as usize];
+            if g.name == format!("__wcc_frame_{}", g.size) {
+                if g.size > 1 << 20 || g.size % 16 != 0 {
+                    return Err(bad("invalid native frame"));
+                }
+                storage = Some((*idx, g.size));
+                body = &body[1..];
+            }
+        }
+        let (blocks, slots) = lower(f, body)?;
+        let frame = slots + storage.map_or(0, |(_, n)| n);
         let sig = signature(f);
         let plan = classify(t.abi, &[], &sig)?;
         self.enter();
@@ -293,6 +312,10 @@ impl Emitter<'_> {
             for j in [0, 8] {
                 self.mem(false, Local, i as u32 * 16 + j, 11, 8, false)
             }
+        }
+        if let Some((idx, _)) = storage {
+            self.addr(slots);
+            self.mem(false, Local, local(idx)?, 11, 8, false);
         }
         let mut offsets = Vec::new();
         let mut fixes = Vec::new();

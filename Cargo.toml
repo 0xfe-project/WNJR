@@ -1,12 +1,14 @@
 [workspace]
 members = [
     "codegen-core",
+    "aot-core",
     "jit-core",
     "wnjr-core",
     "njvm-ir",
     "njvm",
     "njvm-link",
     "njvm-io",
+    "wcc-aot",
     "njvm-cli",
     "njvm-e2e",
     "wnjr-cli",
