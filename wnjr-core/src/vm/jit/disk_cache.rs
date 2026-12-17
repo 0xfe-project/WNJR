@@ -99,7 +99,7 @@ fn host_symbol_address(symbol: HostSymbol) -> Option<u64> {
 
 pub(crate) fn module(name: &str, wasm: &[u8], config: &Config) -> Result<Module, WasmError> {
     let Some((key, path)) =
-        cache::cache_key(wasm, crate::vm::jit::arch::backend_config(), *config)?
+        cache::cache_key(wasm, super::build::backend_for_config(config), *config)?
     else {
         return Module::new(name, wasm);
     };

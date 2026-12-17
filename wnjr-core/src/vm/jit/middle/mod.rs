@@ -119,7 +119,7 @@ pub(crate) fn prepare_function(
     drop(ssa_cleanup_phase);
 
     let ssa_opt_phase = phase_span_with_function("ssa_opt", input.function_index);
-    optimize::optimize_program(&mut ssa);
+    optimize::optimize_program(&mut ssa, input.config.optimization_level);
     counter_forward::forward_bounded_counters(&mut ssa);
     drop(ssa_opt_phase);
 

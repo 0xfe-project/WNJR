@@ -31,6 +31,7 @@ pub(crate) struct BackendConfig {
     /// across the currently supported backends, both `f32` and `f64` consume
     /// exactly one FP register budget unit.
     pub gp_unit_bytes: u8,
+    pub optimization_level: codegen_core::OptimizationLevel,
     pub gp_volatile_dynamic: u8,
     pub gp_preserved_dynamic: u8,
     pub gp_internal_scratch: u8,
@@ -108,6 +109,7 @@ impl BackendConfig {
             .saturating_add(gp_internal_scratch);
         let fp_dynamic_budget = fp_volatile_dynamic.saturating_add(fp_preserved_dynamic);
         Self {
+            optimization_level: codegen_core::OptimizationLevel::O0,
             gp_unit_bytes,
             gp_volatile_dynamic,
             gp_preserved_dynamic,

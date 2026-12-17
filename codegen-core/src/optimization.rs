@@ -1,5 +1,5 @@
 //! Optimization policy and implementation inventory shared by code generators.
-//! The level and allocator are policy descriptors only; no level currently changes lowering.
+//! Most planned passes and alternate allocators are not yet wired into lowering.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
 pub enum OptimizationLevel {
@@ -19,6 +19,11 @@ impl OptimizationLevel {
             _ => None,
         }
     }
+    /// Select constant-condition branch folding during Wasm SSA preparation.
+    pub const fn folds_constant_branches(self) -> bool {
+        !matches!(self, Self::O0)
+    }
+
     pub const fn requested_allocator(self) -> RegisterAllocator {
         match self {
             Self::O0 => RegisterAllocator::Legacy,

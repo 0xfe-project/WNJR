@@ -25,9 +25,9 @@ use crate::{
     },
 };
 
-pub(crate) fn optimize_program(program: &mut SsaProgram) {
+pub(crate) fn optimize_program(program: &mut SsaProgram, level: codegen_core::OptimizationLevel) {
     for block_idx in 0..program.blocks.len() {
-        fold_constants_into_operands(program, block_idx);
+        fold_constants_into_operands(program, block_idx, level.folds_constant_branches());
     }
 }
 
@@ -37,13 +37,13 @@ pub(crate) fn optimize_program(program: &mut SsaProgram) {
 /// This is intentionally block-local. Once cleanup has merged trivial CFG
 /// structure, the profitable constant chains we care about are visible within
 /// one prepared SSA block.
-fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize) {
+fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize, fold_branches: bool) {
     // Detach the mutable block pieces so we can freely borrow the rest of the
     // program (const_pool, primitive_pool) while rewriting them.
     let mut ops = core::mem::take(&mut program.blocks[block_idx].ops);
     let extra_args = core::mem::take(&mut program.blocks[block_idx].extra_args);
     let params = core::mem::take(&mut program.blocks[block_idx].params);
-    let terminator = core::mem::replace(
+    let mut terminator = core::mem::replace(
         &mut program.blocks[block_idx].terminator,
         SsaTerminator::TrapUnreachable,
     );
@@ -178,6 +178,22 @@ fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize) {
         }
     }
 
+    let mut branch_folded = false;
+    if fold_branches {
+        if let SsaTerminator::Branch {
+            cond,
+            then_edge,
+            else_edge,
+        } = &terminator
+        {
+            if let Some(Some(bits)) = value_slot(&known_const, value_base, *cond) {
+                let edge = if *bits as u32 != 0 { then_edge } else { else_edge };
+                terminator = SsaTerminator::Goto(edge.clone());
+                branch_folded = true;
+            }
+        }
+    }
+
     // Pass 3: compute which SSA values are still used, including terminator,
     // then drop dead Const producers.
     let mut still_used = collections::vec![false; value_count];
@@ -220,9 +236,13 @@ fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize) {
             }
         }
     }
-    for (index, used) in used_in_terminator.iter().copied().enumerate() {
-        if used {
-            still_used[index] = true;
+    if branch_folded {
+        mark_terminator_uses(&terminator, value_base, &mut still_used);
+    } else {
+        for (index, used) in used_in_terminator.iter().copied().enumerate() {
+            if used {
+                still_used[index] = true;
+            }
         }
     }
 
@@ -1144,6 +1164,44 @@ mod tests {
     }
 
     #[test]
+    fn folds_only_known_branches_at_enabled_levels() {
+        for (enabled, bits, expected) in [
+            (false, Some(1), None),
+            (true, None, None),
+            (true, Some(0), Some(2)),
+            (true, Some(u32::MAX), Some(1)),
+        ] {
+            let mut program = empty_program();
+            let ops = if let Some(value) = bits {
+                let op = program.intern_primitive(PrimitiveOpKind::I32Const { value }).unwrap();
+                collections::vec![SsaInst::primitive(op, SsaValue(0), [SsaOperand::NONE; 2], 0)]
+            } else {
+                collections::vec![SsaInst::fill(FrameSlot(0), SsaValue(0))]
+            };
+            program.blocks.push(SsaBlock {
+                id: SsaTarget(0),
+                params: collections::Vec::new(),
+                ops,
+                extra_args: collections::Vec::new(),
+                terminator: SsaTerminator::Branch {
+                    cond: SsaValue(0),
+                    then_edge: SsaEdge { target: SsaTarget(1), ..Default::default() },
+                    else_edge: SsaEdge { target: SsaTarget(2), ..Default::default() },
+                },
+            });
+            fold_constants_into_operands(&mut program, 0, enabled);
+            match (&program.blocks[0].terminator, expected) {
+                (SsaTerminator::Goto(edge), Some(target)) => {
+                    assert_eq!(edge.target, SsaTarget(target));
+                    assert!(program.blocks[0].ops.is_empty());
+                }
+                (SsaTerminator::Branch { .. }, None) => assert_eq!(program.blocks[0].ops.len(), 1),
+                (actual, _) => panic!("unexpected terminator: {actual:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn folds_single_use_const_into_value_operand() {
         let mut program = empty_program();
         let const_pool_idx = program
@@ -1181,7 +1239,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(
@@ -1241,7 +1299,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(block.ops.len(), 1, "the zero producer should be removed");
@@ -1293,7 +1351,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(
@@ -1356,7 +1414,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(
