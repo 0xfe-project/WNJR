@@ -315,7 +315,15 @@ fn rejects_invalid_edges_and_target() {
 #[test]
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn run_linux_abi() {
-    let obj = njvm::compile(X, &fixture(X)).unwrap();
+    run_linux_object(
+        &njvm::compile(X, &fixture(X)).unwrap(),
+        "tests/native.c",
+        "abi",
+    );
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn run_linux_object(obj: &CompiledObject, source: &str, name: &str) {
     let mut asm = String::from(".text\n");
     for external in &obj.extern_symbols {
         asm += &format!(".globl {}\n", external.name);
@@ -345,13 +353,13 @@ fn run_linux_abi() {
         asm += &format!(".byte {byte}\n")
     }
     asm += ".section .note.GNU-stack,\"\",@progbits\n";
-    let dir = std::env::temp_dir().join(format!("njvm-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("njvm-test-{}-{name}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(dir.join("text.s"), asm).unwrap();
     let exe = dir.join("check");
     let built = Command::new("cc")
         .arg(dir.join("text.s"))
-        .args(["tests/native.c", "-o"])
+        .args([source, "-o"])
         .arg(&exe)
         .status()
         .unwrap();
@@ -414,10 +422,18 @@ fn native_optimization_folds_literal_branches_on_both_targets() {
             njvm::compile(target, &module).unwrap().sections[0].bytes,
             baseline.sections[0].bytes
         );
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if target == X {
+            run_linux_object(&baseline, "tests/native_branches.c", "branches");
+        }
         for level in [O1, O2, O3] {
             let object = njvm::compile_with_optimization(target, &module, level).unwrap();
             assert!(object.symbols[0].size < baseline.symbols[0].size);
             assert!(object.symbols[1].size < baseline.symbols[1].size);
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            if target == X {
+                run_linux_object(&object, "tests/native_branches.c", "branches");
+            }
             let function = &object.symbols[2];
             let original = &baseline.symbols[2];
             let range = |offset: u64, size: u64| offset as usize..(offset + size) as usize;
