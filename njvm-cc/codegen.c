@@ -1795,7 +1795,7 @@ static E *gen_call(Node *node) {
 
   int i = 0;
   if (rb)
-    args[i++] = as_type(e_i32(rb->offset), PTR_TY);
+    args[i++] = frame_addr(rb->offset);
   for (Node *arg = node->args; arg; arg = arg->next) {
     // A struct argument is passed as the address of the argument object; the
     // callee copies it into its own frame, so by-value semantics hold without a
@@ -1852,7 +1852,7 @@ static E *gen_call(Node *node) {
       OP(nj_op_call(out, idx, args, narg));
     else
       OP(nj_op_callindirect(out, type_idx, 0, callee_e, args, narg));
-    result = as_type(e_i32(rb->offset), PTR_TY);
+    result = frame_addr(rb->offset);
   } else if ((fnty ? fnty->return_ty : node->ty)->kind == TY_VOID) {
     if (direct)
       OP(nj_op_call(out, idx, args, narg));
