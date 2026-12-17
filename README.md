@@ -77,6 +77,26 @@ njvm-cc/test/bootstrap-emit.sh                     # and agrees with the native 
 njvm-cc/test/init-large.sh                         # a 20000 element initializer inside a 256 KB stack
 ```
 
+On Linux, build the native driver and its startup archive together:
+
+```bash
+make -C njvm-cc native
+njvm-cc/wcc --target=native prog.c -o prog
+./prog
+make -C njvm-cc check-native
+```
+
+Keep `wcc-aot` and `libaot_rt.a` beside `wcc`. The driver compiles NJVM v2
+with `njvm`, writes a relocatable ELF using `aot-core`, and invokes host
+`cc` only to link the object and archive. The executable uses system libc
+and needs no WNJR installation. The default output is `a.out`. Use
+`--emit-njvm` or a `.mp` output name to request the existing IR mode instead.
+
+This path supports a subset of C on Linux x86-64 and targets AArch64 as well.
+Dynamic stack allocation and static pointer initializers are unsupported.
+For SIMD, `<wcc_simd.h>` exposes `__wcc_add_i32x4(dst, lhs, rhs)`, a four-lane
+integer add. See `njvm-cc/test/native/` for runnable examples.
+
 Both ends of that path build for `wasm32-wasip1`: `wcc.wasm` is the compiler
 with its libc inside the module, and `njvm.wasm` is the lowering and the
 encoder. Neither needs a tree beside it, and neither runs a JIT, so a directory

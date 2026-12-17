@@ -18,6 +18,8 @@ static char *opt_target;
 static bool opt_E;
 static bool opt_dump_ast;
 static bool opt_emit_njvm;
+static bool explicit_ir;
+bool native_link;
 static bool opt_deps;
 // Print, for every local variable of the unit, whether its address escapes. That
 // answer is the only thing the escape analysis produces, so printing it is how
@@ -200,6 +202,7 @@ static void parse_args(int argc, char **argv) {
     }
 
     if (!strcmp(argv[i], "--emit-njvm")) {
+      explicit_ir = true;
       opt_emit_njvm = true;
       continue;
     }
@@ -361,6 +364,13 @@ int main(int argc, char **argv) {
   cache_set_program_path(argv[0]);
   parse_args(argc, argv);
   init_target(opt_target);
+#if defined(__linux__)
+  // Preserve the .mp convention used by existing IR consumers.
+  native_link = opt_emit_njvm && !explicit_ir && opt_target && !strcmp(opt_target, "native") &&
+                !(opt_o && strlen(opt_o) >= 3 && !strcmp(opt_o + strlen(opt_o) - 3, ".mp"));
+  if (native_link && !opt_o)
+    opt_o = "a.out";
+#endif
   init_macros();
   // The command line is replayed per unit by start_unit; what parse_args did is
   // only for the modes that never reach a unit.
@@ -520,6 +530,25 @@ int main(int argc, char **argv) {
     Mp mp;
     mp_init(&mp);
     njvm_emit_module(prog, &mp);
+#if defined(__linux__)
+    if (native_link) {
+      // Hand the IR to the sibling driver without a shell.
+      char path[4096];
+      ssize_t n = readlink("/proc/self/exe", path, sizeof(path)-1);
+      if (n < 0 || n == sizeof(path)-1)
+        error("cannot locate wcc executable");
+      path[n] = 0;
+      char *driver = format("%s/wcc-aot", dirname(path));
+      FILE *ir = tmpfile();
+      if (!ir)
+        error("cannot create temporary IR: %s", strerror(errno));
+      mp_write_file(&mp, ir);
+      if (fseek(ir, 0, SEEK_SET) || dup2(fileno(ir), STDIN_FILENO) < 0)
+        error("cannot pass IR to wcc-aot: %s", strerror(errno));
+      execl(driver, driver, opt_o, (char *)NULL);
+      error("cannot execute %s: %s (run make -C njvm-cc native)", driver, strerror(errno));
+    }
+#endif
     FILE *out = stdout;
     if (opt_o) {
       out = fopen(opt_o, "wb");
