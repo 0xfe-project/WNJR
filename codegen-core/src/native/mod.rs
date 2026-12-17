@@ -11,7 +11,7 @@ use crate::{
     CodegenError,
 };
 pub use abi::{classify, Argument, Piece, Place, Plan};
-pub use cfg::compile_module;
+pub use cfg::{compile_module, compile_module_with_optimization};
 use emit::Base::*;
 use njvm_ir::{AbiType, ConstVal, Expr, MemType, Module, Op, TargetLayout};
 fn bad(msg: &'static str) -> CodegenError {

@@ -384,6 +384,52 @@ fn execute_cross_arch() {
 }
 
 #[test]
+fn native_optimization_folds_literal_branches_on_both_targets() {
+    use njvm::OptimizationLevel::{O0, O1, O2, O3};
+    for (target, layout) in [
+        (X, TargetLayout::linux_x86_64()),
+        (A, TargetLayout::linux_arm64()),
+    ] {
+        let mut module = Module::with_target_layout(layout);
+        for (name, cond, params) in [
+            ("taken", num(-1), vec![]),
+            ("untaken", num(0), vec![]),
+            ("dynamic", get(0), vec![I32]),
+        ] {
+            add(
+                &mut module,
+                name,
+                params,
+                vec![],
+                vec![
+                    Op::JmpIf { cond, target: 1 },
+                    ret(num(73)),
+                    label(1),
+                    ret(num(42)),
+                ],
+            );
+        }
+        let baseline = njvm::compile_with_optimization(target, &module, O0).unwrap();
+        assert_eq!(
+            njvm::compile(target, &module).unwrap().sections[0].bytes,
+            baseline.sections[0].bytes
+        );
+        for level in [O1, O2, O3] {
+            let object = njvm::compile_with_optimization(target, &module, level).unwrap();
+            assert!(object.symbols[0].size < baseline.symbols[0].size);
+            assert!(object.symbols[1].size < baseline.symbols[1].size);
+            let function = &object.symbols[2];
+            let original = &baseline.symbols[2];
+            let range = |offset: u64, size: u64| offset as usize..(offset + size) as usize;
+            assert_eq!(
+                object.sections[0].bytes[range(function.offset, function.size)],
+                baseline.sections[0].bytes[range(original.offset, original.size)],
+            );
+        }
+    }
+}
+
+#[test]
 fn native_cfg_preserves_direct_edges_into_a_two_entry_cycle() {
     let mut m = Module::with_target_layout(TargetLayout::linux_x86_64());
     add(

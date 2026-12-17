@@ -1,11 +1,21 @@
 //! Native NJVM v2 frontend. No Wasm representation or runtime is involved.
 #![no_std]
+pub use codegen_core::OptimizationLevel;
 use codegen_core::{native, CodegenError, CompiledObject, TargetSpec};
 use njvm_ir::{AbiType, CallCSig, ExternFunc, Module, Op};
 
 /// Compile a flat module to a single relocatable text section. Entry points use
 /// the target C ABI. The caller owns the libc jmp_buf passed to Setjmp/Longjmp.
 pub fn compile(target: TargetSpec, input: &Module) -> Result<CompiledObject, CodegenError> {
+    compile_with_optimization(target, input, OptimizationLevel::O0)
+}
+
+/// Compile a relocatable native object using the selected optimization policy.
+pub fn compile_with_optimization(
+    target: TargetSpec,
+    input: &Module,
+    level: OptimizationLevel,
+) -> Result<CompiledObject, CodegenError> {
     let mut m = njvm_ir::computed_goto::lower_module(input)
         .map_err(|_| CodegenError::invalid("invalid computed goto"))?;
     njvm_ir::verify_module(&m).map_err(|_| CodegenError::invalid("invalid NJVM module"))?;
@@ -53,5 +63,5 @@ pub fn compile(target: TargetSpec, input: &Module) -> Result<CompiledObject, Cod
             }
         }
     }
-    native::compile_module(target, &m)
+    native::compile_module_with_optimization(target, &m, level)
 }
