@@ -829,7 +829,7 @@ fn verify_function(env: &Env<'_>, _idx: u32, func: &Function) -> Result<(), Fail
     cx.collect_labels(&func.body, &Vec::new(), &mut tries)?;
     cx.next_try = 0;
     cx.check_body(&func.body, &Vec::new(), &mut tries)?;
-    Cfg::build(&cx).check(func)
+    Cfg::build(&cx).check(func, env.layout().is_wasm32())
 }
 
 impl FnCx<'_, '_> {
@@ -1690,7 +1690,7 @@ impl Cfg {
         }
     }
 
-    fn check(&self, func: &Function) -> Result<(), Fail> {
+    fn check(&self, func: &Function, require_reducible: bool) -> Result<(), Fail> {
         let n = self.paths.len();
         if n == 0 {
             return if func.results.is_empty() {
@@ -1705,7 +1705,12 @@ impl Cfg {
                 return Err((self.paths[f].clone(), VerifyErrorKind::MissingReturn));
             }
         }
-        check_reducible(self, &dfs)
+        // Only the Wasm stackifier requires single-entry loops.
+        if require_reducible {
+            check_reducible(self, &dfs)
+        } else {
+            Ok(())
+        }
     }
 }
 

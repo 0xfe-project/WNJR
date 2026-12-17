@@ -1,0 +1,12 @@
+[package]
+name = "njvm"
+version.workspace = true
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+codegen-core = { path = "../codegen-core" }
+njvm-ir = { path = "../njvm-ir" }
+
+[dev-dependencies]
+tracked_alloc = { package = "njvm-tracked-alloc", path = "../tools/tracked-alloc" }

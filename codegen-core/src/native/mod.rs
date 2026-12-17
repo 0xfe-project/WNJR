@@ -1,6 +1,8 @@
-//! Linux Native64 lowering for NJVM v2 straight-line call and memory blocks.
+//! Linux Native64 lowering for NJVM v2 flat functions and straight-line blocks.
 //! Values live in 16-byte slots across calls, including both halves of V128.
 mod abi;
+mod arithmetic;
+mod cfg;
 mod emit;
 use crate::{
     collections::{vec, Vec},
@@ -9,6 +11,7 @@ use crate::{
     CodegenError,
 };
 pub use abi::{classify, Argument, Piece, Place, Plan};
+pub use cfg::compile_module;
 use emit::Base::*;
 use njvm_ir::{AbiType, ConstVal, Expr, MemType, Module, Op, TargetLayout};
 fn bad(msg: &'static str) -> CodegenError {
@@ -32,48 +35,16 @@ pub fn compile_block(
     name: &str,
     ops: &[Op],
 ) -> Result<CompiledObject> {
-    let arm = match (target.arch, target.abi) {
-        (TargetArch::AArch64, TargetAbi::Aapcs64Linux) => true,
-        (TargetArch::X86_64, TargetAbi::SysV) => false,
-        _ => return Err(bad("unsupported native target")),
-    };
-    if target.os != TargetOs::Linux
-        || target.exec_mode != ExecMode::Native64
-        || target.use_guard_pages
-        || target.variadic_on_stack
-        || module.target_layout
-            != if arm {
-                TargetLayout::linux_arm64()
-            } else {
-                TargetLayout::linux_x86_64()
-            }
-    {
-        return Err(bad("expected matching Linux Native64 layout"));
-    }
-    let mut e = Emitter {
-        module,
-        arm,
-        code: Vec::new(),
-        relocs: Vec::new(),
-        symbols: Vec::new(),
-    };
+    let mut e = Emitter::new(target, module)?;
     e.enter();
     for op in ops {
         e.op(op)?
     }
     e.leave();
     let size = e.code.len() as u64;
-    Ok(CompiledObject {
+    Ok(e.finish(
         target,
-        sections: vec![SectionData {
-            id: SectionId(0),
-            kind: SectionKind::Text,
-            name: ".text".into(),
-            align: 16,
-            bytes: e.code,
-            bss_size: 0,
-        }],
-        symbols: vec![SymbolDef {
+        vec![SymbolDef {
             id: SymbolId(0),
             name: name.into(),
             section: SectionId(0),
@@ -82,16 +53,65 @@ pub fn compile_block(
             linkage: SymbolLinkage::Global,
             kind: SymbolKind::Function,
         }],
-        extern_symbols: e.symbols,
-        relocations: e.relocs,
-        trap_sites: Vec::new(),
-    })
+    ))
+}
+impl<'a> Emitter<'a> {
+    fn new(target: TargetSpec, module: &'a Module) -> Result<Self> {
+        let arm = match (target.arch, target.abi) {
+            (TargetArch::AArch64, TargetAbi::Aapcs64Linux) => true,
+            (TargetArch::X86_64, TargetAbi::SysV) => false,
+            _ => return Err(bad("unsupported native target")),
+        };
+        if target.os != TargetOs::Linux
+            || target.exec_mode != ExecMode::Native64
+            || target.use_guard_pages
+            || target.variadic_on_stack
+            || module.target_layout
+                != if arm {
+                    TargetLayout::linux_arm64()
+                } else {
+                    TargetLayout::linux_x86_64()
+                }
+        {
+            return Err(bad("expected matching Linux Native64 layout"));
+        }
+        Ok(Self {
+            module,
+            arm,
+            code: Vec::new(),
+            relocs: Vec::new(),
+            symbols: Vec::new(),
+        })
+    }
+    fn finish(self, target: TargetSpec, symbols: Vec<SymbolDef>) -> CompiledObject {
+        CompiledObject {
+            target,
+            sections: vec![SectionData {
+                id: SectionId(0),
+                kind: SectionKind::Text,
+                name: ".text".into(),
+                align: 16,
+                bytes: self.code,
+                bss_size: 0,
+            }],
+            symbols,
+            extern_symbols: self.symbols,
+            relocations: self.relocs,
+            trap_sites: Vec::new(),
+        }
+    }
 }
 fn local(i: u32) -> Result<u32> {
     if i >= 1 << 27 {
         return Err(bad("local offset overflow"));
     }
     Ok(i * 16)
+}
+fn lane_size(bits: u8, lane: u8) -> Result<u32> {
+    if !matches!(bits, 8 | 16 | 32 | 64) || lane >= 128 / bits {
+        return Err(bad("invalid SIMD lane"));
+    }
+    Ok(u32::from(bits) / 8)
 }
 fn width(t: MemType) -> u32 {
     use MemType::*;
@@ -104,6 +124,7 @@ fn width(t: MemType) -> u32 {
     }
 }
 enum Callee<'a> {
+    Internal(u32),
     Direct(u32, Option<u32>),
     Indirect(u32, &'a Expr),
 }
@@ -153,6 +174,23 @@ impl Emitter<'_> {
                 self.expr(val, 16)?;
                 self.pointer(0, *offset);
                 self.copy(Sp, 16, Ptr, 0, width(*ty))
+            }
+            Op::SimdStoreLane {
+                width_bits,
+                lane,
+                ptr,
+                vec,
+                offset,
+                ..
+            } => {
+                let n = lane_size(*width_bits, *lane)?;
+                self.expr(ptr, 0)?;
+                self.expr(vec, 16)?;
+                self.pointer(0, *offset);
+                self.copy(Sp, 16 + n * u32::from(*lane), Ptr, 0, n)
+            }
+            Op::Call { func_idx, args } => {
+                self.call(Internal(*func_idx), args, None, None, None)?
             }
             Op::CallC {
                 func_idx,
@@ -234,6 +272,25 @@ impl Emitter<'_> {
                     self.mem(false, Sp, out, 11, 8, false)
                 }
             }
+            Expr::SimdLoadLane {
+                width_bits,
+                lane,
+                ptr,
+                vec,
+                offset,
+                ..
+            } => {
+                let n = lane_size(*width_bits, *lane)?;
+                self.adjust(16, true);
+                self.expr(ptr, 0)?;
+                self.expr(vec, out + 16)?;
+                self.pointer(0, *offset);
+                self.copy(Ptr, 0, Sp, out + 16 + n * u32::from(*lane), n);
+                self.adjust(16, false)
+            }
+            Expr::Call { func_idx, args } => {
+                self.call(Internal(*func_idx), args, None, None, Some(out))?
+            }
             Expr::CallC {
                 func_idx,
                 sig_override,
@@ -293,23 +350,32 @@ impl Emitter<'_> {
         out: Option<u32>,
     ) -> Result<()> {
         let m = self.module;
-        let (idx, id) = match callee {
+        let signature = |i: u32| {
+            m.call_c_sigs
+                .get(i as usize)
+                .ok_or(bad("unknown C signature"))
+        };
+        let internal;
+        let (sig, id) = match callee {
             Direct(i, over) => {
                 let f = m
                     .extern_funcs
                     .get(i as usize)
                     .ok_or(bad("unknown external function"))?;
                 (
-                    over.unwrap_or(f.sig),
-                    Some(self.symbol(&f.name, ExternSymbolKind::Function)),
+                    signature(over.unwrap_or(f.sig))?,
+                    Some(RelocTarget::ExternSymbol(
+                        self.symbol(&f.name, ExternSymbolKind::Function),
+                    )),
                 )
             }
-            Indirect(i, _) => (i, None),
+            Indirect(i, _) => (signature(i)?, None),
+            Internal(i) => {
+                internal =
+                    cfg::signature(m.functions.get(i as usize).ok_or(bad("unknown function"))?);
+                (&internal, Some(RelocTarget::LocalSymbol(SymbolId(i))))
+            }
         };
-        let sig = m
-            .call_c_sigs
-            .get(idx as usize)
-            .ok_or(bad("unknown C signature"))?;
         let aggregate = matches!(sig.ret, AbiType::Struct(_));
         if args.len() != sig.params.len()
             || aggregate != dst.is_some()

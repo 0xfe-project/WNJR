@@ -1,0 +1,57 @@
+//! Native NJVM v2 frontend. No Wasm representation or runtime is involved.
+#![no_std]
+use codegen_core::{native, CodegenError, CompiledObject, TargetSpec};
+use njvm_ir::{AbiType, CallCSig, ExternFunc, Module, Op};
+
+/// Compile a flat module to a single relocatable text section. Entry points use
+/// the target C ABI. The caller owns the libc jmp_buf passed to Setjmp/Longjmp.
+pub fn compile(target: TargetSpec, input: &Module) -> Result<CompiledObject, CodegenError> {
+    let mut m = njvm_ir::computed_goto::lower_module(input)
+        .map_err(|_| CodegenError::invalid("invalid computed goto"))?;
+    njvm_ir::verify_module(&m).map_err(|_| CodegenError::invalid("invalid NJVM module"))?;
+    // No wrapper around setjmp: the saved PC and SP must belong to this frame.
+    let mut libc = [None, None];
+    for f in &mut m.functions {
+        for op in core::mem::take(&mut f.body) {
+            let (buf, val, dest) = match op {
+                Op::Setjmp { buf, dest } => (buf, None, Some(dest)),
+                Op::Longjmp { buf, val } => (buf, Some(val), None),
+                _ => {
+                    f.body.push(op);
+                    continue;
+                }
+            };
+            let long = val.is_some();
+            let func_idx = *libc[long as usize].get_or_insert_with(|| {
+                let sig = m.call_c_sigs.len() as u32;
+                let mut signature = CallCSig {
+                    params: Default::default(),
+                    ret: if long { AbiType::Void } else { AbiType::I32 },
+                    fixed_args: None,
+                };
+                signature.params.push(AbiType::Ptr);
+                if long {
+                    signature.params.push(AbiType::I32)
+                }
+                m.call_c_sigs.push(signature);
+                let id = m.extern_funcs.len() as u32;
+                m.extern_funcs.push(ExternFunc {
+                    name: if long { "longjmp" } else { "setjmp" }.into(),
+                    sig,
+                });
+                id
+            });
+            f.body.push(Op::CallC {
+                func_idx,
+                sig_override: None,
+                args: core::iter::once(buf).chain(val).collect(),
+                sret_dst: None,
+                ret_local: dest,
+            });
+            if long {
+                f.body.push(Op::Unreachable)
+            }
+        }
+    }
+    native::compile_module(target, &m)
+}

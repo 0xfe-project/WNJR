@@ -1,0 +1,425 @@
+use codegen_core::{CompiledObject, RelocKind, RelocTarget, TargetSpec};
+use njvm_ir::*;
+use std::{
+    io::Write,
+    process::{Command, Stdio},
+};
+use tracked_alloc::{vec, Vec};
+use Expr::LocalGet as get;
+use Type::*;
+const X: TargetSpec = TargetSpec::linux_x86_64_native();
+const A: TargetSpec = TargetSpec::linux_arm64_native();
+fn num(x: i32) -> Expr {
+    Expr::Const {
+        ty: I32,
+        val: ConstVal::I32(x),
+    }
+}
+fn label(id: u32) -> Op {
+    Op::Label { id, params: vec![] }
+}
+fn ret(x: Expr) -> Op {
+    Op::Return { vals: vec![x] }
+}
+fn add(m: &mut Module, name: &str, params: Vec<Type>, locals: Vec<Type>, body: Vec<Op>) {
+    m.exports.push(Export {
+        name: name.into(),
+        index: m.functions.len() as u32,
+        kind: ExportKind::Function,
+    });
+    m.functions.push(Function {
+        params,
+        locals,
+        results: vec![I32],
+        body,
+    });
+}
+fn fixture(t: TargetSpec) -> Module {
+    let mut m = Module::with_target_layout(if t == X {
+        TargetLayout::linux_x86_64()
+    } else {
+        TargetLayout::linux_arm64()
+    });
+    let shape = SimdLaneShape::I32x4;
+    let splat = |x: Expr| Expr::SimdSplat {
+        shape,
+        val: x.boxed(),
+    };
+    let simd = |op, l: Expr, r: Expr| Expr::SimdBinary {
+        op,
+        lhs: l.boxed(),
+        rhs: r.boxed(),
+    };
+    let bin = |op, l, r| Expr::binary(op, l, r, I32);
+    add(
+        &mut m,
+        "dispatch",
+        vec![I32],
+        vec![I32, V128],
+        vec![
+            Op::Jmp { target: 42 },
+            label(7),
+            Op::LocalSet {
+                idx: 2,
+                val: simd(SimdBinaryOp::Add(shape), get(2), splat(num(2))),
+            },
+            Op::LocalSet {
+                idx: 1,
+                val: bin(BinaryOp::Add, get(1), num(1)),
+            },
+            label(42),
+            Op::JmpIf {
+                cond: bin(BinaryOp::Lt, get(1), num(5)),
+                target: 7,
+            },
+            Op::BrTable {
+                index: get(0),
+                targets: vec![80, 90, 80],
+                default: 100,
+            },
+            label(80),
+            ret(Expr::SimdExtractLane {
+                shape,
+                signed: false,
+                lane: 3,
+                vec: simd(SimdBinaryOp::Mul(shape), get(2), splat(num(3))).boxed(),
+            }),
+            label(90),
+            ret(get(1)),
+            label(100),
+            ret(num(-1)),
+        ],
+    );
+    add(
+        &mut m,
+        "indirect",
+        vec![],
+        vec![],
+        vec![
+            Op::GotoIndirect {
+                target: Expr::LabelAddr(43),
+            },
+            Op::Unreachable,
+            label(43),
+            ret(num(17)),
+        ],
+    );
+    add(
+        &mut m,
+        "resume",
+        vec![Ptr],
+        vec![I32],
+        vec![
+            Op::Setjmp {
+                buf: get(0),
+                dest: 1,
+            },
+            Op::JmpIf {
+                cond: get(1),
+                target: 64,
+            },
+            Op::Longjmp {
+                buf: get(0),
+                val: num(23),
+            },
+            label(64),
+            ret(get(1)),
+        ],
+    );
+    m.extern_globals.push(ExternGlobal {
+        name: "counter".into(),
+        ty: I32,
+        mutable: true,
+        size: 4,
+        align: 4,
+    });
+    let pair = AbiType::Struct(AbiStructId(0));
+    m.abi_structs.push(AbiStructLayout {
+        size: 16,
+        align: 8,
+        fields: vec![
+            AbiField {
+                offset: 0,
+                ty: AbiType::I64,
+            },
+            AbiField {
+                offset: 8,
+                ty: AbiType::I64,
+            },
+        ],
+    });
+    m.call_c_sigs = vec![
+        CallCSig {
+            params: vec![pair],
+            ret: pair,
+            fixed_args: None,
+        },
+        CallCSig {
+            params: vec![AbiType::I32],
+            ret: AbiType::I32,
+            fixed_args: Some(1),
+        },
+        CallCSig {
+            params: vec![AbiType::I32, AbiType::F32],
+            ret: AbiType::I32,
+            fixed_args: Some(1),
+        },
+    ];
+    m.extern_funcs = vec![
+        ExternFunc {
+            name: "twice".into(),
+            sig: 0,
+        },
+        ExternFunc {
+            name: "sum".into(),
+            sig: 1,
+        },
+    ];
+    add(
+        &mut m,
+        "mixed",
+        vec![Ptr, Ptr, I32],
+        vec![I32],
+        vec![
+            Op::CallC {
+                func_idx: 0,
+                sig_override: None,
+                args: vec![get(0)],
+                sret_dst: Some(get(1)),
+                ret_local: None,
+            },
+            Op::Store {
+                ty: MemType::I32,
+                ptr: Expr::ExternGlobalAddr(0),
+                val: Expr::CallC {
+                    func_idx: 1,
+                    sig_override: Some(2),
+                    args: vec![
+                        Expr::Call {
+                            func_idx: 0,
+                            args: vec![get(2)],
+                        },
+                        Expr::Const {
+                            ty: F32,
+                            val: ConstVal::f32(4.),
+                        },
+                    ],
+                },
+                offset: 0,
+                align: 4,
+            },
+            ret(Expr::Load {
+                ty: MemType::I32,
+                ptr: Expr::ExternGlobalAddr(0).boxed(),
+                offset: 0,
+                align: 4,
+            }),
+        ],
+    );
+    let triple = AbiType::Struct(AbiStructId(1));
+    m.abi_structs.push(AbiStructLayout {
+        size: 24,
+        align: 8,
+        fields: [0, 8, 16]
+            .into_iter()
+            .map(|offset| AbiField {
+                offset,
+                ty: AbiType::I64,
+            })
+            .collect(),
+    });
+    m.call_c_sigs.push(CallCSig {
+        params: vec![triple],
+        ret: triple,
+        fixed_args: None,
+    });
+    add(
+        &mut m,
+        "aggregate",
+        vec![Ptr, Ptr, Ptr],
+        vec![],
+        vec![
+            Op::CallCIndirect {
+                sig_idx: 3,
+                callee: get(2),
+                args: vec![get(0)],
+                sret_dst: Some(get(1)),
+                ret_local: None,
+            },
+            Op::SimdStoreLane {
+                width_bits: 32,
+                lane: 2,
+                ptr: get(0),
+                offset: 8,
+                align: 4,
+                vec: Expr::SimdLoadLane {
+                    width_bits: 32,
+                    lane: 2,
+                    ptr: get(1).boxed(),
+                    offset: 16,
+                    align: 4,
+                    vec: splat(num(0)).boxed(),
+                },
+            },
+            ret(num(0)),
+        ],
+    );
+    m
+}
+#[test]
+fn native_relocations() {
+    for t in [X, A] {
+        let obj = njvm::compile(t, &fixture(t)).unwrap();
+        assert_eq!(obj.symbols.len(), 5);
+        let text = &obj.sections[0].bytes;
+        assert!(obj
+            .symbols
+            .iter()
+            .all(|s| s.size > 0 && s.offset + s.size <= text.len() as u64));
+        assert_eq!(obj.relocations.len(), if t == X { 7 } else { 9 });
+        for r in &obj.relocations {
+            assert!(r.offset + 4 <= text.len() as u64);
+            assert_eq!(r.addend, if t == X { -4 } else { 0 });
+            match r.target {
+                RelocTarget::SectionOffset { .. } => panic!(),
+                RelocTarget::LocalSymbol(i) => {
+                    assert_eq!(obj.symbols[i.0 as usize].name, "dispatch")
+                }
+                RelocTarget::ExternSymbol(i) => {
+                    let name = obj.extern_symbols[i.0 as usize].name.as_str();
+                    match name {
+                        "counter" => assert!(matches!(
+                            r.kind,
+                            RelocKind::X64GotPcRel32
+                                | RelocKind::Arm64GotAdrpPage21
+                                | RelocKind::Arm64GotLdPageOff12
+                        )),
+                        "twice" | "sum" | "setjmp" | "longjmp" => assert!(matches!(
+                            r.kind,
+                            RelocKind::X64CallRel32 | RelocKind::Arm64Call26
+                        )),
+                        _ => panic!("unexpected external: {name}"),
+                    }
+                }
+            }
+        }
+    }
+}
+#[test]
+fn rejects_invalid_edges_and_target() {
+    let mut m = fixture(X);
+    assert!(njvm::compile(A, &m).is_err());
+    m.functions[0].body[0] = Op::Jmp { target: 999 };
+    assert!(njvm::compile(X, &m).is_err());
+}
+#[test]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn run_linux_abi() {
+    let obj = njvm::compile(X, &fixture(X)).unwrap();
+    let mut asm = String::from(".text\n");
+    for external in &obj.extern_symbols {
+        asm += &format!(".globl {}\n", external.name);
+    }
+    for s in &obj.symbols {
+        asm += &format!(".globl {0}\n.set {0}, .text+{1}\n", s.name, s.offset)
+    }
+    let mut i = 0;
+    for r in &obj.relocations {
+        for byte in &obj.sections[0].bytes[i..r.offset as usize] {
+            asm += &format!(".byte {byte}\n")
+        }
+        let name = match r.target {
+            RelocTarget::SectionOffset { .. } => panic!(),
+            RelocTarget::ExternSymbol(id) => &obj.extern_symbols[id.0 as usize].name,
+            RelocTarget::LocalSymbol(id) => &obj.symbols[id.0 as usize].name,
+        };
+        let kind = match r.kind {
+            RelocKind::X64CallRel32 => "R_X86_64_PLT32",
+            RelocKind::X64GotPcRel32 => "R_X86_64_GOTPCREL",
+            _ => panic!(),
+        };
+        asm += &format!(".reloc ., {kind}, {name}{}\n.long 0\n", r.addend);
+        i = r.offset as usize + 4;
+    }
+    for byte in &obj.sections[0].bytes[i..] {
+        asm += &format!(".byte {byte}\n")
+    }
+    asm += ".section .note.GNU-stack,\"\",@progbits\n";
+    let dir = std::env::temp_dir().join(format!("njvm-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("text.s"), asm).unwrap();
+    let exe = dir.join("check");
+    let built = Command::new("cc")
+        .arg(dir.join("text.s"))
+        .args(["tests/native.c", "-o"])
+        .arg(&exe)
+        .status()
+        .unwrap();
+    assert!(built.success());
+    let status = Command::new(&exe).status().unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    assert!(status.success(), "{status}");
+}
+#[test]
+#[ignore = "requires python3 with unicorn"]
+fn execute_cross_arch() {
+    for t in [X, A] {
+        let obj: CompiledObject = njvm::compile(t, &fixture(t)).unwrap();
+        let mut cmd = Command::new("python3")
+            .args([
+                "tests/execute.py",
+                if t == X { "x86" } else { "arm" },
+                &obj.symbols[1].offset.to_string(),
+            ])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        cmd.stdin
+            .take()
+            .unwrap()
+            .write_all(&obj.sections[0].bytes)
+            .unwrap();
+        assert!(cmd.wait().unwrap().success());
+    }
+}
+
+#[test]
+fn native_cfg_preserves_direct_edges_into_a_two_entry_cycle() {
+    let mut m = Module::with_target_layout(TargetLayout::linux_x86_64());
+    add(
+        &mut m,
+        "cycle",
+        vec![I32],
+        vec![],
+        vec![
+            Op::JmpIf {
+                cond: get(0),
+                target: 77,
+            },
+            label(5),
+            Op::Jmp { target: 77 },
+            label(77),
+            Op::JmpIf {
+                cond: get(0),
+                target: 5,
+            },
+            ret(num(0)),
+        ],
+    );
+    assert!(njvm::compile(X, &m).is_ok());
+    m.target_layout = TargetLayout::wasm32();
+    assert!(matches!(
+        verify_module(&m).unwrap_err().kind,
+        VerifyErrorKind::Irreducible { .. }
+    ));
+    m.target_layout = TargetLayout::linux_x86_64();
+    m.functions[0].body.push(Op::GotoIndirect {
+        target: Expr::LabelAddr(77),
+    });
+    let native = lower_module(&m).unwrap();
+    assert!(native.functions[0]
+        .body
+        .windows(2)
+        .any(|ops| matches!(ops, [Op::Jmp { target: 77 }, Op::Label { id: 77, .. }])));
+    assert!(njvm::compile(X, &m).is_ok());
+}

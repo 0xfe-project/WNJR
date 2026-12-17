@@ -860,10 +860,10 @@ mod entry_cache_requirement_tests {
 
 /// One SSA-IR basic block.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SsaBlock {
+pub(crate) struct SsaBlock<I = SsaInst> {
     pub id: SsaTarget,
     pub params: collections::Vec<SsaValue>,
-    pub ops: collections::Vec<SsaInst>,
+    pub ops: collections::Vec<I>,
     /// Overflow storage for primitive operands beyond the first two.
     /// `SsaInst.meta` stores the start index for the current instruction.
     pub extra_args: collections::Vec<SsaOperand>,

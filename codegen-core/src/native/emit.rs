@@ -9,10 +9,10 @@ pub(super) enum Base {
 }
 use Base::*;
 impl Emitter<'_> {
-    fn bytes(&mut self, b: &[u8]) {
+    pub(super) fn bytes(&mut self, b: &[u8]) {
         self.code.extend_from_slice(b)
     }
-    fn word(&mut self, x: u32) {
+    pub(super) fn word(&mut self, x: u32) {
         self.bytes(&x.to_le_bytes())
     }
     pub(super) fn enter(&mut self) {
@@ -184,28 +184,31 @@ impl Emitter<'_> {
             }
         }
     }
-    fn reloc(&mut self, id: ExternSymbolId, kind: RelocKind) {
+    fn reloc(&mut self, target: RelocTarget, kind: RelocKind) {
         self.relocs.push(Relocation {
             section: SectionId(0),
             offset: self.code.len() as u64,
             kind,
-            target: RelocTarget::ExternSymbol(id),
+            target,
             addend: if self.arm { 0 } else { -4 },
         })
     }
     pub(super) fn global(&mut self, id: ExternSymbolId) {
         if self.arm {
-            self.reloc(id, RelocKind::Arm64GotAdrpPage21);
+            self.reloc(RelocTarget::ExternSymbol(id), RelocKind::Arm64GotAdrpPage21);
             self.word(0x9000000b);
-            self.reloc(id, RelocKind::Arm64GotLdPageOff12);
+            self.reloc(
+                RelocTarget::ExternSymbol(id),
+                RelocKind::Arm64GotLdPageOff12,
+            );
             self.word(0xf940016b)
         } else {
             self.bytes(&[0x4c, 0x8b, 0x1d]);
-            self.reloc(id, RelocKind::X64GotPcRel32);
+            self.reloc(RelocTarget::ExternSymbol(id), RelocKind::X64GotPcRel32);
             self.word(0)
         }
     }
-    pub(super) fn invoke(&mut self, id: Option<ExternSymbolId>, xmm: Option<u8>) {
+    pub(super) fn invoke(&mut self, id: Option<RelocTarget>, xmm: Option<u8>) {
         if let Some(n) = xmm {
             self.bytes(&[0xb0, n])
         }
