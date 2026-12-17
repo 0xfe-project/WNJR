@@ -4,6 +4,7 @@ members = [
     "jit-core",
     "wnjr-core",
     "njvm-ir",
+    "njvm",
     "njvm-link",
     "njvm-io",
     "njvm-cli",

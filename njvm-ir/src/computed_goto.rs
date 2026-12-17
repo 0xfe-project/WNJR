@@ -99,6 +99,14 @@ pub struct Lowered {
 /// base + n`; use `base = 0` for a standalone function, or [`lower_module`] to
 /// give each function a disjoint range.
 pub fn lower_function(func: &Function, base: u32) -> Result<Lowered, ComputedGotoError> {
+    lower_with_mode(func, base, true)
+}
+
+fn lower_with_mode(
+    func: &Function,
+    base: u32,
+    require_reducible: bool,
+) -> Result<Lowered, ComputedGotoError> {
     // Pass 1: collect defined labels, address-taken labels, max label id.
     let mut defined: BTreeMap<LabelId, bool> = BTreeMap::new(); // id -> has params
     let mut taken: Vec<LabelId> = Vec::new();
@@ -156,7 +164,12 @@ pub fn lower_function(func: &Function, base: u32) -> Result<Lowered, ComputedGot
         table.push((l, n));
     }
 
-    let mut next = max_label.map_or(0, |m| m + 1);
+    // Three synthetic labels plus at most one trampoline per taken label.
+    let mut next = max_label
+        .map_or(Some(0), |m| m.checked_add(1))
+        .ok_or(ComputedGotoError::NumberOverflow)?;
+    next.checked_add(3 + taken.len() as u32)
+        .ok_or(ComputedGotoError::NumberOverflow)?;
     let mut fresh = || {
         let l = next;
         next += 1;
@@ -168,6 +181,7 @@ pub fn lower_function(func: &Function, base: u32) -> Result<Lowered, ComputedGot
     let sel = (func.params.len() + func.locals.len()) as u32;
 
     let mut rw = Rewriter {
+        require_reducible,
         numbers: &numbers,
         d,
         sel,
@@ -244,7 +258,7 @@ pub fn lower_module(module: &Module) -> Result<Module, ComputedGotoError> {
     let mut base: u32 = 0;
     let mut numbers: Vec<Option<Vec<(LabelId, i32)>>> = Vec::new();
     for f in out.functions.iter_mut() {
-        let l = lower_function(f, base)?;
+        let l = lower_with_mode(f, base, module.target_layout.is_wasm32())?;
         if let Some(d) = &l.dispatch {
             base = base
                 .checked_add(d.numbers.len() as u32)
@@ -283,6 +297,7 @@ pub fn lower_module(module: &Module) -> Result<Module, ComputedGotoError> {
 }
 
 struct Rewriter<'a, F: FnMut() -> LabelId> {
+    require_reducible: bool,
     numbers: &'a BTreeMap<LabelId, i32>,
     d: LabelId,
     sel: u32,
@@ -339,6 +354,12 @@ impl<F: FnMut() -> LabelId> Rewriter<'_, F> {
             for b in child_bodies_mut(&mut op) {
                 let taken = core::mem::take(b);
                 *b = self.seq(taken);
+            }
+            // Native code supports arbitrary direct edges, including multiple
+            // entries to a cycle. Only indirect jumps need the dispatch table.
+            if !self.require_reducible && !matches!(op, Op::GotoIndirect { .. }) {
+                out.push(op);
+                continue;
             }
             match op {
                 Op::Label { id, .. } if self.numbers.contains_key(&id) => {
@@ -562,7 +583,8 @@ fn for_each_expr(op: &Op, f: &mut dyn FnMut(&Expr)) {
     op_exprs!(op, f, iter)
 }
 
-fn for_each_expr_mut(op: &mut Op, f: &mut dyn FnMut(&mut Expr)) {
+/// Visit the root expressions of a single operation (excluding child bodies).
+pub fn for_each_expr_mut(op: &mut Op, f: &mut dyn FnMut(&mut Expr)) {
     op_exprs!(op, f, iter_mut)
 }
 
@@ -633,66 +655,73 @@ fn walk_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
 
 fn walk_expr_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
     f(e);
-    match e {
-        Expr::Binary { lhs, rhs, .. } => {
-            walk_expr_mut(lhs, f);
-            walk_expr_mut(rhs, f);
+    e.visit_operands_mut(&mut |child| walk_expr_mut(child, f));
+}
+
+impl Expr {
+    /// Visit immediate operands in evaluation order, without descending into them.
+    pub fn visit_operands_mut(&mut self, f: &mut dyn FnMut(&mut Expr)) {
+        match self {
+            Expr::Binary { lhs, rhs, .. } => {
+                f(lhs);
+                f(rhs);
+            }
+            Expr::Unary { val, .. } | Expr::Convert { val, .. } | Expr::LocalTee { val, .. } => {
+                f(val)
+            }
+            Expr::Select {
+                cond,
+                then_val,
+                else_val,
+            } => {
+                f(cond);
+                f(then_val);
+                f(else_val);
+            }
+            Expr::Load { ptr, .. } => f(ptr),
+            Expr::MemoryGrow { delta } => f(delta),
+            Expr::MemorySize => {}
+            Expr::Call { args, .. } => args.iter_mut().for_each(|a| f(a)),
+            Expr::CallIndirect { callee, args, .. } => {
+                f(callee);
+                args.iter_mut().for_each(|a| f(a));
+            }
+            Expr::SimdUnary { val, .. } => f(val),
+            Expr::SimdBinary { lhs, rhs, .. } | Expr::SimdShuffle { lhs, rhs, .. } => {
+                f(lhs);
+                f(rhs);
+            }
+            Expr::SimdTernary { a, b, c, .. } => {
+                f(a);
+                f(b);
+                f(c);
+            }
+            Expr::SimdShift { vec, shift, .. } => {
+                f(vec);
+                f(shift);
+            }
+            Expr::SimdSplat { val, .. } => f(val),
+            Expr::SimdExtractLane { vec, .. } => f(vec),
+            Expr::SimdReplaceLane { vec, val, .. } => {
+                f(vec);
+                f(val);
+            }
+            Expr::SimdLoadExt { ptr, .. } => f(ptr),
+            Expr::SimdLoadLane { ptr, vec, .. } => {
+                f(ptr);
+                f(vec);
+            }
+            Expr::CallC { args, .. } => args.iter_mut().for_each(|a| f(a)),
+            Expr::CallCIndirect { callee, args, .. } => {
+                f(callee);
+                args.iter_mut().for_each(|a| f(a));
+            }
+            Expr::Const { .. }
+            | Expr::LocalGet(_)
+            | Expr::GlobalGet(_)
+            | Expr::LabelAddr(_)
+            | Expr::ExternGlobalAddr(_) => {}
         }
-        Expr::Unary { val, .. } | Expr::Convert { val, .. } | Expr::LocalTee { val, .. } => {
-            walk_expr_mut(val, f)
-        }
-        Expr::Select {
-            cond,
-            then_val,
-            else_val,
-        } => {
-            walk_expr_mut(cond, f);
-            walk_expr_mut(then_val, f);
-            walk_expr_mut(else_val, f);
-        }
-        Expr::Load { ptr, .. } => walk_expr_mut(ptr, f),
-        Expr::MemoryGrow { delta } => walk_expr_mut(delta, f),
-        Expr::MemorySize => {}
-        Expr::Call { args, .. } => args.iter_mut().for_each(|a| walk_expr_mut(a, f)),
-        Expr::CallIndirect { callee, args, .. } => {
-            walk_expr_mut(callee, f);
-            args.iter_mut().for_each(|a| walk_expr_mut(a, f));
-        }
-        Expr::SimdUnary { val, .. } => walk_expr_mut(val, f),
-        Expr::SimdBinary { lhs, rhs, .. } | Expr::SimdShuffle { lhs, rhs, .. } => {
-            walk_expr_mut(lhs, f);
-            walk_expr_mut(rhs, f);
-        }
-        Expr::SimdTernary { a, b, c, .. } => {
-            walk_expr_mut(a, f);
-            walk_expr_mut(b, f);
-            walk_expr_mut(c, f);
-        }
-        Expr::SimdShift { vec, shift, .. } => {
-            walk_expr_mut(vec, f);
-            walk_expr_mut(shift, f);
-        }
-        Expr::SimdSplat { val, .. } => walk_expr_mut(val, f),
-        Expr::SimdExtractLane { vec, .. } => walk_expr_mut(vec, f),
-        Expr::SimdReplaceLane { vec, val, .. } => {
-            walk_expr_mut(vec, f);
-            walk_expr_mut(val, f);
-        }
-        Expr::SimdLoadExt { ptr, .. } => walk_expr_mut(ptr, f),
-        Expr::SimdLoadLane { ptr, vec, .. } => {
-            walk_expr_mut(ptr, f);
-            walk_expr_mut(vec, f);
-        }
-        Expr::CallC { args, .. } => args.iter_mut().for_each(|a| walk_expr_mut(a, f)),
-        Expr::CallCIndirect { callee, args, .. } => {
-            walk_expr_mut(callee, f);
-            args.iter_mut().for_each(|a| walk_expr_mut(a, f));
-        }
-        Expr::Const { .. }
-        | Expr::LocalGet(_)
-        | Expr::GlobalGet(_)
-        | Expr::LabelAddr(_)
-        | Expr::ExternGlobalAddr(_) => {}
     }
 }
 
