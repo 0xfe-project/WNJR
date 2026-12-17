@@ -11,5 +11,6 @@ name = "codegen_core"
 path = "src/lib.rs"
 
 [dependencies]
+njvm-ir = { version = "0.9.0", path = "../njvm-ir" }
 tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../tools/tracked-alloc" }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }

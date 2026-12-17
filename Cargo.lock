@@ -98,6 +98,7 @@ dependencies = [
 name = "codegen-core"
 version = "0.9.3"
 dependencies = [
+ "njvm-ir",
  "njvm-tracked-alloc",
  "serde",
 ]

@@ -8,6 +8,7 @@ extern crate std;
 
 pub mod collections;
 pub mod error;
+pub mod native;
 pub mod object;
 pub mod runtime_abi;
 pub mod simd_op;
