@@ -768,6 +768,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wcc-aot"
+version = "0.9.3"
+dependencies = [
+ "aot-core",
+ "codegen-core",
+ "njvm",
+ "njvm-io",
+ "njvm-ir",
+]
+
+[[package]]
 name = "winapi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
