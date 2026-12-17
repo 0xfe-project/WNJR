@@ -10,6 +10,14 @@ pub enum OptimizationLevel {
     O3 = 3,
 }
 impl OptimizationLevel {
+    /// Returns the shared middle-end pass schedule for this level.
+    /// Backends consume the same schedule; runtime PGO may only add profile data.
+    pub const fn pass_schedule(self) -> PassSchedule {
+        PassSchedule {
+            level: self,
+            passes: self.planned_passes(),
+        }
+    }
     pub const fn from_u8(n: u8) -> Option<Self> {
         match n {
             0 => Some(Self::O0),
@@ -67,12 +75,49 @@ impl OptimizationLevel {
         }
     }
 }
+/// Profile counters supplied by a runtime. Zero means unknown, so O3 remains safe before PGO.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PgoProfile {
+    pub function_entry_count: u64,
+    pub hot_loop_count: u64,
+    pub branch_taken_count: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegisterAllocator {
     Legacy,
     Fastalloc,
     Ion,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PassSchedule {
+    pub level: OptimizationLevel,
+    pub passes: PassSet,
+}
+
+impl PassSchedule {
+    pub const fn supports(self, pass: Pass) -> bool {
+        self.passes.contains(pass)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Pass {
+    ConstantFolding,
+    CopyPropagation,
+    LocalCse,
+    MicroSroa,
+    Licm,
+    Inlining,
+    JumpThreading,
+    Pgo,
+    HotBlockLayout,
+    GuardedDevirtualization,
+    LoopUnrolling,
+    AutoSimd,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PassSet {
     pub constant_folding: bool,
@@ -89,6 +134,22 @@ pub struct PassSet {
     pub auto_simd: bool,
 }
 impl PassSet {
+    pub const fn contains(self, pass: Pass) -> bool {
+        match pass {
+            Pass::ConstantFolding => self.constant_folding,
+            Pass::CopyPropagation => self.copy_propagation,
+            Pass::LocalCse => self.local_cse,
+            Pass::MicroSroa => self.micro_sroa,
+            Pass::Licm => self.licm,
+            Pass::Inlining => self.inlining,
+            Pass::JumpThreading => self.jump_threading,
+            Pass::Pgo => self.pgo,
+            Pass::HotBlockLayout => self.hot_block_layout,
+            Pass::GuardedDevirtualization => self.guarded_devirtualization,
+            Pass::LoopUnrolling => self.loop_unrolling,
+            Pass::AutoSimd => self.auto_simd,
+        }
+    }
     const NONE: Self = Self {
         constant_folding: false,
         copy_propagation: false,
@@ -124,6 +185,10 @@ mod tests {
         assert!(OptimizationLevel::O1.planned_passes().constant_folding);
         assert!(OptimizationLevel::O2.planned_passes().licm);
         assert!(OptimizationLevel::O3.planned_passes().pgo);
+        assert!(OptimizationLevel::O2.pass_schedule().supports(Pass::Licm));
+        assert!(!OptimizationLevel::O0
+            .pass_schedule()
+            .supports(Pass::AutoSimd));
         assert_eq!(OptimizationLevel::from_u8(4), None);
     }
 }
