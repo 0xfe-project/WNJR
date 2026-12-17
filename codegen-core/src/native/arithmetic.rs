@@ -167,6 +167,16 @@ impl Emitter<'_> {
                     0xdb,
                 ])
             }
+        } else if op == Div && matches!(t, Type::U32 | Type::U64) {
+            // wcc's stdarg helpers round addresses using unsigned division.
+            if self.arm {
+                self.word(sf | 0x1aca096b); // udiv w11, w11, w10 (or x)
+            } else {
+                // Both operands are in scratch registers. Divide rdx:rax by
+                // r10 and move the quotient back to r11.
+                self.bytes(&[rex & !1, 0x89, 0xd8, 0x31, 0xd2]);
+                self.bytes(&[rex & !4, 0xf7, 0xf2, rex & !4, 0x89, 0xc3]);
+            }
         } else {
             let (arm, x86) = match op {
                 Add => (0x0b0a016b, 1),

@@ -10,3 +10,19 @@ njvm-ir = { path = "../njvm-ir" }
 
 [dev-dependencies]
 tracked_alloc = { package = "njvm-tracked-alloc", path = "../tools/tracked-alloc" }
+
+[features]
+jit = ["dep:jit-core", "dep:njvm-io"]
+
+[dependencies.jit-core]
+path = "../jit-core"
+optional = true
+
+[dependencies.njvm-io]
+path = "../njvm-io"
+optional = true
+
+[[bin]]
+name = "njvm-jit"
+path = "src/main.rs"
+required-features = ["jit"]
