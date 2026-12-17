@@ -298,6 +298,8 @@ name = "njvm"
 version = "0.9.3"
 dependencies = [
  "codegen-core",
+ "jit-core",
+ "njvm-io",
  "njvm-ir",
  "njvm-tracked-alloc",
 ]

@@ -1153,6 +1153,14 @@ static E *to_temp(E *e) {
   return e_local(l, local_ty[l]);
 }
 
+// Keep image references distinct from integer offsets (including frame
+// sizes). The Native64 loader binds immutable global 1 to the image base.
+static E *image_addr(int offset) {
+  if (target.ptr_size == 8 && !opt_shared_memory)
+    return e_addr(e_global(1, PTR_TY), offset);
+  return e_ptr(offset);
+}
+
 static E *gen_addr(Node *node) {
   switch (node->kind) {
   case ND_VAR:
@@ -1208,6 +1216,7 @@ static E *gen_addr(Node *node) {
       return e_addr(e_extern_global_addr(intern_extern_global(&data)), def->offset);
     }
     return e_ptr(def->offset);
+
   case ND_DEREF:
     return as_type(gen_expr(node->lhs), PTR_TY);
   // The designator of a variable-length array: the place where the address alloca
@@ -2896,7 +2905,7 @@ static void emit_function(Obj *fn) {
   } else if (frame_size) {
     const char *sty = sp_ir_ty();
     E *fsize = !strcmp(sty, PTR_TY) ? e_ptr(frame_size) : e_i32(frame_size);
-    E *sbase = !strcmp(sty, PTR_TY) ? e_ptr((int64_t)stack_base) : e_i32((int32_t)stack_base);
+    E *sbase = !strcmp(sty, PTR_TY) ? image_addr(stack_base) : e_i32((int32_t)stack_base);
     OP(nj_op_localset(out, (uint32_t)fp_local,
                       as_type(e_binary("Sub", sty, e_global((uint32_t)sp_global, sty), fsize),
                               PTR_TY)));
@@ -3322,22 +3331,22 @@ void njvm_emit_module(Obj *prog, Mp *m) {
     mp_end_container(out, cv, 1);
     mp_end_container(out, init, 1);
     mp_end_container(out, g, 2);
-    // __tls_base global (index 1): only in --shared-memory mode.
-    // Each worker thread sets this to its own TLS block at startup.
+    // Global 1 holds the worker TLS base in shared-memory mode or
+    // the loader-provided image base for non-shared Native64.
     size_t nglobals = 1;
-    if (opt_shared_memory) {
+    if (opt_shared_memory || target.ptr_size == 8) {
       int g2 = mp_begin_map(out);
       mp_key(out, "ty");
       int gt2 = mp_begin_map(out);
       mp_key(out, "ty");
       mp_variant_unit(out, sty);
       mp_key(out, "mutable");
-      mp_bool(out, true);
+      mp_bool(out, opt_shared_memory);
       mp_end_container(out, gt2, 2);
       mp_key(out, "init");
       int init2 = mp_variant(out, "Const");
       int cv2 = mp_variant(out, cvar);
-      mp_int(out, (int64_t)tls_base);
+      mp_int(out, opt_shared_memory ? (int64_t)tls_base : 0);
       mp_end_container(out, cv2, 1);
       mp_end_container(out, init2, 1);
       mp_end_container(out, g2, 2);
