@@ -10,6 +10,7 @@ pub mod collections;
 pub mod error;
 pub mod native;
 pub mod object;
+pub mod optimization;
 pub mod runtime_abi;
 pub mod simd_op;
 pub mod target;
@@ -23,6 +24,7 @@ pub mod sir;
 
 pub use backend::BackendConfig;
 pub use error::{CodegenError, CodegenErrorKind};
+pub use optimization::{OptimizationLevel, PassSet, RegisterAllocator};
 pub use object::{
     CompiledObject, ExternSymbol, ExternSymbolId, ExternSymbolKind, RelocKind, RelocTarget,
     Relocation, RuntimeHelperKind, SectionData, SectionId, SectionKind, SymbolDef, SymbolId,
