@@ -1,8 +1,8 @@
 //! Tests for computed goto lowering.
 
 use super::*;
-use crate::collections::{vec, Vec};
 use crate::builder::FunctionBuilder;
+use crate::collections::{vec, Vec};
 use crate::module::{DataLabelFixup, DataSegment, SegmentMode};
 use alloc::collections::BTreeSet;
 

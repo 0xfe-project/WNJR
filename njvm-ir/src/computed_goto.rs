@@ -658,6 +658,11 @@ fn walk_expr_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
     e.visit_operands_mut(&mut |child| walk_expr_mut(child, f));
 }
 
+/// Visit an expression and every expression inside it, in evaluation order.
+pub fn visit_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
+    walk_expr(e, f);
+}
+
 impl Expr {
     /// Visit immediate operands in evaluation order, without descending into them.
     pub fn visit_operands_mut(&mut self, f: &mut dyn FnMut(&mut Expr)) {

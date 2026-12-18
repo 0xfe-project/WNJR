@@ -17,6 +17,7 @@
 pub mod cfg;
 pub mod fold;
 pub mod local;
+pub mod loops;
 
 use crate::module::{Function, Module};
 
@@ -42,6 +43,11 @@ impl Level {
 
     /// Reuse equal expressions already computed into a local.
     fn cse(self) -> bool {
+        self >= Level::O2
+    }
+
+    /// Move loop-invariant computations in front of the loop.
+    fn licm(self) -> bool {
         self >= Level::O2
     }
 }
@@ -71,6 +77,9 @@ pub fn optimize_function(f: &mut Function, level: Level) -> bool {
         let mut round = cfg::simplify(&mut f.body);
         round |= fold::body(&mut f.body);
         round |= local::simplify(f, level.cse());
+        if level.licm() {
+            round |= loops::body(f);
+        }
         if !round {
             break;
         }
@@ -110,9 +119,13 @@ mod tests {
     }
 
     fn run(body: Vec<Op>, locals: usize) -> Vec<Op> {
+        run_at(body, locals, Level::O1)
+    }
+
+    fn run_at(body: Vec<Op>, locals: usize, level: Level) -> Vec<Op> {
         let mut f = Function::new(vec![], vec![], vec![Type::I32; locals]);
         f.body = body;
-        optimize_function(&mut f, Level::O1);
+        optimize_function(&mut f, level);
         f.body
     }
 
@@ -210,7 +223,115 @@ mod tests {
                 vals: vec![read(1)],
             },
         ];
+
         let out = run(body, 2);
         assert!(out.contains(&set(1, i32c(7))), "{out:#?}");
+    }
+
+    fn bin(op: BinaryOp, lhs: Expr, rhs: Expr) -> Expr {
+        Expr::Binary {
+            op,
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+            ty: Type::I32,
+        }
+    }
+
+    fn invariant_loop(inv: Op) -> Vec<Op> {
+        vec![
+            set(0, i32c(0)),
+            Op::Jmp { target: 1 },
+            label(1),
+            Op::JmpIf {
+                cond: bin(BinaryOp::Ge, read(0), read(1)),
+                target: 2,
+            },
+            inv,
+            set(0, bin(BinaryOp::Add, read(0), i32c(1))),
+            Op::Jmp { target: 1 },
+            label(2),
+            Op::Return {
+                vals: vec![read(2)],
+            },
+        ]
+    }
+
+    fn at(out: &[Op], inside: fn(&Op) -> bool) -> usize {
+        out.iter().position(inside).unwrap()
+    }
+
+    fn is_inv(o: &Op) -> bool {
+        matches!(o, Op::LocalSet { idx: 2, .. })
+    }
+
+    fn is_header(o: &Op) -> bool {
+        matches!(o, Op::Label { id: 1, .. })
+    }
+
+    /// \`n * 4\` does not change inside the loop, so it is computed once in front
+    /// of it. \`i + 1\` does change and stays where it is.
+    #[test]
+    fn moves_an_invariant_computation_out_of_a_loop() {
+        let body = invariant_loop(set(2, bin(BinaryOp::Mul, read(1), i32c(4))));
+        let out = run_at(body, 3, Level::O2);
+        assert!(
+            at(&out, is_inv) < at(&out, is_header),
+            "still inside the loop: {out:#?}"
+        );
+        assert_eq!(out.iter().filter(|o| is_inv(o)).count(), 1);
+        let step = set(0, bin(BinaryOp::Add, read(0), i32c(1)));
+        assert!(out.contains(&step), "the loop lost its step: {out:#?}");
+    }
+
+    /// A loop that can run zero times keeps its work: the path that leaves
+    /// before the body ran never computed it, so moving it would add work and
+    /// traps to that path.
+    #[test]
+    fn keeps_the_work_of_a_loop_that_may_run_no_iterations() {
+        let body = vec![
+            set(0, i32c(0)),
+            Op::Jmp { target: 1 },
+            label(1),
+            Op::JmpIf {
+                cond: bin(BinaryOp::Ge, read(0), read(1)),
+                target: 3,
+            },
+            Op::Jmp { target: 4 },
+            label(4),
+            set(2, bin(BinaryOp::Mul, read(1), i32c(4))),
+            set(0, bin(BinaryOp::Add, read(0), i32c(1))),
+            Op::Jmp { target: 1 },
+            label(3),
+            Op::Return {
+                vals: vec![read(2)],
+            },
+        ];
+        let out = run_at(body, 3, Level::O2);
+        assert!(
+            at(&out, is_inv) > at(&out, is_header),
+            "hoisted out of a zero-trip loop: {out:#?}"
+        );
+    }
+
+    /// \`i + 1\` reads what the loop writes, so it is not invariant.
+    #[test]
+    fn keeps_a_computation_that_carries_across_iterations() {
+        let body = invariant_loop(set(2, bin(BinaryOp::Add, read(0), i32c(1))));
+        let out = run_at(body, 3, Level::O2);
+        assert!(
+            at(&out, is_inv) > at(&out, is_header),
+            "a loop-carried value moved: {out:#?}"
+        );
+    }
+
+    /// Nothing moves below O2.
+    #[test]
+    fn leaves_loops_alone_below_o2() {
+        let body = invariant_loop(set(2, bin(BinaryOp::Mul, read(1), i32c(4))));
+        let out = run_at(body, 3, Level::O1);
+        assert!(
+            at(&out, is_inv) > at(&out, is_header),
+            "O1 moved it: {out:#?}"
+        );
     }
 }

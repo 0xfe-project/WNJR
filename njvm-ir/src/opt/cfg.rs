@@ -11,15 +11,15 @@ use crate::collections::{vec, Vec};
 use crate::op::{LabelId, Op};
 
 /// One block of a flat body, as a range of the original statement list.
-struct Block {
-    label: Option<LabelId>,
+pub(crate) struct Block {
+    pub(crate) label: Option<LabelId>,
     /// Index of the label statement that opens the block.
-    label_op: Option<usize>,
-    start: usize,
-    end: usize,
+    pub(crate) label_op: Option<usize>,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
 }
 
-fn is_flat(ops: &[Op]) -> bool {
+pub(crate) fn is_flat(ops: &[Op]) -> bool {
     ops.iter().all(|o| {
         !matches!(
             o,
@@ -34,7 +34,7 @@ fn is_flat(ops: &[Op]) -> bool {
     })
 }
 
-fn split(ops: &[Op]) -> Vec<Block> {
+pub(crate) fn split(ops: &[Op]) -> Vec<Block> {
     let mut out = Vec::new();
     let mut label: Option<LabelId> = None;
     let mut label_op: Option<usize> = None;
@@ -63,7 +63,7 @@ fn split(ops: &[Op]) -> Vec<Block> {
     out
 }
 
-fn push_targets(o: &Op, out: &mut Vec<LabelId>) {
+pub(crate) fn push_targets(o: &Op, out: &mut Vec<LabelId>) {
     match o {
         Op::Jmp { target } => out.push(*target),
         Op::JmpIf { target, .. } => out.push(*target),
@@ -93,7 +93,7 @@ fn retarget(o: &mut Op, map: &dyn Fn(LabelId) -> LabelId) {
     }
 }
 
-fn ends_transfer(o: &Op) -> bool {
+pub(crate) fn ends_transfer(o: &Op) -> bool {
     matches!(
         o,
         Op::Jmp { .. }
@@ -102,6 +102,27 @@ fn ends_transfer(o: &Op) -> bool {
             | Op::BrTable { .. }
             | Op::GotoIndirect { .. }
     )
+}
+
+/// The blocks each block can go to, by index of `split`'s output.
+pub(crate) fn successors(ops: &[Op], blocks: &[Block]) -> Vec<Vec<usize>> {
+    let mut successors: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
+    for (i, b) in blocks.iter().enumerate() {
+        let mut out = Vec::new();
+        for o in ops[b.start..b.end].iter() {
+            push_targets(o, &mut out);
+        }
+        let falls_through = !matches!(ops.get(b.end.saturating_sub(1)), Some(o) if b.end > b.start && ends_transfer(o));
+        if falls_through && i + 1 < blocks.len() {
+            successors[i].push(i + 1);
+        }
+        for t in out.iter() {
+            if let Some(pos) = blocks.iter().position(|other| other.label == Some(*t)) {
+                successors[i].push(pos);
+            }
+        }
+    }
+    successors
 }
 
 /// Thread jumps through jump-only blocks, drop unreachable blocks, and remove a
@@ -125,7 +146,7 @@ pub(crate) fn simplify(ops: &mut Vec<Op>) -> bool {
             }
         }
     }
-    if false && !tramp.is_empty() {
+    if !tramp.is_empty() {
         let step = |l: LabelId| tramp.iter().find(|(from, _)| *from == l).map(|(_, to)| *to);
         let resolve = |start: LabelId| {
             let mut cur = start;
@@ -149,22 +170,7 @@ pub(crate) fn simplify(ops: &mut Vec<Op>) -> bool {
 
     // Which blocks can be entered at all.
     let snapshot = split(ops);
-    let mut successors: Vec<Vec<usize>> = vec![Vec::new(); snapshot.len()];
-    for (i, b) in snapshot.iter().enumerate() {
-        let mut out = Vec::new();
-        for o in ops[b.start..b.end].iter() {
-            push_targets(o, &mut out);
-        }
-        let falls_through = !matches!(ops.get(b.end.saturating_sub(1)), Some(o) if b.end > b.start && ends_transfer(o));
-        if falls_through && i + 1 < snapshot.len() {
-            successors[i].push(i + 1);
-        }
-        for t in out.iter() {
-            if let Some(pos) = snapshot.iter().position(|other| other.label == Some(*t)) {
-                successors[i].push(pos);
-            }
-        }
-    }
+    let successors = successors(ops, &snapshot);
     let mut reachable = vec![false; snapshot.len()];
     let mut stack = Vec::new();
     stack.push(0usize);
