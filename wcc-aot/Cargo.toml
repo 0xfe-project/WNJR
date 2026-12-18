@@ -1,0 +1,12 @@
+[package]
+name = "wcc-aot"
+version.workspace = true
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+njvm = { path = "../njvm" }
+njvm-ir = { path = "../njvm-ir" }
+njvm-io = { path = "../njvm-io" }
+codegen-core = { path = "../codegen-core" }
+aot-core = { path = "../aot-core" }

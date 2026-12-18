@@ -1,6 +1,8 @@
 #ifndef CHIBICC_H
 #define CHIBICC_H
 
+extern _Bool native_link;
+
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <ctype.h>

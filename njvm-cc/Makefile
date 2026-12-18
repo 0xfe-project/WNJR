@@ -19,6 +19,16 @@ test: wcc
 	cd $(CURDIR) && ./test/njvm-v2-codegen.sh
 
 clean:
-	rm -f $(OBJS) wcc
+	rm -f $(OBJS) wcc wcc-aot libaot_rt.a
 
 .PHONY: test clean
+
+.PHONY: native check-native
+native: wcc
+	$(MAKE) -C ../aot_rt
+	cargo build --manifest-path ../Cargo.toml -p wcc-aot --target-dir ../target
+	cp ../target/debug/wcc-aot wcc-aot
+	cp ../aot_rt/target/libaot_rt.a .
+
+check-native: native
+	bash test/native.sh

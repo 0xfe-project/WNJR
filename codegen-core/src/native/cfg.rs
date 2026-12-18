@@ -73,7 +73,7 @@ fn lower(f: &Function, level: crate::OptimizationLevel) -> Result<(Vec<Block>, u
     let mut labels = BTreeMap::new();
     let mut id = 0;
     let mut occupied = false;
-    for op in &f.body {
+    for op in body {
         if let Op::Label { id: l, .. } = op {
             if occupied {
                 id += 1;
@@ -96,7 +96,7 @@ fn lower(f: &Function, level: crate::OptimizationLevel) -> Result<(Vec<Block>, u
         peak: base,
     };
     let mut blocks = Vec::new();
-    for mut op in f.body.iter().cloned() {
+    for mut op in body.iter().cloned() {
         let next = b.current.id.0 + 1;
         let term = match op {
             Op::Label { id, .. } if labels[&id] == next => Term::Goto(edge(next)),
@@ -318,6 +318,10 @@ impl Emitter<'_> {
             for j in [0, 8] {
                 self.mem(false, Local, i as u32 * 16 + j, 11, 8, false)
             }
+        }
+        if let Some((idx, _)) = storage {
+            self.addr(slots);
+            self.mem(false, Local, local(idx)?, 11, 8, false);
         }
         let mut offsets = Vec::new();
         let mut fixes = Vec::new();

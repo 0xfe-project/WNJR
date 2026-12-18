@@ -1,0 +1,10 @@
+[package]
+name = "aot-core"
+version.workspace = true
+edition = "2021"
+rust-version = "1.94"
+description = "Linux ELF64 relocatable object writer for codegen-core"
+license = "Apache-2.0"
+
+[dependencies]
+codegen-core = { version = "0.9.3", path = "../codegen-core" }
