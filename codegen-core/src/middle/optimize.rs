@@ -14,6 +14,8 @@
 
 use crate::collections;
 
+use crate::middle::ssa_ir::core::{AliasClass, Effect};
+
 use crate::{
     middle::ssa_ir::ir::{
         SsaCallArgs, SsaCallOp, SsaCallOperandLoc, SsaInst, SsaOp, SsaOperand, SsaProgram,
@@ -48,7 +50,11 @@ fn local_cse(program: &mut SsaProgram, block_idx: usize) {
             continue;
         };
         let kind = &program.primitive_pool[pool_idx as usize];
-        if inst.result.is_none() || !is_cse_safe(kind) || primitive_op::stack_effect(kind).0 > 2 {
+        if inst.result.is_none()
+            || !is_cse_safe(kind)
+            || !Effect::for_primitive(kind).can_eliminate(AliasClass::Unknown)
+            || primitive_op::stack_effect(kind).0 > 2
+        {
             continue;
         }
         let key = (inst.op, inst.args[0], inst.args[1]);

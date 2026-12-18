@@ -1,6 +1,6 @@
 //! SSA-IR contract definitions.
 
-mod core;
+pub(crate) mod core;
 
 pub(crate) mod ir;
 pub(crate) mod target;

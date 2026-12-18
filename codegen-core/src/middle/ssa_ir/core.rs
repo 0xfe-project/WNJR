@@ -97,6 +97,87 @@ impl Effect {
             && !self.may_call
             && !other.may_call
     }
+    pub(crate) fn for_primitive(op: &crate::sir::primitive_op::PrimitiveOpKind) -> Self {
+        use crate::sir::primitive_op::PrimitiveOpKind as P;
+        match op {
+            P::I32Load { .. }
+            | P::I32Load8S { .. }
+            | P::I32Load8U { .. }
+            | P::I32Load16S { .. }
+            | P::I32Load16U { .. }
+            | P::I64Load { .. }
+            | P::I64Load8S { .. }
+            | P::I64Load8U { .. }
+            | P::I64Load16S { .. }
+            | P::I64Load16U { .. }
+            | P::I64Load32S { .. }
+            | P::I64Load32U { .. }
+            | P::F32Load { .. }
+            | P::F64Load { .. }
+            | P::V128Load { .. }
+            | P::SimdMemLoadV128 { .. }
+            | P::SimdMemLoadLaneV128 { .. } => Self::TRAPPING_READ,
+            P::I32Store { .. }
+            | P::I32Store8 { .. }
+            | P::I32Store16 { .. }
+            | P::I64Store { .. }
+            | P::I64Store8 { .. }
+            | P::I64Store16 { .. }
+            | P::I64Store32 { .. }
+            | P::F32Store { .. }
+            | P::F64Store { .. }
+            | P::V128Store { .. }
+            | P::SimdMemStoreLaneV128 { .. } => Self {
+                reads_memory: false,
+                writes_memory: true,
+                may_trap: true,
+                atomic: None,
+                may_call: false,
+            },
+            P::AtomicFence | P::Atomic { .. } => Self::atomic(AtomicOrder::SeqCst),
+            P::MemoryFill { .. }
+            | P::MemoryCopy { .. }
+            | P::MemoryInit { .. }
+            | P::MemoryGrow { .. } => Self {
+                reads_memory: true,
+                writes_memory: true,
+                may_trap: true,
+                atomic: None,
+                may_call: false,
+            },
+            P::I32DivS
+            | P::I32DivU
+            | P::I32RemS
+            | P::I32RemU
+            | P::I64DivS
+            | P::I64DivU
+            | P::I64RemS
+            | P::I64RemU
+            | P::I32TruncF32S
+            | P::I32TruncF32U
+            | P::I32TruncF64S
+            | P::I32TruncF64U
+            | P::I64TruncF32S
+            | P::I64TruncF32U
+            | P::I64TruncF64S
+            | P::I64TruncF64U => Self {
+                reads_memory: false,
+                writes_memory: false,
+                may_trap: true,
+                atomic: None,
+                may_call: false,
+            },
+            _ => Self::PURE,
+        }
+    }
+
+    pub(crate) const fn can_eliminate(self, alias: AliasClass) -> bool {
+        !self.may_trap
+            && !self.writes_memory
+            && !self.may_call
+            && self.atomic.is_none()
+            && (!self.reads_memory || matches!(alias, AliasClass::NoAlias))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
