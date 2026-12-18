@@ -1,7 +1,7 @@
 //! Optional runtime tiering policy and atomic entry-target primitive.
 use alloc::sync::Arc;
 use codegen_core::OptimizationLevel;
-use core::sync::atomic::{AtomicPtr, Ordering};
+use core::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TieredConfig {
     pub enabled: bool,
@@ -86,9 +86,114 @@ impl Default for CodeLease {
         Self::new()
     }
 }
+
+/// Profile counters gathered by explicit runtime probes. Sampling is opt-in; a
+/// disabled profile drops observations without allocating or starting workers.
+#[derive(Debug)]
+pub struct RuntimeProfile {
+    enabled: bool,
+    entries: AtomicU64,
+    loops: AtomicU64,
+    indirect_calls: AtomicU64,
+}
+impl RuntimeProfile {
+    pub const fn new(enabled: bool) -> Self {
+        Self {
+            enabled,
+            entries: AtomicU64::new(0),
+            loops: AtomicU64::new(0),
+            indirect_calls: AtomicU64::new(0),
+        }
+    }
+    pub fn record_entry(&self) {
+        if self.enabled {
+            self.entries.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    pub fn record_loop_backedge(&self) {
+        if self.enabled {
+            self.loops.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    pub fn record_indirect_call(&self) {
+        if self.enabled {
+            self.indirect_calls.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    pub fn snapshot(&self) -> ProfileSnapshot {
+        ProfileSnapshot {
+            function_entries: self.entries.load(Ordering::Relaxed),
+            loop_backedges: self.loops.load(Ordering::Relaxed),
+            indirect_calls: self.indirect_calls.load(Ordering::Relaxed),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProfileSnapshot {
+    pub function_entries: u64,
+    pub loop_backedges: u64,
+    pub indirect_calls: u64,
+}
+impl ProfileSnapshot {
+    pub fn hot_blocks(self, counts: &[u64]) -> alloc::vec::Vec<usize> {
+        let mut ranked: alloc::vec::Vec<(usize, u64)> =
+            counts.iter().copied().enumerate().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        ranked
+            .into_iter()
+            .filter(|(_, n)| *n > 0)
+            .map(|(i, _)| i)
+            .collect()
+    }
+}
+/// Apply a sampled block order before machine-code emission. Zero-count blocks
+/// retain their original order after the ranked hot blocks.
+pub fn hot_block_order(counts: &[u64]) -> alloc::vec::Vec<usize> {
+    let mut hot: alloc::vec::Vec<usize> = counts
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| **n > 0)
+        .map(|(i, _)| i)
+        .collect();
+    hot.sort_by(|a, b| counts[*b].cmp(&counts[*a]).then_with(|| a.cmp(b)));
+    hot.extend(
+        counts
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| **n == 0)
+            .map(|(i, _)| i),
+    );
+    hot
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn profile_sampling_and_layout_are_deterministic() {
+        let off = RuntimeProfile::new(false);
+        off.record_entry();
+        off.record_loop_backedge();
+        off.record_indirect_call();
+        assert_eq!(off.snapshot(), ProfileSnapshot::default());
+        let on = RuntimeProfile::new(true);
+        on.record_entry();
+        on.record_loop_backedge();
+        on.record_loop_backedge();
+        on.record_indirect_call();
+        assert_eq!(
+            on.snapshot(),
+            ProfileSnapshot {
+                function_entries: 1,
+                loop_backedges: 2,
+                indirect_calls: 1
+            }
+        );
+        assert_eq!(
+            hot_block_order(&[0, 8, 3, 0, 8]),
+            alloc::vec![1, 4, 2, 0, 3]
+        );
+    }
     #[test]
     fn defaults_disable_workers_and_sampler() {
         let c = TieredConfig::default();
