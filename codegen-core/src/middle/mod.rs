@@ -187,13 +187,13 @@ fn empty_program(semantic: &SemanticProgram, frame: FrameLayoutPlan) -> SsaProgr
             .local_types
             .iter()
             .copied()
-            .map(crate::middle::ssa_ir::core::Type::from_wasm)
+            .map(crate::middle::wasm_adapter::from_wasm)
             .collect(),
         result_types: semantic
             .result_types
             .iter()
             .copied()
-            .map(crate::middle::ssa_ir::core::Type::from_wasm)
+            .map(crate::middle::wasm_adapter::from_wasm)
             .collect(),
         cell_info: collections::vec![Default::default(); semantic.local_count as usize],
         block_entry_cached_cells: collections::Vec::new(),

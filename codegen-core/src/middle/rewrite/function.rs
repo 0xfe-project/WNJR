@@ -343,11 +343,11 @@ pub(crate) fn rewrite_function(
         let cell_info = collect_local_slot_info(&semantic);
         let cell_types: collections::Vec<_> = core::mem::take(&mut semantic.local_types)
             .into_iter()
-            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .map(super::super::wasm_adapter::from_wasm)
             .collect();
         let result_types: collections::Vec<_> = core::mem::take(&mut semantic.result_types)
             .into_iter()
-            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .map(super::super::wasm_adapter::from_wasm)
             .collect();
         drop(semantic);
         let cell_homes = (0..cell_types.len() as u16)
@@ -511,11 +511,11 @@ pub(crate) fn rewrite_function(
     let cell_info = collect_local_slot_info(&semantic);
     let cell_types: collections::Vec<_> = core::mem::take(&mut semantic.local_types)
         .into_iter()
-        .map(super::super::ssa_ir::core::Type::from_wasm)
+        .map(super::super::wasm_adapter::from_wasm)
         .collect();
     let result_types: collections::Vec<_> = core::mem::take(&mut semantic.result_types)
         .into_iter()
-        .map(super::super::ssa_ir::core::Type::from_wasm)
+        .map(super::super::wasm_adapter::from_wasm)
         .collect();
     drop(semantic);
 
@@ -539,7 +539,7 @@ pub(crate) fn rewrite_function(
         value_types: values
             .take_types()
             .into_iter()
-            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .map(super::super::wasm_adapter::from_wasm)
             .collect(),
         value_sink_cell: collections::Vec::new(),
         cell_homes,
@@ -1218,7 +1218,7 @@ fn lower_call_direct(
         result_types: result_types
             .iter()
             .copied()
-            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .map(super::super::wasm_adapter::from_wasm)
             .collect(),
     })?;
     match live_result {
@@ -1278,7 +1278,7 @@ fn lower_call_indirect(
         result_types: result_types
             .iter()
             .copied()
-            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .map(super::super::wasm_adapter::from_wasm)
             .collect(),
     })?;
     let live_result = live_scalar_call_result(config, results, result_types, values);
@@ -1327,7 +1327,7 @@ fn lower_call_ref(
         result_types: result_types
             .iter()
             .copied()
-            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .map(super::super::wasm_adapter::from_wasm)
             .collect(),
     })?;
     let live_result = live_scalar_call_result(config, results, result_types, values);
@@ -1480,7 +1480,7 @@ fn capture_call_args(
         let ty = state
             .type_at_stack_index(stack_index)
             .unwrap_or(ValueType::I64);
-        param_types.push(super::super::ssa_ir::core::Type::from_wasm(ty));
+        param_types.push(super::super::wasm_adapter::from_wasm(ty));
         if let Some(value) = state.value_at_stack_index(stack_index) {
             if stack_prefix_count == params {
                 stack_prefix_count = param_index;
@@ -1488,7 +1488,7 @@ fn capture_call_args(
             live_suffix.push(SsaCallLiveArg {
                 param_index,
                 value,
-                ty: super::super::ssa_ir::core::Type::from_wasm(ty),
+                ty: super::super::wasm_adapter::from_wasm(ty),
                 frame_slot: slot,
             });
         } else if !live_suffix.is_empty() {
@@ -1515,7 +1515,7 @@ fn capture_operand_loc(
         if let Some(value) = state.value_at_stack_index(stack_index) {
             SsaCallOperandLoc::Live {
                 value,
-                ty: super::super::ssa_ir::core::Type::from_wasm(
+                ty: super::super::wasm_adapter::from_wasm(
                     state
                         .type_at_stack_index(stack_index)
                         .unwrap_or(ValueType::I64),
@@ -2938,13 +2938,13 @@ fn return_scalar_or_frame(
     let result = if let Some(value) = state.value_at_stack_index(stack_index) {
         SsaScalarResultLoc::Live {
             value,
-            ty: super::super::ssa_ir::core::Type::from_wasm(ty),
+            ty: super::super::wasm_adapter::from_wasm(ty),
             slot,
         }
     } else {
         SsaScalarResultLoc::Stack {
             slot,
-            ty: super::super::ssa_ir::core::Type::from_wasm(ty),
+            ty: super::super::wasm_adapter::from_wasm(ty),
         }
     };
     Ok(SsaTerminator::ReturnScalar { result, results })

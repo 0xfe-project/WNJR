@@ -976,7 +976,7 @@ fn try_eval(kind: &PrimitiveOpKind, args: &[u64]) -> Option<(u64, PrimitiveOpKin
         _ => return None,
     };
 
-    let const_primitive = match crate::middle::ssa_ir::core::Type::from_wasm(result_ty) {
+    let const_primitive = match crate::middle::wasm_adapter::from_wasm(result_ty) {
         crate::middle::ssa_ir::core::Type::I32 => P::I32Const { value: bits as u32 },
         crate::middle::ssa_ir::core::Type::I64 => P::I64Const { value: bits },
         crate::middle::ssa_ir::core::Type::F32 => P::F32Const { value: bits as u32 },

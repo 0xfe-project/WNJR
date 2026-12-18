@@ -3505,7 +3505,7 @@ fn direct_local_call_publishes_dirty_ref_cache_even_in_preserved_reg() {
     let caller = {
         let mut caller = SsaProgram::default();
         caller.entry = SsaTarget(0);
-        caller.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::from_wasm(
+        caller.cell_types = collections::vec![crate::middle::wasm_adapter::from_wasm(
             crate::value_type::ValueType::funcref()
         )];
         caller.cell_info = collections::vec![CellInfo {
@@ -3513,7 +3513,7 @@ fn direct_local_call_publishes_dirty_ref_cache_even_in_preserved_reg() {
             reads_before_write: false,
         }];
         caller.block_entry_cached_cells = collections::vec![];
-        caller.value_types = collections::vec![crate::middle::ssa_ir::core::Type::from_wasm(
+        caller.value_types = collections::vec![crate::middle::wasm_adapter::from_wasm(
             crate::value_type::ValueType::funcref()
         )];
         caller.value_sink_cell = collections::vec![];
@@ -4449,7 +4449,7 @@ fn preserved_call_keeps_carried_cache_live_across_edge() {
         ssa.entry = SsaTarget(0);
         ssa.cell_types = collections::vec![
             crate::middle::ssa_ir::core::Type::I32,
-            crate::middle::ssa_ir::core::Type::from_wasm(crate::value_type::ValueType::funcref())
+            crate::middle::wasm_adapter::from_wasm(crate::value_type::ValueType::funcref())
         ];
         ssa.cell_info = collections::vec![
             CellInfo {
@@ -4464,7 +4464,7 @@ fn preserved_call_keeps_carried_cache_live_across_edge() {
         ssa.block_entry_cached_cells =
             collections::vec![collections::vec![slot0], collections::vec![slot0]];
         ssa.value_types = collections::vec![
-            crate::middle::ssa_ir::core::Type::from_wasm(crate::value_type::ValueType::funcref()),
+            crate::middle::wasm_adapter::from_wasm(crate::value_type::ValueType::funcref()),
             crate::middle::ssa_ir::core::Type::I32
         ];
         ssa.value_sink_cell = collections::vec![];
