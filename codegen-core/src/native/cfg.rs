@@ -69,7 +69,11 @@ fn ends(op: &Op) -> bool {
             | Op::Unreachable
     )
 }
-fn lower(f: &Function, level: crate::OptimizationLevel) -> Result<(Vec<Block>, u32)> {
+fn lower(
+    f: &Function,
+    body: &[Op],
+    level: crate::OptimizationLevel,
+) -> Result<(Vec<Block>, u32)> {
     let mut labels = BTreeMap::new();
     let mut id = 0;
     let mut occupied = false;
@@ -282,7 +286,26 @@ impl Emitter<'_> {
         level: crate::OptimizationLevel,
     ) -> Result<()> {
         self.level = level;
-        let (blocks, frame) = lower(f, level)?;
+        // A leading address of the reserved wcc frame denotes per-call storage,
+        // never a process-global object. Keep space above the SSA spill slots.
+        let mut body = f.body.as_slice();
+        let mut storage = None;
+        if let Some(Op::LocalSet {
+            idx,
+            val: Expr::ExternGlobalAddr(id),
+        }) = body.first()
+        {
+            let g = &self.module.extern_globals[*id as usize];
+            if g.name == format!("__wcc_frame_{}", g.size) {
+                if g.size > 1 << 20 || g.size % 16 != 0 {
+                    return Err(bad("invalid native frame"));
+                }
+                storage = Some((*idx, g.size));
+                body = &body[1..];
+            }
+        }
+        let (blocks, slots) = lower(f, body, level)?;
+        let frame = slots + storage.map_or(0, |(_, n)| n);
         let sig = signature(f);
         let plan = classify(t.abi, &[], &sig)?;
         self.enter();

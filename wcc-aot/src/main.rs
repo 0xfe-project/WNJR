@@ -7,11 +7,28 @@ use std::{
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+/// The optimization level named by NJVM_OPT_LEVEL, O0 when unset.
+fn level_from_env() -> njvm::OptimizationLevel {
+    match std::env::var("NJVM_OPT_LEVEL").unwrap_or_default().trim() {
+        "1" => njvm::OptimizationLevel::O1,
+        "2" => njvm::OptimizationLevel::O2,
+        "3" => njvm::OptimizationLevel::O3,
+        _ => njvm::OptimizationLevel::O0,
+    }
+}
+
 fn prepare(m: &mut Module) -> Result<Vec<u8>> {
     // In native mode wcc records the static extent in the unused stack global.
-    let [g] = m.globals.as_slice() else {
-        return Err("expected wcc stack global".into());
+    // A 64-bit target carries a second, immutable global holding the image base
+    // (0 for a linked executable); it is never read here and is dropped below.
+    let (g, extra) = match m.globals.as_slice() {
+        [g] => (g, None),
+        [g, base] => (g, Some(*base)),
+        _ => return Err("expected wcc stack global".into()),
     };
+    if extra.is_some_and(|b| b.ty.mutable) {
+        return Err("unexpected mutable second global".into());
+    }
     let InitExpr::Const(ConstVal::I64(size)) = g.init else {
         return Err("expected LP64 stack".into());
     };
@@ -124,7 +141,8 @@ fn compile(input: &[u8]) -> Result<Vec<u8>> {
         "aarch64" => TargetSpec::linux_arm64_native(),
         _ => return Err("unsupported host".into()),
     };
-    let mut obj = njvm::compile(target, &m).map_err(|e| format!("{e:?}"))?;
+    let mut obj = njvm::compile_with_optimization(target, &m, level_from_env())
+        .map_err(|e| format!("{e:?}"))?;
     // Use ordinary local labels for non-exported C functions.
     for sym in &mut obj.symbols {
         if sym.linkage == SymbolLinkage::Local {

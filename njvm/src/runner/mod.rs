@@ -42,7 +42,13 @@ pub fn run() -> Result<i32, String> {
     m = njvm_ir::lower_module(&m).map_err(|e| format!("{e:?}"))?;
     njvm_ir::verify_module(&m).map_err(|e| format!("{e:?}"))?;
     let _image = image::prepare(&mut m)?;
-    let obj = njvm::compile(target, &m).map_err(|e| format!("{e:?}"))?;
+    let level = match std::env::var("NJVM_OPT_LEVEL").unwrap_or_default().trim() {
+        "1" => njvm::OptimizationLevel::O1,
+        "2" => njvm::OptimizationLevel::O2,
+        "3" => njvm::OptimizationLevel::O3,
+        _ => njvm::OptimizationLevel::O0,
+    };
+    let obj = njvm::compile_with_optimization(target, &m, level).map_err(|e| format!("{e:?}"))?;
     let host = jit_core::dlsym::HostProcess::open().ok_or("dlopen(NULL) failed")?;
     let code = link::load(&obj, &host)?;
     let offset = obj.symbols[main].offset as usize;

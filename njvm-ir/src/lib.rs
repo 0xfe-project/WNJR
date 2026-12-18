@@ -14,6 +14,7 @@ pub mod computed_goto;
 pub mod expr;
 pub mod module;
 pub mod op;
+pub mod opt;
 pub mod setjmp;
 pub mod types;
 pub mod verify;

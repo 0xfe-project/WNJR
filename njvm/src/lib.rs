@@ -63,5 +63,13 @@ pub fn compile_with_optimization(
             }
         }
     }
+    let opt_level = match level {
+        OptimizationLevel::O0 => njvm_ir::opt::Level::O0,
+        OptimizationLevel::O1 => njvm_ir::opt::Level::O1,
+        OptimizationLevel::O2 => njvm_ir::opt::Level::O2,
+        OptimizationLevel::O3 => njvm_ir::opt::Level::O3,
+    };
+    njvm_ir::opt::optimize_module(&mut m, opt_level);
     native::compile_module_with_optimization(target, &m, level)
 }
+
