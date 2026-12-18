@@ -16,6 +16,7 @@
 
 pub mod cfg;
 pub mod fold;
+pub mod inline;
 pub mod local;
 pub mod loops;
 
@@ -50,6 +51,11 @@ impl Level {
     fn licm(self) -> bool {
         self >= Level::O2
     }
+
+    /// Copy small leaf functions into their callers.
+    fn inline(self) -> bool {
+        self >= Level::O2
+    }
 }
 
 /// Optimize every function of a module in place.
@@ -58,6 +64,9 @@ pub fn optimize_module(m: &mut Module, level: Level) -> bool {
         return false;
     }
     let mut changed = false;
+    if level.inline() {
+        changed |= inline::module(m);
+    }
     for f in m.functions.iter_mut() {
         changed |= optimize_function(f, level);
     }
@@ -333,5 +342,138 @@ mod tests {
             at(&out, is_inv) > at(&out, is_header),
             "O1 moved it: {out:#?}"
         );
+    }
+
+    fn module_of(functions: Vec<Function>) -> Module {
+        let mut m = Module::default();
+        m.functions = functions;
+        m
+    }
+
+    fn leaf(result: Expr) -> Function {
+        // locals: 0 = parameter, 1 = result
+        let mut f = Function::new(vec![Type::I32], vec![Type::I32], vec![Type::I32]);
+        f.body = vec![
+            Op::LocalSet {
+                idx: 1,
+                val: result,
+            },
+            Op::Return {
+                vals: vec![read(1)],
+            },
+        ];
+        f
+    }
+
+    /// A call to a small leaf function becomes its body.
+    #[test]
+    fn inlines_a_small_leaf_function() {
+        let callee = leaf(bin(BinaryOp::Mul, read(0), read(0)));
+        let mut main = Function::new(vec![], vec![Type::I32], vec![Type::I32, Type::I32]);
+        main.body = vec![
+            Op::LocalSet {
+                idx: 1,
+                val: Expr::Call {
+                    func_idx: 0,
+                    args: vec![i32c(5)],
+                },
+            },
+            Op::Return {
+                vals: vec![read(1)],
+            },
+        ];
+        let mut m = module_of(vec![callee, main]);
+        assert!(inline::module(&mut m));
+        let body = &m.functions[1].body;
+        assert!(
+            !body.iter().any(|o| matches!(
+                o,
+                Op::LocalSet {
+                    val: Expr::Call { .. },
+                    ..
+                }
+            )),
+            "the call is still there: {body:#?}"
+        );
+        // The result lands in local 1 of the caller, and the multiply is now
+        // computed from the copy of the parameter.
+        assert!(body
+            .iter()
+            .any(|o| matches!(o, Op::LocalSet { idx: 2, .. })));
+        assert!(body
+            .iter()
+            .any(|o| matches!(o, Op::LocalSet { idx: 1, .. })));
+        assert!(
+            m.functions[1].locals.len() >= 3,
+            "slice of locals: {:?}",
+            m.functions[1].locals
+        );
+    }
+
+    /// A callee that calls anything is left as a call: copying it could not
+    /// recurse, but its own calls would multiply.
+    #[test]
+    fn keeps_a_call_to_a_function_that_calls() {
+        let mut callee = leaf(bin(BinaryOp::Mul, read(0), read(0)));
+        callee.body.insert(
+            0,
+            Op::Call {
+                func_idx: 7,
+                args: vec![],
+            },
+        );
+        let mut main = Function::new(vec![], vec![Type::I32], vec![Type::I32]);
+        main.body = vec![Op::LocalSet {
+            idx: 0,
+            val: Expr::Call {
+                func_idx: 0,
+                args: vec![i32c(5)],
+            },
+        }];
+        let mut m = module_of(vec![callee, main]);
+        assert!(!inline::module(&mut m));
+        assert!(matches!(
+            &m.functions[1].body[0],
+            Op::LocalSet {
+                val: Expr::Call { .. },
+                ..
+            }
+        ));
+    }
+
+    /// A function with nothing to inline keeps its body: the pass must not
+    /// hand back an emptied function.
+    #[test]
+    fn keeps_the_body_of_a_function_it_does_not_touch() {
+        let callee = leaf(bin(BinaryOp::Mul, read(0), read(0)));
+        let mut other = Function::new(vec![], vec![Type::I32], vec![Type::I32]);
+        other.body = vec![
+            set(0, i32c(3)),
+            Op::Return {
+                vals: vec![read(0)],
+            },
+        ];
+        let mut m = module_of(vec![callee, other]);
+        assert!(!inline::module(&mut m));
+        assert_eq!(m.functions[1].body.len(), 2, "{:#?}", m.functions[1].body);
+    }
+
+    /// A long callee stays a call.
+    #[test]
+    fn keeps_a_call_to_a_long_function() {
+        let mut callee = leaf(read(0));
+        for _ in 0..20 {
+            callee.body.insert(0, set(1, read(0)));
+        }
+        let mut main = Function::new(vec![], vec![Type::I32], vec![Type::I32]);
+        main.body = vec![Op::LocalSet {
+            idx: 0,
+            val: Expr::Call {
+                func_idx: 0,
+                args: vec![i32c(5)],
+            },
+        }];
+        let mut m = module_of(vec![callee, main]);
+        assert!(!inline::module(&mut m));
     }
 }

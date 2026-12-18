@@ -663,6 +663,12 @@ pub fn visit_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     walk_expr(e, f);
 }
 
+/// Visit an expression and every expression inside it, mutably, in evaluation
+/// order: the visitor sees a node before the nodes it contains.
+pub fn visit_expr_mut(e: &mut Expr, f: &mut dyn FnMut(&mut Expr)) {
+    walk_expr_mut(e, f);
+}
+
 impl Expr {
     /// Visit immediate operands in evaluation order, without descending into them.
     pub fn visit_operands_mut(&mut self, f: &mut dyn FnMut(&mut Expr)) {
