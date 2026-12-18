@@ -5,35 +5,7 @@
 //! - call scratch sits after locals
 //! - deep stack / call payloads live in operand slots after call scratch
 
-/// Explicit `fp[...]` frame-relative slot selected during preparation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
-pub struct FrameSlot(pub u16);
-
-impl FrameSlot {
-    #[inline]
-    pub const fn advance(self, slots: u16) -> Self {
-        Self(self.0 + slots)
-    }
-}
-
-/// Explicit contiguous `fp[...]` frame-relative range.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FrameSpan {
-    pub start: FrameSlot,
-    pub count: u16,
-}
-
-impl FrameSpan {
-    #[inline]
-    pub const fn new(start: FrameSlot, count: u16) -> Self {
-        Self { start, count }
-    }
-
-    #[inline]
-    pub const fn end(self) -> FrameSlot {
-        self.start.advance(self.count)
-    }
-}
+pub(crate) use crate::middle::wasm_adapter::frame::{FrameSlot, FrameSpan};
 
 /// Canonical frame layout for one function.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

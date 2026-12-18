@@ -6,23 +6,21 @@ use crate::simd_op::OpcodeFD;
 
 use crate::{
     error::WasmError,
-    
-        machine::machine_ir::{
-            MachineBlockId, MachineBranchCond, MachineEdge, MachineFloatWidth, MachineInst,
-            MachineInstKind, MachineIntWidth, MachineLoadExtension, MachineMemWidth, MachineReg,
-            MachineRegOwner, MachineResultSrc, MachineReturnAbi, MachineReturnValue,
-            MachineStorageType, MachineTerminator, MachineTrapKind, MachineValue,
+    machine::machine_ir::{
+        MachineBlockId, MachineBranchCond, MachineEdge, MachineFloatWidth, MachineInst,
+        MachineInstKind, MachineIntWidth, MachineLoadExtension, MachineMemWidth, MachineReg,
+        MachineRegOwner, MachineResultSrc, MachineReturnAbi, MachineReturnValue,
+        MachineStorageType, MachineTerminator, MachineTrapKind, MachineValue,
+    },
+    middle::{
+        cell::CellId,
+        frame::FrameSlot,
+        ssa_ir::ir::{
+            DecodedOperand, SsaEdge, SsaInst, SsaInstView, SsaOp, SsaOperand, SsaScalarResultLoc,
+            SsaTerminator, SsaValue,
         },
-        middle::{
-            cell::CellId,
-            frame::FrameSlot,
-            ssa_ir::ir::{
-                DecodedOperand, SsaEdge, SsaInst, SsaInstView, SsaOp, SsaOperand,
-                SsaScalarResultLoc, SsaTerminator, SsaValue,
-            },
-        },
-        sir::primitive_op::PrimitiveOpKind,
-    
+    },
+    sir::primitive_op::PrimitiveOpKind,
 };
 
 use super::{
@@ -330,45 +328,45 @@ impl<'a> BlockLowerContext<'a> {
         // each arm without fighting the view borrow (`SsaInstView` for `Call`
         // and `Value` borrows both `&SsaProgram` and `&SsaBlock`).
         match inst.op {
-            SsaOp::CELL_GET_SLOT => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT => {
                 let cell = CellId(inst.meta);
                 let dst = inst.result;
                 self.lower_cell_get_slot(cell, dst)?;
             }
-            SsaOp::CELL_GET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE => {
                 let cell = CellId(inst.meta);
                 let dst = inst.result;
                 self.lower_cell_get_cache(cell, dst)?;
             }
-            SsaOp::CELL_SET_SLOT => {
+            crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT => {
                 let cell = CellId(inst.meta);
                 let src = inst.args[0]
                     .as_value()
                     .expect("CellSetSlot src must be a Value");
                 self.lower_cell_set_slot(cell, src)?;
             }
-            SsaOp::CELL_SET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                 let cell = CellId(inst.meta);
                 let src = inst.args[0]
                     .as_value()
                     .expect("CellSetCache src must be a Value");
                 self.lower_cell_set_cache(cell, src)?;
             }
-            SsaOp::CELL_ENSURE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE => {
                 let cell = CellId(inst.meta);
                 self.lower_cell_ensure_cache(cell)?;
             }
-            SsaOp::CELL_RESERVE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE => {
                 let cell = CellId(inst.meta);
                 self.lower_cell_reserve_cache(cell)?;
             }
-            SsaOp::CELL_DROP_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => {
                 let cell = CellId(inst.meta);
                 if let Some(index) = self.cached_cell_index(cell) {
                     self.emit_drop_cached_cell(index)?;
                 }
             }
-            SsaOp::FILL => {
+            crate::middle::wasm_adapter::stack_op::FILL => {
                 let slot = FrameSlot(inst.meta);
                 let dst = inst.result;
                 let ty = lir_value_storage_type(self.program(), dst);
@@ -395,7 +393,7 @@ impl<'a> BlockLowerContext<'a> {
                     },
                 });
             }
-            SsaOp::SPILL => {
+            crate::middle::wasm_adapter::stack_op::SPILL => {
                 let slot = FrameSlot(inst.meta);
                 let src = inst.args[0].as_value().expect("Spill src must be a Value");
                 let ty = lir_value_storage_type(self.program(), src);

@@ -180,13 +180,16 @@ fn call_barrier_rebuilds_local_access_after_flush() {
     let post_call_get = ops
         .iter()
         .find(|inst| {
-            matches!(inst.op, SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE)
-                && CellId(inst.meta) == slot0
+            matches!(
+                inst.op,
+                crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+                    | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+            ) && CellId(inst.meta) == slot0
         })
         .expect("expected one local.get after the call");
 
     assert!(
-        post_call_get.op == SsaOp::CELL_GET_SLOT,
+        post_call_get.op == crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT,
         "a one-shot local.get after a call should stay slot-based when the public set does not keep that local resident"
     );
 }
@@ -224,7 +227,7 @@ fn hot_repeated_local_can_stay_public_across_call() {
         first_local_get_for(&prepared.ssa, slot0).expect("expected one local.get after the call");
 
     assert!(
-        first_get.op == SsaOp::CELL_GET_CACHE,
+        first_get.op == crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE,
         "repeated post-call uses should still be allowed to use the public cache form"
     );
 }

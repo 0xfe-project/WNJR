@@ -185,13 +185,13 @@ fn fill_identity_cell_homes(ssa: &mut SsaProgram) {
         for inst in &block.ops {
             let is_cell_op = matches!(
                 inst.op,
-                SsaOp::CELL_GET_SLOT
-                    | SsaOp::CELL_GET_CACHE
-                    | SsaOp::CELL_SET_SLOT
-                    | SsaOp::CELL_SET_CACHE
-                    | SsaOp::CELL_ENSURE_CACHE
-                    | SsaOp::CELL_RESERVE_CACHE
-                    | SsaOp::CELL_DROP_CACHE
+                crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+                    | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+                    | crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+                    | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+                    | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+                    | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
+                    | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE
             );
             if is_cell_op {
                 home_count = home_count.max(inst.meta + 1);

@@ -190,20 +190,28 @@ pub(super) fn all_inst_kinds(program: &SsaProgram) -> collections::Vec<&SsaInst>
 
 pub(super) fn first_local_get_for(program: &SsaProgram, slot: CellId) -> Option<&SsaInst> {
     all_insts(program).into_iter().find(|inst| {
-        matches!(inst.op, SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE) && CellId(inst.meta) == slot
+        matches!(
+            inst.op,
+            crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+                | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+        ) && CellId(inst.meta) == slot
     })
 }
 
 pub(super) fn contains_ensure_cache(program: &SsaProgram, slot: CellId) -> bool {
-    all_insts(program)
-        .into_iter()
-        .any(|inst| inst.op == SsaOp::CELL_ENSURE_CACHE && CellId(inst.meta) == slot)
+    all_insts(program).into_iter().any(|inst| {
+        inst.op == crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+            && CellId(inst.meta) == slot
+    })
 }
 
 pub(super) fn count_ensure_cache(program: &SsaProgram, slot: CellId) -> usize {
     all_insts(program)
         .into_iter()
-        .filter(|inst| inst.op == SsaOp::CELL_ENSURE_CACHE && CellId(inst.meta) == slot)
+        .filter(|inst| {
+            inst.op == crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+                && CellId(inst.meta) == slot
+        })
         .count()
 }
 
@@ -225,9 +233,9 @@ pub(super) fn incoming_cache_repair_blocks(
                 && block.ops.iter().all(|inst| {
                     matches!(
                         inst.op,
-                        SsaOp::CELL_DROP_CACHE
-                            | SsaOp::CELL_ENSURE_CACHE
-                            | SsaOp::CELL_RESERVE_CACHE
+                        crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE
+                            | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+                            | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
                     )
                 })
         })

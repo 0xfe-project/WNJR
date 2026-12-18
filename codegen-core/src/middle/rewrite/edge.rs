@@ -564,8 +564,14 @@ mod tests {
                 .map(|inst| (inst.op, CellId(inst.meta)))
                 .collect::<collections::Vec<_>>(),
             collections::vec![
-                (SsaOp::CELL_DROP_CACHE, slot1),
-                (SsaOp::CELL_ENSURE_CACHE, slot0)
+                (
+                    crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE,
+                    slot1
+                ),
+                (
+                    crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE,
+                    slot0
+                )
             ]
         );
         assert!(matches!(

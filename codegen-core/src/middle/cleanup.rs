@@ -78,15 +78,15 @@ fn fold_block_params_sourced_from_cached_cells(program: &mut SsaProgram) -> bool
         for inst in block.ops.iter().rev() {
             let cell = inst.meta as usize;
             match inst.op {
-                SsaOp::CELL_SET_SLOT
-                | SsaOp::CELL_SET_CACHE
-                | SsaOp::CELL_RESERVE_CACHE
-                | SsaOp::CELL_DROP_CACHE => {
+                crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+                | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+                | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
+                | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => {
                     if let Some(changed) = changed_in.get_mut(cell) {
                         *changed = stamp;
                     }
                 }
-                SsaOp::CELL_GET_CACHE
+                crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
                     if inst.result.is_some() && changed_in.get(cell) != Some(&stamp) =>
                 {
                     if let Some(slot) = cache_get_cell.get_mut(inst.result.0 as usize) {
@@ -246,16 +246,16 @@ struct CacheRunState {
 impl CacheRunState {
     fn apply(&mut self, op: SsaOp) {
         match op {
-            SsaOp::CELL_DROP_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => {
                 self.needs_drop = true;
                 self.present = None;
             }
-            SsaOp::CELL_RESERVE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE => {
                 if self.present != Some(CachePresence::Ensured) {
                     self.present = Some(CachePresence::Reserved);
                 }
             }
-            SsaOp::CELL_ENSURE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE => {
                 self.present = Some(CachePresence::Ensured);
             }
             _ => {}
@@ -355,14 +355,18 @@ fn flush_cache_run(
 fn is_cache_only_op(op: SsaOp) -> bool {
     matches!(
         op,
-        SsaOp::CELL_ENSURE_CACHE | SsaOp::CELL_RESERVE_CACHE | SsaOp::CELL_DROP_CACHE
+        crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE
     )
 }
 
 #[inline]
 fn cache_run_slot(inst: &SsaInst) -> Option<super::cell::CellId> {
     match inst.op {
-        SsaOp::CELL_ENSURE_CACHE | SsaOp::CELL_RESERVE_CACHE | SsaOp::CELL_DROP_CACHE => {
+        crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+        | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
+        | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => {
             Some(super::cell::CellId(inst.meta))
         }
         _ => None,
@@ -828,15 +832,17 @@ fn substitute_inst(
     }
 
     match inst.op {
-        SsaOp::SPILL | SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE => {
+        crate::middle::wasm_adapter::stack_op::SPILL
+        | crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+        | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
             inst.args[0] = substitute_operand(inst.args[0], subst);
         }
-        SsaOp::FILL
-        | SsaOp::CELL_GET_SLOT
-        | SsaOp::CELL_GET_CACHE
-        | SsaOp::CELL_ENSURE_CACHE
-        | SsaOp::CELL_RESERVE_CACHE
-        | SsaOp::CELL_DROP_CACHE
+        crate::middle::wasm_adapter::stack_op::FILL
+        | crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+        | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+        | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+        | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
+        | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE
         | SsaOp::CALL => {}
         _ => {}
     }
@@ -1290,7 +1296,10 @@ mod tests {
                 .iter()
                 .map(|inst| inst.op)
                 .collect::<collections::Vec<_>>(),
-            collections::vec![SsaOp::CELL_DROP_CACHE, SsaOp::CELL_ENSURE_CACHE]
+            collections::vec![
+                crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE,
+                crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+            ]
         );
         assert!(simplified.iter().all(|inst| inst.meta == 0));
     }
@@ -1369,7 +1378,10 @@ mod tests {
         assert!(fold_block_params_sourced_from_cached_cells(&mut program));
         let loop_block = &program.blocks[1];
         assert!(loop_block.params.is_empty());
-        assert_eq!(loop_block.ops[0].op, SsaOp::CELL_GET_CACHE);
+        assert_eq!(
+            loop_block.ops[0].op,
+            crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+        );
         assert_eq!(loop_block.ops[0].meta, 0);
         assert_eq!(loop_block.ops[0].result, param);
         assert!(matches!(
@@ -1631,7 +1643,10 @@ mod tests {
         assert_eq!(program.blocks.len(), 1);
         assert_eq!(program.blocks[0].ops.len(), 2);
         let set_cache = &program.blocks[0].ops[1];
-        assert_eq!(set_cache.op, SsaOp::CELL_SET_CACHE);
+        assert_eq!(
+            set_cache.op,
+            crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+        );
         assert_eq!(set_cache.args[0].as_value(), Some(SsaValue(0)));
         assert!(matches!(
             program.blocks[0].terminator,

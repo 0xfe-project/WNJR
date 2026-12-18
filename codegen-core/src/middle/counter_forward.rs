@@ -230,10 +230,12 @@ fn collect_block_rewrites(
 
     for (op_index, inst) in block.ops.iter().enumerate() {
         match inst.op {
-            SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE => {
                 facts.insert(inst.result, ValueFact::GetLocal(CellId(inst.meta)));
             }
-            SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                 let slot = CellId(inst.meta);
                 // A reassigned root/base invalidates address facts derived
                 // from it and any open window rooted at it.
@@ -525,7 +527,11 @@ fn load_guard(
 ) -> Option<LoadGuard> {
     let loaded = block.ops[load_index].result;
     let set = block.ops.get(load_index + 1)?;
-    if !matches!(set.op, SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE) {
+    if !matches!(
+        set.op,
+        crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+    ) {
         return None;
     }
     if set.args[0].as_value() != Some(loaded) {
@@ -540,12 +546,14 @@ fn load_guard(
     let mut counter_reads: collections::Vec<SsaValue> = collections::vec![loaded];
     for inst in &block.ops[load_index + 2..] {
         match inst.op {
-            SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE => {
                 if CellId(inst.meta) == counter {
                     counter_reads.push(inst.result);
                 }
             }
-            SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                 if CellId(inst.meta) == counter {
                     return None;
                 }
@@ -600,8 +608,11 @@ fn local_root_delta(
     let mut root_sets = 0usize;
     for (bi, block) in program.blocks.iter().enumerate() {
         for inst in &block.ops {
-            if matches!(inst.op, SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE)
-                && CellId(inst.meta) == root
+            if matches!(
+                inst.op,
+                crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+                    | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+            ) && CellId(inst.meta) == root
             {
                 root_sets += 1;
                 if root_sets > 1 || bi != entry {
@@ -758,8 +769,11 @@ fn guarded_memloc_load_assignment(
             .rev()
             .find(|inst| inst.result == base)
             .is_some_and(|inst| {
-                matches!(inst.op, SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE)
-                    && CellId(inst.meta) == root
+                matches!(
+                    inst.op,
+                    crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+                        | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+                ) && CellId(inst.meta) == root
             })
     });
     if !base_ok {
@@ -782,12 +796,14 @@ fn guarded_memloc_load_assignment(
     };
     for (op_index, inst) in else_block.ops.iter().enumerate() {
         match inst.op {
-            SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE => {
                 if CellId(inst.meta) == counter {
                     return false;
                 }
             }
-            SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                 if CellId(inst.meta) == counter {
                     return same_block_const(program, else_block, op_index, inst.args[0])
                         .is_some_and(|value| value < bound);
@@ -811,7 +827,11 @@ fn single_local_set_use(
     let mut set_index: Option<usize> = None;
     for (offset, inst) in block.ops[load_index + 1..].iter().enumerate() {
         let abs_index = load_index + 1 + offset;
-        let is_local_set = matches!(inst.op, SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE);
+        let is_local_set = matches!(
+            inst.op,
+            crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+                | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+        );
         for arg in inst.args.iter() {
             if arg.as_value() == Some(loaded) {
                 if !is_local_set || set_index.is_some() {
@@ -881,7 +901,11 @@ fn increment_recipe(
                     .iter()
                     .rev()
                     .find(|inst| inst.result == value)?;
-                if !matches!(get.op, SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE) {
+                if !matches!(
+                    get.op,
+                    crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+                        | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+                ) {
                     return None;
                 }
                 if slot_and_op.is_some() {
@@ -904,8 +928,11 @@ fn increment_recipe(
     // `slot` must not be reassigned between the get and the load.
     let _ = facts;
     for inst in &block.ops[add_index..load_index] {
-        if matches!(inst.op, SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE)
-            && CellId(inst.meta) == slot
+        if matches!(
+            inst.op,
+            crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+                | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+        ) && CellId(inst.meta) == slot
         {
             return None;
         }
@@ -957,10 +984,12 @@ fn slot_reaching_defs(program: &SsaProgram, slot: CellId) -> Option<SlotDefs> {
         let mut facts = ValueFacts::default();
         for (op_index, inst) in block.ops.iter().enumerate() {
             match inst.op {
-                SsaOp::CELL_GET_SLOT | SsaOp::CELL_GET_CACHE => {
+                crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+                | crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE => {
                     facts.insert(inst.result, ValueFact::GetLocal(CellId(inst.meta)));
                 }
-                SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE => {
+                crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+                | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                     let set_slot = CellId(inst.meta);
                     if set_slot == slot {
                         let fact = match operand_fact(&program.const_pool, &facts, inst.args[0]) {
@@ -1076,7 +1105,8 @@ fn apply_rewrite(program: &mut SsaProgram, rewrite: &Rewrite) {
         .expect("collection guaranteed a single local.set consumer");
     debug_assert!(matches!(
         set.op,
-        SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE
+        crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
     ));
     set.args[0] = SsaOperand::value(add_value);
 }

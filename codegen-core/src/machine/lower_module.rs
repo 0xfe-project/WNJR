@@ -4894,7 +4894,8 @@ fn simulate_block_cache_exit_state(
 
     for inst in &block.ops {
         match inst.op {
-            SsaOp::CELL_GET_CACHE | SsaOp::CELL_ENSURE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE => {
                 let slot = CellId(inst.meta);
                 if let Some(cached_index) = cached_cell_index(slot_to_index, slot) {
                     if !resident[cached_index] {
@@ -4904,7 +4905,7 @@ fn simulate_block_cache_exit_state(
                     }
                 }
             }
-            SsaOp::CELL_RESERVE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE => {
                 let slot = CellId(inst.meta);
                 if let Some(cached_index) = cached_cell_index(slot_to_index, slot) {
                     if !resident[cached_index] {
@@ -4913,14 +4914,14 @@ fn simulate_block_cache_exit_state(
                     }
                 }
             }
-            SsaOp::CELL_SET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                 let slot = CellId(inst.meta);
                 if let Some(cached_index) = cached_cell_index(slot_to_index, slot) {
                     resident[cached_index] = true;
                     dirty[cached_index] = true;
                 }
             }
-            SsaOp::CELL_DROP_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => {
                 let slot = CellId(inst.meta);
                 if let Some(cached_index) = cached_cell_index(slot_to_index, slot) {
                     resident[cached_index] = false;

@@ -34,6 +34,7 @@ use crate::collections;
 
 use super::core::{Effect, Type};
 use crate::error::WasmError;
+pub(crate) use crate::middle::wasm_adapter::frame::{CellInfo, EntryCacheRequirement};
 
 use super::target::SsaTarget;
 use crate::middle::cell::CellId;
@@ -148,15 +149,9 @@ impl SsaOperand {
 pub(crate) struct SsaOp(u16);
 
 impl SsaOp {
-    pub(crate) const FILL: Self = Self(0);
-    pub(crate) const SPILL: Self = Self(1);
-    pub(crate) const CELL_GET_SLOT: Self = Self(2);
-    pub(crate) const CELL_GET_CACHE: Self = Self(3);
-    pub(crate) const CELL_SET_SLOT: Self = Self(4);
-    pub(crate) const CELL_SET_CACHE: Self = Self(5);
-    pub(crate) const CELL_ENSURE_CACHE: Self = Self(6);
-    pub(crate) const CELL_RESERVE_CACHE: Self = Self(7);
-    pub(crate) const CELL_DROP_CACHE: Self = Self(8);
+    pub(crate) const fn adapter(code: u16) -> Self {
+        Self(code)
+    }
     pub(crate) const CALL: Self = Self(9);
 
     /// First opcode value used for primitive pool indices.
@@ -181,6 +176,10 @@ impl SsaOp {
     }
 
     #[inline]
+    pub(crate) fn raw(self) -> u16 {
+        self.0
+    }
+
     pub(crate) fn as_primitive_idx(self) -> Option<u32> {
         if self.0 >= Self::PRIMITIVE_BASE {
             Some(self.0 as u32 - Self::PRIMITIVE_BASE as u32)
@@ -193,13 +192,6 @@ impl SsaOp {
     pub(crate) fn is_primitive(self) -> bool {
         self.0 >= Self::PRIMITIVE_BASE
     }
-}
-
-/// Stable facts about a local slot, carried from preparation to the backend.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct CellInfo {
-    pub is_param: bool,
-    pub reads_before_write: bool,
 }
 
 /// One SSA operation inside a block body.
@@ -221,92 +213,57 @@ pub(crate) struct SsaInst {
 impl SsaInst {
     #[inline]
     pub(crate) fn fill(slot: FrameSlot, dst: SsaValue) -> Self {
-        Self {
-            op: SsaOp::FILL,
-            meta: slot.0,
-            result: dst,
-            args: [SsaOperand::NONE, SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::Fill { slot, dst },
+        )
     }
-
     #[inline]
     pub(crate) fn spill(slot: FrameSlot, src: SsaValue) -> Self {
-        Self {
-            op: SsaOp::SPILL,
-            meta: slot.0,
-            result: SsaValue::NONE,
-            args: [SsaOperand::value(src), SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::Spill { slot, src },
+        )
     }
-
     #[inline]
     pub(crate) fn cell_get_slot(cell: CellId, dst: SsaValue) -> Self {
-        Self {
-            op: SsaOp::CELL_GET_SLOT,
-            meta: cell.0,
-            result: dst,
-            args: [SsaOperand::NONE, SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::CellGetSlot { cell, dst },
+        )
     }
-
     #[inline]
     pub(crate) fn cell_get_cache(cell: CellId, dst: SsaValue) -> Self {
-        Self {
-            op: SsaOp::CELL_GET_CACHE,
-            meta: cell.0,
-            result: dst,
-            args: [SsaOperand::NONE, SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::CellGetCache { cell, dst },
+        )
     }
-
     #[inline]
     pub(crate) fn cell_set_slot(cell: CellId, src: SsaValue) -> Self {
-        Self {
-            op: SsaOp::CELL_SET_SLOT,
-            meta: cell.0,
-            result: SsaValue::NONE,
-            args: [SsaOperand::value(src), SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot { cell, src },
+        )
     }
-
     #[inline]
     pub(crate) fn cell_set_cache(cell: CellId, src: SsaValue) -> Self {
-        Self {
-            op: SsaOp::CELL_SET_CACHE,
-            meta: cell.0,
-            result: SsaValue::NONE,
-            args: [SsaOperand::value(src), SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache { cell, src },
+        )
     }
-
     #[inline]
     pub(crate) fn cell_ensure_cache(cell: CellId) -> Self {
-        Self {
-            op: SsaOp::CELL_ENSURE_CACHE,
-            meta: cell.0,
-            result: SsaValue::NONE,
-            args: [SsaOperand::NONE, SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::CellEnsureCache { cell },
+        )
     }
-
     #[inline]
     pub(crate) fn cell_reserve_cache(cell: CellId) -> Self {
-        Self {
-            op: SsaOp::CELL_RESERVE_CACHE,
-            meta: cell.0,
-            result: SsaValue::NONE,
-            args: [SsaOperand::NONE, SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::CellReserveCache { cell },
+        )
     }
-
     #[inline]
     pub(crate) fn cell_drop_cache(cell: CellId) -> Self {
-        Self {
-            op: SsaOp::CELL_DROP_CACHE,
-            meta: cell.0,
-            result: SsaValue::NONE,
-            args: [SsaOperand::NONE, SsaOperand::NONE],
-        }
+        crate::middle::wasm_adapter::stack_op::encode(
+            crate::middle::wasm_adapter::stack_op::StackOp::CellDropCache { cell },
+        )
     }
 
     /// Build a Call instruction. Callers must guarantee
@@ -583,46 +540,38 @@ impl<'a> Iterator for SsaArgIter<'a> {
 }
 
 fn decode_view<'a>(inst: SsaInst, program: &'a SsaProgram, block: &'a SsaBlock) -> SsaInstView<'a> {
+    if let Some(decoded) = crate::middle::wasm_adapter::stack_op::decode_stack(inst) {
+        return match decoded {
+            crate::middle::wasm_adapter::stack_op::StackOp::Fill { slot, dst } => {
+                SsaInstView::Fill { slot, dst }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::Spill { slot, src } => {
+                SsaInstView::Spill { slot, src }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::CellGetSlot { cell, dst } => {
+                SsaInstView::CellGetSlot { cell, dst }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::CellGetCache { cell, dst } => {
+                SsaInstView::CellGetCache { cell, dst }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot { cell, src } => {
+                SsaInstView::CellSetSlot { cell, src }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache { cell, src } => {
+                SsaInstView::CellSetCache { cell, src }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::CellEnsureCache { cell } => {
+                SsaInstView::CellEnsureCache { cell }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::CellReserveCache { cell } => {
+                SsaInstView::CellReserveCache { cell }
+            }
+            crate::middle::wasm_adapter::stack_op::StackOp::CellDropCache { cell } => {
+                SsaInstView::CellDropCache { cell }
+            }
+        };
+    }
     match inst.op {
-        SsaOp::FILL => SsaInstView::Fill {
-            slot: FrameSlot(inst.meta),
-            dst: inst.result,
-        },
-        SsaOp::SPILL => SsaInstView::Spill {
-            slot: FrameSlot(inst.meta),
-            src: inst.args[0]
-                .as_value()
-                .expect("Spill src must be an SsaValue"),
-        },
-        SsaOp::CELL_GET_SLOT => SsaInstView::CellGetSlot {
-            cell: CellId(inst.meta),
-            dst: inst.result,
-        },
-        SsaOp::CELL_GET_CACHE => SsaInstView::CellGetCache {
-            cell: CellId(inst.meta),
-            dst: inst.result,
-        },
-        SsaOp::CELL_SET_SLOT => SsaInstView::CellSetSlot {
-            cell: CellId(inst.meta),
-            src: inst.args[0]
-                .as_value()
-                .expect("CellSetSlot src must be an SsaValue"),
-        },
-        SsaOp::CELL_SET_CACHE => SsaInstView::CellSetCache {
-            cell: CellId(inst.meta),
-            src: inst.args[0]
-                .as_value()
-                .expect("CellSetCache src must be an SsaValue"),
-        },
-        SsaOp::CELL_ENSURE_CACHE => SsaInstView::CellEnsureCache {
-            cell: CellId(inst.meta),
-        },
-        SsaOp::CELL_RESERVE_CACHE => SsaInstView::CellReserveCache {
-            cell: CellId(inst.meta),
-        },
-        SsaOp::CELL_DROP_CACHE => SsaInstView::CellDropCache {
-            cell: CellId(inst.meta),
-        },
         SsaOp::CALL => {
             let call = program
                 .call_ops
@@ -735,12 +684,6 @@ pub(crate) struct SsaProgram {
     pub block_try_scope: collections::Vec<Option<u16>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EntryCacheRequirement {
-    Ensure,
-    Reserve,
-}
-
 impl SsaProgram {
     /// Frontend-neutral type view used by middle passes; frame/cache placement remains adapter metadata.
     pub(crate) fn semantic_type(&self, value: SsaValue) -> super::core::Type {
@@ -812,17 +755,21 @@ pub(crate) fn entry_cache_requirement_from_ops(
 ) -> Option<EntryCacheRequirement> {
     for inst in ops {
         match inst.op {
-            SsaOp::CELL_GET_CACHE | SsaOp::CELL_ENSURE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE => {
                 if CellId(inst.meta) == slot {
                     return Some(EntryCacheRequirement::Ensure);
                 }
             }
-            SsaOp::CELL_SET_CACHE | SsaOp::CELL_RESERVE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE => {
                 if CellId(inst.meta) == slot {
                     return Some(EntryCacheRequirement::Reserve);
                 }
             }
-            SsaOp::CELL_GET_SLOT | SsaOp::CELL_SET_SLOT | SsaOp::CELL_DROP_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => {
                 if CellId(inst.meta) == slot {
                     return None;
                 }
@@ -871,9 +818,13 @@ pub(crate) fn entry_cache_requirements(
     let mut unresolved = slots.len();
     for inst in ops {
         let state = match inst.op {
-            SsaOp::CELL_GET_CACHE | SsaOp::CELL_ENSURE_CACHE => ENSURE,
-            SsaOp::CELL_SET_CACHE | SsaOp::CELL_RESERVE_CACHE => RESERVE,
-            SsaOp::CELL_GET_SLOT | SsaOp::CELL_SET_SLOT | SsaOp::CELL_DROP_CACHE => NONE,
+            crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE => ENSURE,
+            crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE => RESERVE,
+            crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+            | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => NONE,
             SsaOp::CALL => break,
             _ => continue,
         };

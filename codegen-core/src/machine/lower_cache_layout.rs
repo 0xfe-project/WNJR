@@ -4,19 +4,15 @@ use core::cmp::Reverse;
 
 use crate::{
     error::WasmError,
-    
-        runtime_abi::TableDispatchMode,
-        machine::machine_ir::MachineStorageType,
-        middle::{
-            cell::CellId,
-            ssa_ir::{
-                ir::{
-                    EntryCacheRequirement, SsaBlock, SsaCallOp, SsaOp, SsaProgram, SsaTerminator,
-                },
-                target::SsaTarget,
-            },
+    machine::machine_ir::MachineStorageType,
+    middle::{
+        cell::CellId,
+        ssa_ir::{
+            ir::{EntryCacheRequirement, SsaBlock, SsaCallOp, SsaOp, SsaProgram, SsaTerminator},
+            target::SsaTarget,
         },
-    
+    },
+    runtime_abi::TableDispatchMode,
 };
 
 use super::{
@@ -978,7 +974,7 @@ fn simulate_block_exit_layout(
 
     for inst in &block.ops {
         match inst.op {
-            SsaOp::CELL_ENSURE_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE => {
                 let cell = CellId(inst.meta);
                 let Some(cell_index) = cached_index(cell_to_cached_index, cell) else {
                     continue;
@@ -1047,7 +1043,8 @@ fn simulate_block_exit_layout(
                     ));
                 }
             }
-            SsaOp::CELL_RESERVE_CACHE | SsaOp::CELL_SET_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
+            | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                 let cell = CellId(inst.meta);
                 let Some(cell_index) = cached_index(cell_to_cached_index, cell) else {
                     continue;
@@ -1116,7 +1113,7 @@ fn simulate_block_exit_layout(
                     }
                 }
             }
-            SsaOp::CELL_DROP_CACHE => {
+            crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE => {
                 let cell = CellId(inst.meta);
                 let Some(cell_index) = cached_index(cell_to_cached_index, cell) else {
                     continue;

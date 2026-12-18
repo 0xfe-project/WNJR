@@ -52,7 +52,10 @@ fn plan_block_sinks(block: &SsaBlock, sinks: &mut [Option<CellId>]) {
     };
     let mut cache_aliases: collections::Vec<(SsaValue, CellId)> = ops
         .iter()
-        .filter(|inst| inst.op == SsaOp::CELL_GET_CACHE && inst.result.is_some())
+        .filter(|inst| {
+            inst.op == crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+                && inst.result.is_some()
+        })
         .map(|inst| (inst.result, CellId(inst.meta)))
         .collect();
     cache_aliases.sort_unstable_by_key(|entry| entry.0);
@@ -72,7 +75,7 @@ fn plan_block_sinks(block: &SsaBlock, sinks: &mut [Option<CellId>]) {
 
     // Step 2: For each CellSetCache, check sink legality.
     for (set_pos, inst) in ops.iter().enumerate() {
-        if inst.op != SsaOp::CELL_SET_CACHE {
+        if inst.op != crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE {
             continue;
         }
         let slot = CellId(inst.meta);
@@ -108,7 +111,11 @@ fn plan_block_sinks(block: &SsaBlock, sinks: &mut [Option<CellId>]) {
 
         // Old value of this local must not be read between producer and set.
         let old_value_live = ops[prod_pos + 1..set_pos].iter().any(|i| {
-            matches!(i.op, SsaOp::CELL_GET_CACHE | SsaOp::CELL_GET_SLOT) && CellId(i.meta) == slot
+            matches!(
+                i.op,
+                crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE
+                    | crate::middle::wasm_adapter::stack_op::CELL_GET_SLOT
+            ) && CellId(i.meta) == slot
         });
         if old_value_live {
             continue;
@@ -121,7 +128,7 @@ fn plan_block_sinks(block: &SsaBlock, sinks: &mut [Option<CellId>]) {
         // transient result in this case; machine lowering can then execute the
         // planned spills before the later CellSetCache.
         let old_alias_spilled = ops[prod_pos + 1..set_pos].iter().any(|i| {
-            if i.op != SsaOp::SPILL {
+            if i.op != crate::middle::wasm_adapter::stack_op::SPILL {
                 return false;
             }
             i.args[0].as_value().and_then(|value| {

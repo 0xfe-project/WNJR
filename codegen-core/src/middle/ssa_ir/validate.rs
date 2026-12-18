@@ -222,14 +222,14 @@ fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError
     for block in &program.blocks {
         for inst in &block.ops {
             match inst.op {
-                SsaOp::CELL_GET_CACHE => {
+                crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE => {
                     let slot = FrameSlot(inst.meta);
                     let dst = inst.result;
                     if let Some(ty) = program.value_types.get(dst.0 as usize).copied() {
                         cached_slot_types.entry(slot).or_insert(ty);
                     }
                 }
-                SsaOp::CELL_SET_CACHE => {
+                crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                     let slot = FrameSlot(inst.meta);
                     let src = inst.args[0]
                         .as_value()
@@ -246,7 +246,7 @@ fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError
     for (block_idx, block) in program.blocks.iter().enumerate() {
         for (op_idx, inst) in block.ops.iter().enumerate() {
             match inst.op {
-                SsaOp::CELL_GET_CACHE => {
+                crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE => {
                     let slot = FrameSlot(inst.meta);
                     let dst = inst.result;
                     validate_cached_slot_value_type(
@@ -259,7 +259,7 @@ fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError
                         "CellGetCache dst",
                     )?;
                 }
-                SsaOp::CELL_SET_CACHE => {
+                crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                     let slot = FrameSlot(inst.meta);
                     let src = inst.args[0]
                         .as_value()

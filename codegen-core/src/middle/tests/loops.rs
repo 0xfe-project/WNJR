@@ -54,7 +54,7 @@ fn local_get_uses_cache_when_local_is_already_resident_and_budget_has_result_roo
         .expect("expected one local.get for the already-resident local");
 
     assert!(
-        first_get.op == SsaOp::CELL_GET_CACHE,
+        first_get.op == crate::middle::wasm_adapter::stack_op::CELL_GET_CACHE,
         "a local that is already resident from CellSetCache should be read back through CellGetCache"
     );
 }
@@ -344,7 +344,7 @@ fn loop_interior_state_blocks_keep_hot_locals_for_later_dispatch_bodies() {
         let block = &prepared.ssa.blocks[block_index];
         assert!(
             block.ops.iter().all(|inst| {
-                !(inst.op == SsaOp::CELL_DROP_CACHE
+                !(inst.op == crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE
                     && (CellId(inst.meta) == slot0 || CellId(inst.meta) == slot1))
             }),
             "no interior loop block should drop the hot loop-carried locals; block b{block_index}={block:?}"
@@ -352,7 +352,7 @@ fn loop_interior_state_blocks_keep_hot_locals_for_later_dispatch_bodies() {
         let entry = &prepared.ssa.block_entry_cached_cells[block_index];
         assert!(
             block.ops.iter().all(|inst| {
-                !(inst.op == SsaOp::CELL_ENSURE_CACHE && entry.contains(&CellId(inst.meta)))
+                !(inst.op == crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE && entry.contains(&CellId(inst.meta)))
             }),
             "no loop block should re-ensure a slot already cached at its entry; block b{block_index}={block:?}, entry={entry:?}"
         );
@@ -463,9 +463,9 @@ fn write_first_loop_header_uses_reserve_on_cold_entry_and_no_hot_backedge_repair
                 block.ops.iter().any(|inst| {
                     matches!(
                         inst.op,
-                        SsaOp::CELL_RESERVE_CACHE
-                            | SsaOp::CELL_ENSURE_CACHE
-                            | SsaOp::CELL_DROP_CACHE
+                        crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
+                            | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+                            | crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE
                     ) && CellId(inst.meta) == slot0
                 })
             })
@@ -478,17 +478,17 @@ fn write_first_loop_header_uses_reserve_on_cold_entry_and_no_hot_backedge_repair
     );
     assert!(
         repair_blocks.iter().all(|block| {
-            block
-                .ops
-                .iter()
-                .all(|inst| !(inst.op == SsaOp::CELL_ENSURE_CACHE && CellId(inst.meta) == slot0))
+            block.ops.iter().all(|inst| {
+                !(inst.op == crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+                    && CellId(inst.meta) == slot0)
+            })
         }),
         "the cold incoming edge should reserve the write-first local, not ensure an old value"
     );
     assert!(
         prepared.ssa.blocks.iter().any(|block| {
             block.ops.iter().any(|inst| {
-                inst.op == SsaOp::CELL_RESERVE_CACHE && CellId(inst.meta) == slot0
+                inst.op == crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE && CellId(inst.meta) == slot0
             })
         }),
         "the cold incoming path should reserve the hot write-first local so the loop can keep that lane hot without loading an old slot value; repair_blocks={repair_blocks:?}, blocks={:?}",
@@ -610,7 +610,9 @@ fn loop_header_trims_cold_carried_local_so_only_the_cold_edge_needs_repair() {
             block.ops.iter().any(|inst| {
                 matches!(
                     inst.op,
-                    SsaOp::CELL_DROP_CACHE | SsaOp::CELL_ENSURE_CACHE | SsaOp::CELL_RESERVE_CACHE
+                    crate::middle::wasm_adapter::stack_op::CELL_DROP_CACHE
+                        | crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE
+                        | crate::middle::wasm_adapter::stack_op::CELL_RESERVE_CACHE
                 ) && CellId(inst.meta) == slot1
             })
         })

@@ -201,3 +201,5 @@ fn empty_program(semantic: &SemanticProgram, frame: FrameLayoutPlan) -> SsaProgr
         block_try_scope: collections::Vec::new(),
     }
 }
+
+pub(crate) mod wasm_adapter;

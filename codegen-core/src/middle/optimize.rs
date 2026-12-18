@@ -408,7 +408,9 @@ fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize, fold
             }
         } else {
             match inst.op {
-                SsaOp::SPILL | SsaOp::CELL_SET_SLOT | SsaOp::CELL_SET_CACHE => {
+                crate::middle::wasm_adapter::stack_op::SPILL
+                | crate::middle::wasm_adapter::stack_op::CELL_SET_SLOT
+                | crate::middle::wasm_adapter::stack_op::CELL_SET_CACHE => {
                     if let Some(value) = inst.args[0].as_value() {
                         mark_value_use(value, value_base, &mut still_used);
                     }

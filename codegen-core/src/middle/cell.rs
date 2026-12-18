@@ -8,12 +8,7 @@
 //! `SsaProgram::cell_homes`, keyed by this identity — `CellId` itself is not
 //! a frame address.
 
-/// Identity of a cell. Distinct from `FrameSlot` (frame geometry): plan rows,
-/// resident sets, and cache ops are keyed by `CellId`; frame addressing goes
-/// through the cell's home slot.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[repr(transparent)]
-pub(crate) struct CellId(pub u16);
+pub(crate) use crate::middle::wasm_adapter::frame::CellId;
 
 /// Small ordered set used for the resident cache.
 ///
