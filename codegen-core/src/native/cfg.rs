@@ -69,11 +69,7 @@ fn ends(op: &Op) -> bool {
             | Op::Unreachable
     )
 }
-fn lower(
-    f: &Function,
-    body: &[Op],
-    level: crate::OptimizationLevel,
-) -> Result<(Vec<Block>, u32)> {
+fn lower(f: &Function, body: &[Op], level: crate::OptimizationLevel) -> Result<(Vec<Block>, u32)> {
     let mut labels = BTreeMap::new();
     let mut id = 0;
     let mut occupied = false;
@@ -178,6 +174,22 @@ fn lower(
     }
     Ok((blocks, b.peak * 16))
 }
+fn semantic_type(t: Type) -> crate::middle::ssa_ir::core::Type {
+    use crate::middle::ssa_ir::core::{AddressSpace, Type as CoreType};
+    match t {
+        Type::I8 | Type::U8 => CoreType::I8,
+        Type::I16 | Type::U16 => CoreType::I16,
+        Type::I32 | Type::U32 => CoreType::I32,
+        Type::I64 | Type::U64 => CoreType::I64,
+        Type::F32 => CoreType::F32,
+        Type::F64 => CoreType::F64,
+        Type::Ptr => CoreType::Ptr {
+            address_space: AddressSpace::Native,
+            bits: 64,
+        },
+        Type::V128 => CoreType::V128,
+    }
+}
 fn abi_type(t: Type) -> AbiType {
     use Type::*;
     match t {
@@ -191,7 +203,13 @@ fn abi_type(t: Type) -> AbiType {
         U64 => AbiType::U64,
         F32 => AbiType::F32,
         F64 => AbiType::F64,
-        Ptr => AbiType::Ptr,
+        Ptr => match semantic_type(t) {
+            crate::middle::ssa_ir::core::Type::Ptr {
+                address_space: crate::middle::ssa_ir::core::AddressSpace::Native,
+                bits: 64,
+            } => AbiType::Ptr,
+            _ => unreachable!("native pointer type mapping must preserve address space and width"),
+        },
         V128 => AbiType::V128,
     }
 }
@@ -463,5 +481,20 @@ impl Emitter<'_> {
             self.word(n);
             self.bytes(&[0x72, 5])
         }
+    }
+}
+
+#[cfg(test)]
+mod semantic_type_tests {
+    use super::*;
+    #[test]
+    fn native_pointer_maps_to_native_address_space() {
+        assert_eq!(
+            semantic_type(Type::Ptr),
+            crate::middle::ssa_ir::core::Type::Ptr {
+                address_space: crate::middle::ssa_ir::core::AddressSpace::Native,
+                bits: 64,
+            }
+        );
     }
 }
