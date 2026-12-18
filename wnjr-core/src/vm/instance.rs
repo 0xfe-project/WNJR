@@ -1000,7 +1000,8 @@ mod tests {
     #[test]
     fn constant_branch_preserves_results_and_traps_across_optimization_levels() {
         use codegen_core::OptimizationLevel::{O0, O1, O2, O3};
-        let wasm = wat::parse_str(r#"(module
+        let wasm = wat::parse_str(
+            r#"(module
             (func (export "taken") (result i32)
                 i32.const -1
                 if (result i32) i32.const 42 else unreachable end)
@@ -1009,7 +1010,9 @@ mod tests {
                 if (result i32) unreachable else i32.const 73 end)
             (func (export "traps")
                 i32.const 1
-                if unreachable end))"#).unwrap();
+                if unreachable end))"#,
+        )
+        .unwrap();
         for level in [O0, O1, O2, O3] {
             let config = Config::new()
                 .optimization_level(level)
@@ -1017,10 +1020,19 @@ mod tests {
                 .parallel_compilation(false);
             let engine = Engine::new(config).unwrap();
             let mut instance = Instance::from_module(
-                &engine, Module::new("constant-branches", &wasm).unwrap(), &[],
-            ).unwrap();
-            assert_eq!(&instance.invoke("taken", &[]).unwrap()[..], &[Value::I32(42)]);
-            assert_eq!(&instance.invoke("untaken", &[]).unwrap()[..], &[Value::I32(73)]);
+                &engine,
+                Module::new("constant-branches", &wasm).unwrap(),
+                &[],
+            )
+            .unwrap();
+            assert_eq!(
+                &instance.invoke("taken", &[]).unwrap()[..],
+                &[Value::I32(42)]
+            );
+            assert_eq!(
+                &instance.invoke("untaken", &[]).unwrap()[..],
+                &[Value::I32(73)]
+            );
             assert!(instance.invoke("traps", &[]).is_err());
         }
     }
@@ -1038,6 +1050,36 @@ mod tests {
                 .compiler_ram_budget_bytes(u32::MAX).parallel_compilation(false)).unwrap();
             let mut instance = Instance::from_module(&engine, Module::new("registers", &wasm).unwrap(), &[]).unwrap();
             assert_eq!(&instance.invoke("run", &[Value::I64(7),Value::I64(4)]).unwrap()[..], &[Value::I64(72)]);
+    }
+
+    #[test]
+    fn local_cse_preserves_arithmetic_results_across_optimization_levels() {
+        use codegen_core::OptimizationLevel::{O0, O1, O2, O3};
+        let wasm = wat::parse_str(
+            r#"(module
+            (func (export "calc") (param i32 i32) (result i32)
+                local.get 0 local.get 1 i32.add
+                local.get 0 local.get 1 i32.add
+                i32.mul))"#,
+        )
+        .unwrap();
+        for level in [O0, O1, O2, O3] {
+            let engine = Engine::new(
+                Config::new()
+                    .optimization_level(level)
+                    .compiler_ram_budget_bytes(u32::MAX)
+                    .parallel_compilation(false),
+            )
+            .unwrap();
+            let mut instance =
+                Instance::from_module(&engine, Module::new("local-cse", &wasm).unwrap(), &[])
+                    .unwrap();
+            assert_eq!(
+                &instance
+                    .invoke("calc", &[Value::I32(9), Value::I32(7)])
+                    .unwrap()[..],
+                &[Value::I32(256)]
+            );
         }
     }
 
