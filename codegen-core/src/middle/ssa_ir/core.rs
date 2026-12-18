@@ -180,6 +180,35 @@ impl Effect {
     }
 }
 
+impl Type {
+    pub(crate) fn from_wasm(ty: crate::value_type::ValueType) -> Self {
+        match ty {
+            crate::value_type::ValueType::I32 => Self::I32,
+            crate::value_type::ValueType::I64 => Self::I64,
+            crate::value_type::ValueType::F32 => Self::F32,
+            crate::value_type::ValueType::F64 => Self::F64,
+            crate::value_type::ValueType::V128 => Self::V128,
+            crate::value_type::ValueType::Ref(_) => Self::Ref,
+            crate::value_type::ValueType::Unknown => Self::I32,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct WasmAccess {
+    pub offset: u64,
+    pub width: u64,
+    pub limit: u64,
+}
+
+impl WasmAccess {
+    pub(crate) fn in_bounds(self) -> bool {
+        self.offset
+            .checked_add(self.width)
+            .is_some_and(|end| end <= self.limit)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Signature {
     pub params: collections::Vec<Type>,
@@ -209,6 +238,10 @@ mod tests {
 
     #[test]
     fn native_and_bounded_wasm_pointers_share_one_type() {
+        assert_eq!(
+            Type::from_wasm(crate::value_type::ValueType::I32),
+            Type::I32
+        );
         assert_ne!(
             Type::Ptr {
                 address_space: AddressSpace::Native,
@@ -241,6 +274,18 @@ mod tests {
         assert!(!AliasClass::AddressSpace(AddressSpace::Native)
             .may_alias(AliasClass::AddressSpace(AddressSpace::WasmMemory(0))));
         assert!(AliasClass::Unknown.may_alias(AliasClass::AddressSpace(AddressSpace::Native)));
+        assert!(WasmAccess {
+            offset: 4,
+            width: 4,
+            limit: 8
+        }
+        .in_bounds());
+        assert!(!WasmAccess {
+            offset: u64::MAX,
+            width: 2,
+            limit: u64::MAX
+        }
+        .in_bounds());
     }
 
     #[test]

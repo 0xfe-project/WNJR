@@ -743,6 +743,15 @@ pub(crate) enum EntryCacheRequirement {
 }
 
 impl SsaProgram {
+    /// Frontend-neutral type view used by middle passes; frame/cache placement remains adapter metadata.
+    pub(crate) fn semantic_type(&self, value: SsaValue) -> super::core::Type {
+        self.value_types
+            .get(value.0 as usize)
+            .copied()
+            .map(super::core::Type::from_wasm)
+            .unwrap_or(super::core::Type::I32)
+    }
+
     #[inline]
     pub(crate) fn value_sink(&self, value: SsaValue) -> Option<CellId> {
         self.value_sink_cell
