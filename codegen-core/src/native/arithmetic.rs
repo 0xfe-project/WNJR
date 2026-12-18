@@ -1,6 +1,6 @@
 //! SSA operands are already evaluated. Scratch registers are never live on edges.
 use super::*;
-use njvm_ir::{BinaryOp, SimdBinaryOp, SimdLaneShape, Type};
+use njvm_ir::{BinaryOp, SimdBinaryOp, SimdLaneShape, Type, UnaryOp};
 fn slot(x: &Expr) -> Result<u32> {
     match x {
         Expr::LocalGet(i) => local(*i),
@@ -42,6 +42,96 @@ impl Emitter<'_> {
                         }
                     } else {
                         self.extend(n, true)
+                    }
+                }
+                self.mem(false, Local, d, 11, 8, false);
+            }
+            Expr::Convert { from, to, val }
+                if !matches!(from, Type::F32 | Type::F64 | Type::V128)
+                    && matches!(to, Type::F32 | Type::F64) =>
+            {
+                if self.arm {
+                    return Err(bad("integer to float conversion on this target"));
+                }
+                if *from == Type::U64 {
+                    return Err(bad("unsigned 64-bit to float conversion"));
+                }
+                let nf = size(*from);
+                self.mem(true, Local, slot(val)?, 11, nf, false);
+                if signed(*from) {
+                    if nf == 4 {
+                        // movsxd r11, r11d
+                        self.bytes(&[0x4d, 0x63, 0xdb]);
+                    } else if nf < 4 {
+                        self.extend(nf, true);
+                    }
+                }
+                // cvtsi2sd/ss xmm0, r11 with the 64-bit source form, which holds
+                // any narrower value after the extension above.
+                self.bytes(&[
+                    if *to == Type::F32 { 0xf3 } else { 0xf2 },
+                    0x49,
+                    15,
+                    0x2a,
+                    0xc3,
+                ]);
+                self.mem(false, Local, d, 0, size(*to), true);
+            }
+            Expr::Convert { from, to, val }
+                if matches!(from, Type::F32 | Type::F64)
+                    && !matches!(to, Type::F32 | Type::F64 | Type::V128) =>
+            {
+                if self.arm {
+                    return Err(bad("float to integer conversion on this target"));
+                }
+                self.mem(true, Local, slot(val)?, 0, size(*from), true);
+                // cvttsd2si r11, xmm0 truncates toward zero, as the IR
+                // requires. ModRM names r11 in the reg field and xmm0 in rm.
+                let wide = size(*to) == 8;
+                self.bytes(&[
+                    if *from == Type::F32 { 0xf3 } else { 0xf2 },
+                    if wide { 0x4c } else { 0x44 },
+                    15,
+                    0x2c,
+                    0xd8,
+                ]);
+                self.mem(false, Local, d, 11, 8, false);
+            }
+            Expr::Convert { from, to, val }
+                if matches!(from, Type::F32 | Type::F64) && matches!(to, Type::F32 | Type::F64) =>
+            {
+                self.mem(true, Local, slot(val)?, 0, size(*from), true);
+                if from != to {
+                    self.bytes(&[if *to == Type::F64 { 0xf3 } else { 0xf2 }, 15, 0x5a, 0xc0]);
+                }
+                self.mem(false, Local, d, 0, size(*to), true);
+            }
+            Expr::Unary { op, val, ty } => {
+                let n = size(*ty);
+                if matches!(ty, Type::F32 | Type::F64) {
+                    return Err(bad("float unary on this target"));
+                }
+                self.mem(true, Local, slot(val)?, 11, n, false);
+                if self.arm {
+                    let arm = match op {
+                        UnaryOp::Neg => 0x4b000000u32, // sub x11, xzr, x11
+                        UnaryOp::Not => 0x2a2b03eb,    // orn w11, wzr, w11
+                        _ => return Err(bad("unsupported integer unary on this target")),
+                    };
+                    self.word(if n == 8 { 0xcb000000 } else { arm } | (0u32 << 5) | 11);
+                } else {
+                    let ext = match op {
+                        UnaryOp::Neg => 3,
+                        UnaryOp::Not => 2,
+                        _ => return Err(bad("unsupported integer unary")),
+                    };
+                    self.bytes(&[
+                        if n == 8 { 0x49 } else { 0x41 },
+                        0xf7,
+                        0xc0 | (ext << 3) | 3,
+                    ]);
+                    if n < 4 {
+                        self.bytes(&[0x45, 15, if n == 1 { 0xb6 } else { 0xb7 }, 0xdb]);
                     }
                 }
                 self.mem(false, Local, d, 11, 8, false);
@@ -104,6 +194,41 @@ impl Emitter<'_> {
         if matches!(t, Type::F32 | Type::F64) {
             self.mem(true, Local, l, 0, n, true);
             self.mem(true, Local, r, 1, n, true);
+            let wide = n == 8;
+            let prefix = if wide { 0xf2 } else { 0xf3 };
+            if matches!(op, Lt | Le | Gt | Ge | Eq | Ne) {
+                // A comparison yields 0 or 1, never a float: NaN is false for
+                // every ordered comparison and true only for Ne, which is what
+                // the packed compare predicates below encode.
+                let (arm, imm, swap) = match op {
+                    Lt => (0x4e61e400u32, 1u8, false),
+                    Le => (0x4e61e400, 2, false),
+                    Gt => (0x4e61e400, 1, true),
+                    Ge => (0x4e61e400, 2, true),
+                    Eq => (0x4e61e800, 0, false),
+                    _ => (0x4e61e800, 4, false),
+                };
+                if self.arm {
+                    if n != 8 {
+                        return Err(bad("single-precision float compare on this target"));
+                    }
+                    self.word(arm | if swap { 1 << 16 } else { 0 });
+                    self.word(0x4e083c0b);
+                } else {
+                    let (dst, src) = if swap { (1, 0) } else { (0, 1) };
+                    self.bytes(&[prefix, 15, 0xc2, 0xc0 | (dst << 3) | src, imm]);
+                    // movmskpd/movmskps r11d, xmm<dst>
+                    // movmskpd/movmskps r11d, xmm<dst>: the lane mask is the 0
+                    // or 1 the IR asks for.
+                    if wide {
+                        self.bytes(&[0x66, 0x44, 15, 0x50, 0xd8 | dst]);
+                    } else {
+                        self.bytes(&[0x44, 15, 0x50, 0xd8 | dst]);
+                    }
+                }
+                self.mem(false, Local, d, 11, 8, false);
+                return Ok(());
+            }
             let (arm, x86) = match op {
                 Add => (0x1e212800, 0x58),
                 Sub => (0x1e213800, 0x5c),
@@ -114,7 +239,7 @@ impl Emitter<'_> {
             if self.arm {
                 self.word(arm | if n == 8 { 1 << 22 } else { 0 })
             } else {
-                self.bytes(&[if n == 8 { 0xf2 } else { 0xf3 }, 15, x86, 0xc1])
+                self.bytes(&[prefix, 15, x86, 0xc1])
             }
             self.mem(false, Local, d, 0, n, true);
             return Ok(());
@@ -167,15 +292,87 @@ impl Emitter<'_> {
                     0xdb,
                 ])
             }
-        } else if op == Div && matches!(t, Type::U32 | Type::U64) {
-            // wcc's stdarg helpers round addresses using unsigned division.
+        } else if matches!(op, Div | Rem) {
+            // x86 divides rdx:rax by the divisor: the quotient lands in rax and
+            // the remainder in rdx. A zero divisor faults, as C leaves it
+            // undefined; the wasm-facing paths never reach here with zero.
             if self.arm {
-                self.word(sf | 0x1aca096b); // udiv w11, w11, w10 (or x)
+                if n < 4 && signed(t) {
+                    self.extend(n, true);
+                }
+                let opcode = if signed(t) { 0x1ac00c00 } else { 0x1ac00800 };
+                self.word(sf | opcode);
+                if op == Rem {
+                    // rem = lhs - quotient * rhs, with rhs in x10 and the
+                    // quotient already in x11: msub x11, x11, x10, x12 needs a
+                    // spare register this emitter does not keep here.
+                    return Err(bad("integer remainder on this target"));
+                }
             } else {
-                // Both operands are in scratch registers. Divide rdx:rax by
-                // r10 and move the quotient back to r11.
-                self.bytes(&[rex & !1, 0x89, 0xd8, 0x31, 0xd2]);
-                self.bytes(&[rex & !4, 0xf7, 0xf2, rex & !4, 0x89, 0xc3]);
+                // Narrow operands are zero-extended by the load, so the signed
+                // forms must sign-extend both again first.
+                if n < 4 && signed(t) {
+                    self.bytes(&[0x4d, 15, if n == 1 { 0xbe } else { 0xbf }, 0xdb]);
+                    self.bytes(&[0x4d, 15, if n == 1 { 0xbe } else { 0xbf }, 0xd2]);
+                }
+                // mov rax, r11
+                self.bytes(&[if wide { 0x4c } else { 0x44 }, 0x89, 0xd8]);
+                if signed(t) {
+                    // cqo / cdq sign-extend the dividend into rdx.
+                    if wide {
+                        self.bytes(&[0x48, 0x99]);
+                    } else {
+                        self.bytes(&[0x99]);
+                    }
+                } else {
+                    self.bytes(&[0x31, 0xd2]);
+                }
+                // idiv / div r10
+                self.bytes(&[
+                    if wide { 0x49 } else { 0x41 },
+                    0xf7,
+                    if signed(t) { 0xfa } else { 0xf2 },
+                ]);
+                // mov r11, rax (quotient) or r11, rdx (remainder)
+                if op == Div {
+                    self.bytes(&[if wide { 0x49 } else { 0x41 }, 0x89, 0xc3]);
+                } else {
+                    self.bytes(&[if wide { 0x49 } else { 0x41 }, 0x89, 0xd3]);
+                }
+            }
+        } else if matches!(op, Shl | Shr | Rotl | Rotr) {
+            if self.arm {
+                let opcode = match op {
+                    Shl => 0x1ac02000,
+                    Shr if signed(t) => 0x1ac02800,
+                    Shr => 0x1ac02400,
+                    _ => return Err(bad("integer rotate on this target")),
+                };
+                if op == Shr && n < 4 && signed(t) {
+                    self.extend(n, true);
+                }
+                self.word(sf | opcode | ((10u32) << 16) | ((11u32) << 5) | 11);
+            } else {
+                // The count must sit in cl. A narrow type counts modulo its own
+                // width, so mask the count before the 32-bit shift.
+                self.bytes(&[if wide { 0x4c } else { 0x44 }, 0x89, 0xd1]);
+                if n < 4 {
+                    self.bytes(&[0x41, 0x83, 0xe2, (n * 8 - 1) as u8]);
+                }
+                if op == Shr && n < 4 && signed(t) {
+                    self.extend(n, true);
+                }
+                if matches!(op, Rotl | Rotr) && n < 4 {
+                    return Err(bad("narrow integer rotate"));
+                }
+                let ext = match op {
+                    Shl => 4,
+                    Shr if signed(t) => 7,
+                    Shr => 5,
+                    Rotl => 0,
+                    _ => 1,
+                };
+                self.bytes(&[if wide { 0x49 } else { 0x41 }, 0xd3, 0xc0 | (ext << 3) | 3]);
             }
         } else {
             let (arm, x86) = match op {
@@ -194,12 +391,14 @@ impl Emitter<'_> {
             } else {
                 self.bytes(&[rex, x86, 0xd3])
             }
-            if n < 4 {
-                if self.arm {
-                    self.word(if n == 1 { 0x53001d6b } else { 0x53003d6b })
-                } else {
-                    self.bytes(&[0x45, 15, if n == 1 { 0xb6 } else { 0xb7 }, 0xdb])
-                }
+        }
+        // A narrow result keeps only the low bits of the width, as the wrapping
+        // arithmetic of the IR requires.
+        if n < 4 {
+            if self.arm {
+                self.word(if n == 1 { 0x53001d6b } else { 0x53003d6b })
+            } else if !self.arm {
+                self.bytes(&[0x45, 15, if n == 1 { 0xb6 } else { 0xb7 }, 0xdb])
             }
         }
         self.mem(false, Local, d, 11, 8, false);
