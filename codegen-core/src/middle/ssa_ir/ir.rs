@@ -35,6 +35,7 @@ use crate::collections;
 use crate::error::WasmError;
 use crate::value_type::ValueType;
 
+use super::core::Effect;
 use super::target::SsaTarget;
 use crate::middle::cell::CellId;
 use crate::middle::frame::{FrameSlot, FrameSpan};
@@ -391,6 +392,7 @@ produce-only, so the suppression is scoped to exactly the builds where \
 nothing reads them."
     )
 )]
+
 pub(crate) enum SsaInstView<'a> {
     Fill {
         slot: FrameSlot,
@@ -431,6 +433,80 @@ pub(crate) enum SsaInstView<'a> {
         result: SsaValue,
         args: SsaArgs<'a>,
     },
+}
+
+impl<'a> SsaInstView<'a> {
+    /// Semantic effect of the operation, independent of frame/cache placement.
+    pub(crate) fn effect(&self) -> Effect {
+        match self {
+            Self::Value { op, .. } => {
+                use crate::sir::primitive_op::PrimitiveOpKind;
+                match op {
+                    PrimitiveOpKind::I32Load { .. }
+                    | PrimitiveOpKind::I32Load8S { .. }
+                    | PrimitiveOpKind::I32Load8U { .. }
+                    | PrimitiveOpKind::I32Load16S { .. }
+                    | PrimitiveOpKind::I32Load16U { .. }
+                    | PrimitiveOpKind::I64Load { .. }
+                    | PrimitiveOpKind::I64Load8S { .. }
+                    | PrimitiveOpKind::I64Load8U { .. }
+                    | PrimitiveOpKind::I64Load16S { .. }
+                    | PrimitiveOpKind::I64Load16U { .. }
+                    | PrimitiveOpKind::I64Load32S { .. }
+                    | PrimitiveOpKind::I64Load32U { .. }
+                    | PrimitiveOpKind::F32Load { .. }
+                    | PrimitiveOpKind::F64Load { .. }
+                    | PrimitiveOpKind::V128Load { .. }
+                    | PrimitiveOpKind::SimdMemLoadV128 { .. }
+                    | PrimitiveOpKind::SimdMemLoadLaneV128 { .. } => Effect::TRAPPING_READ,
+                    PrimitiveOpKind::I32Store { .. }
+                    | PrimitiveOpKind::I32Store8 { .. }
+                    | PrimitiveOpKind::I32Store16 { .. }
+                    | PrimitiveOpKind::I64Store { .. }
+                    | PrimitiveOpKind::I64Store8 { .. }
+                    | PrimitiveOpKind::I64Store16 { .. }
+                    | PrimitiveOpKind::I64Store32 { .. }
+                    | PrimitiveOpKind::F32Store { .. }
+                    | PrimitiveOpKind::F64Store { .. }
+                    | PrimitiveOpKind::V128Store { .. }
+                    | PrimitiveOpKind::SimdMemStoreLaneV128 { .. } => Effect {
+                        reads_memory: false,
+                        writes_memory: true,
+                        may_trap: true,
+                        atomic: None,
+                        may_call: false,
+                    },
+                    PrimitiveOpKind::AtomicFence => {
+                        Effect::atomic(super::core::AtomicOrder::SeqCst)
+                    }
+                    PrimitiveOpKind::Atomic { .. } => {
+                        Effect::atomic(super::core::AtomicOrder::SeqCst)
+                    }
+                    PrimitiveOpKind::MemoryFill { .. }
+                    | PrimitiveOpKind::MemoryCopy { .. }
+                    | PrimitiveOpKind::MemoryInit { .. }
+                    | PrimitiveOpKind::MemoryGrow { .. } => Effect {
+                        reads_memory: true,
+                        writes_memory: true,
+                        may_trap: true,
+                        atomic: None,
+                        may_call: false,
+                    },
+                    _ => Effect::PURE,
+                }
+            }
+            Self::Call(..) => Effect::CALL,
+            Self::Fill { .. }
+            | Self::Spill { .. }
+            | Self::CellGetSlot { .. }
+            | Self::CellGetCache { .. }
+            | Self::CellSetSlot { .. }
+            | Self::CellSetCache { .. }
+            | Self::CellEnsureCache { .. }
+            | Self::CellReserveCache { .. }
+            | Self::CellDropCache { .. } => Effect::PURE,
+        }
+    }
 }
 
 /// Argument list view for a Value instruction: up to 2 inline slots plus any
