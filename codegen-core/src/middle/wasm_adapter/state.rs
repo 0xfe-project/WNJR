@@ -23,14 +23,27 @@ pub(crate) struct WasmSsaProgram {
     pub stack: WasmStackState,
 }
 
-impl std::ops::Deref for WasmSsaProgram {
+impl WasmStackState {
+    pub(crate) fn from_program(program: &crate::middle::ssa_ir::ir::SsaProgram) -> Self {
+        Self {
+            cell_info: program.cell_info.clone(),
+            block_entry_cached_cells: program.block_entry_cached_cells.clone(),
+            block_entry_cache_requirements: program.block_entry_cache_requirements.clone(),
+            preferred_preserved: program.preferred_preserved.clone(),
+            cell_homes: program.cell_homes.clone(),
+            value_sink_cell: program.value_sink_cell.clone(),
+        }
+    }
+}
+
+impl core::ops::Deref for WasmSsaProgram {
     type Target = crate::middle::ssa_ir::ir::SsaProgram;
     fn deref(&self) -> &Self::Target {
         &self.program
     }
 }
 
-impl std::ops::DerefMut for WasmSsaProgram {
+impl core::ops::DerefMut for WasmSsaProgram {
     fn deref_mut(&mut self) -> &mut Self::Target {
         &mut self.program
     }

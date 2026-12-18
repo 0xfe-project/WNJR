@@ -33,6 +33,7 @@ use self::{
     frame::{plan_frame_layout, FrameLayoutPlan},
     joint_plan::JointPlanner,
     ssa_ir::{ir::SsaProgram, target::SsaTarget, validate::validate_program},
+    wasm_adapter::{WasmSsaProgram, WasmStackState},
 };
 
 /// Preparation input bundle.
@@ -62,7 +63,7 @@ pub(crate) struct ModuleFacts<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PreparedFunction {
     pub frame: FrameLayoutPlan,
-    pub ssa: SsaProgram,
+    pub ssa: WasmSsaProgram,
 }
 
 pub(crate) fn prepare_function(
@@ -82,7 +83,10 @@ pub(crate) fn prepare_function(
     if semantic.ops.is_empty() {
         return Ok(PreparedFunction {
             frame,
-            ssa: empty_program(&semantic, frame),
+            ssa: {
+                let program = empty_program(&semantic, frame);
+                WasmSsaProgram { stack: WasmStackState::from_program(&program), program }
+            },
         });
     }
 
@@ -141,7 +145,13 @@ pub(crate) fn prepare_function(
     validate_program(&ssa)?;
     drop(ssa_validate_phase);
 
-    Ok(PreparedFunction { frame, ssa })
+    Ok(PreparedFunction {
+        frame,
+        ssa: WasmSsaProgram {
+            stack: WasmStackState::from_program(&ssa),
+            program: ssa,
+        },
+    })
 }
 
 fn shrink_prepared_ssa_storage(ssa: &mut SsaProgram) {
