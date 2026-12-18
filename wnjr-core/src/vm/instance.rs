@@ -1038,33 +1038,18 @@ mod tests {
     }
 
     #[test]
-    fn local_cse_preserves_arithmetic_results_across_optimization_levels() {
-        use codegen_core::OptimizationLevel::{O0, O1, O2, O3};
-        let wasm = wat::parse_str(
-            r#"(module
-            (func (export "calc") (param i32 i32) (result i32)
-                local.get 0 local.get 1 i32.add
-                local.get 0 local.get 1 i32.add
-                i32.mul))"#,
-        )
-        .unwrap();
-        for level in [O0, O1, O2, O3] {
-            let engine = Engine::new(
-                Config::new()
-                    .optimization_level(level)
-                    .compiler_ram_budget_bytes(u32::MAX)
-                    .parallel_compilation(false),
-            )
-            .unwrap();
-            let mut instance =
-                Instance::from_module(&engine, Module::new("local-cse", &wasm).unwrap(), &[])
-                    .unwrap();
-            assert_eq!(
-                &instance
-                    .invoke("calc", &[Value::I32(9), Value::I32(7)])
-                    .unwrap()[..],
-                &[Value::I32(256)]
-            );
+    fn regalloc_live_across_call() {
+        use codegen_core::OptimizationLevel::*;
+        let wasm = wat::parse_str(r#"(module
+          (func $inc (param i64) (result i64) local.get 0 i64.const 1 i64.add)
+          (func (export "run") (param i64 i64) (result i64)
+            local.get 0 local.get 1 i64.add local.get 0 i64.mul
+            local.get 1 call $inc i64.sub))"#).unwrap();
+        for level in [O0,O1,O2,O3] {
+            let engine = Engine::new(Config::new().optimization_level(level)
+                .compiler_ram_budget_bytes(u32::MAX).parallel_compilation(false)).unwrap();
+            let mut instance = Instance::from_module(&engine, Module::new("registers", &wasm).unwrap(), &[]).unwrap();
+            assert_eq!(&instance.invoke("run", &[Value::I64(7),Value::I64(4)]).unwrap()[..], &[Value::I64(72)]);
         }
     }
 

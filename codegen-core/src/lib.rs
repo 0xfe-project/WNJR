@@ -11,6 +11,7 @@ pub mod error;
 pub mod native;
 pub mod object;
 pub mod optimization;
+pub mod regalloc2_adapter;
 pub mod runtime_abi;
 pub mod simd_op;
 pub mod target;

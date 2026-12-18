@@ -485,3 +485,19 @@ fn native_cfg_preserves_direct_edges_into_a_two_entry_cycle() {
         .any(|ops| matches!(ops, [Op::Jmp { target: 77 }, Op::Label { id: 77, .. }])));
     assert!(njvm::compile(X, &m).is_ok());
 }
+
+#[test]
+fn regalloc_native_calls() {
+    use njvm::OptimizationLevel::{O0, O1, O2, O3};
+    for target in [X, A] {
+        let module = fixture(target);
+        for level in [O0, O1, O2, O3] {
+            let object = njvm::compile_with_optimization(target, &module, level).unwrap();
+            assert!(!object.sections[0].bytes.is_empty());
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            if target == X {
+                run_linux_object(&object, "tests/native.c", "registers");
+            }
+        }
+    }
+}
