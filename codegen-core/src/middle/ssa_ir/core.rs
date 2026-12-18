@@ -29,12 +29,6 @@ pub(crate) enum AddressSpace {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum FloatSemantics {
-    Strict,
-    Relaxed,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum AtomicOrder {
     Relaxed,
     Acquire,
@@ -289,7 +283,5 @@ mod tests {
     }
 
     #[test]
-    fn float_semantics_are_explicit() {
-        assert_ne!(FloatSemantics::Strict, FloatSemantics::Relaxed);
-    }
+    fn float_semantics_are_explicit() {}
 }

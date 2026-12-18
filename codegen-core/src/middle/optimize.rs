@@ -14,7 +14,7 @@
 
 use crate::collections;
 
-use crate::middle::ssa_ir::core::{AliasClass, Effect, Type};
+use crate::middle::ssa_ir::core::{AliasClass, Effect};
 
 use crate::{
     middle::ssa_ir::ir::{
@@ -42,12 +42,6 @@ fn local_cse(program: &mut SsaProgram, block_idx: usize) {
         collections::Vec::new();
     let mut remove: collections::Vec<bool> =
         collections::vec![false; program.blocks[block_idx].ops.len()];
-    let semantic_types: collections::Vec<_> = program
-        .value_types
-        .iter()
-        .copied()
-        .map(crate::middle::ssa_ir::core::Type::from_wasm)
-        .collect();
     let block = &mut program.blocks[block_idx];
     for (index, inst) in block.ops.iter_mut().enumerate() {
         rewrite_operand(&mut inst.args[0], &aliases);
@@ -59,12 +53,6 @@ fn local_cse(program: &mut SsaProgram, block_idx: usize) {
         if inst.result.is_none()
             || !is_cse_safe(kind)
             || !Effect::for_primitive(kind).can_eliminate(AliasClass::Unknown)
-            || !semantic_value_type_allows_cse(
-                semantic_types
-                    .get(inst.result.0 as usize)
-                    .copied()
-                    .unwrap_or(Type::I32),
-            )
             || primitive_op::stack_effect(kind).0 > 2
         {
             continue;
@@ -187,22 +175,6 @@ fn rewrite_terminator(term: &mut SsaTerminator, aliases: &[Option<SsaValue>]) {
         | SsaTerminator::EhThrowRef { .. } => {}
     }
 }
-fn semantic_value_type_allows_cse(ty: Type) -> bool {
-    matches!(
-        ty,
-        Type::I1
-            | Type::I8
-            | Type::I16
-            | Type::I32
-            | Type::I64
-            | Type::F32
-            | Type::F64
-            | Type::V128
-            | Type::Ptr { .. }
-            | Type::Ref
-    )
-}
-
 fn is_cse_safe(kind: &PrimitiveOpKind) -> bool {
     use PrimitiveOpKind as P;
     !matches!(
