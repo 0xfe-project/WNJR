@@ -16,19 +16,198 @@ use crate::collections;
 
 use crate::{
     value_type::ValueType,
-    vm::{
-        jit::middle::ssa_ir::ir::{
-            SsaCallArgs, SsaCallOp, SsaCallOperandLoc, SsaInst, SsaOp, SsaOperand, SsaProgram,
-            SsaScalarResultLoc, SsaTerminator, SsaValue,
-        },
-        jit::wasm::primitive_op::{self, PrimitiveOpKind},
+    vm::jit::middle::ssa_ir::ir::{
+        SsaCallArgs, SsaCallOp, SsaCallOperandLoc, SsaInst, SsaOp, SsaOperand, SsaProgram,
+        SsaScalarResultLoc, SsaTerminator, SsaValue,
     },
+    vm::jit::wasm::primitive_op::{self, PrimitiveOpKind},
 };
 
-pub(crate) fn optimize_program(program: &mut SsaProgram) {
+pub(crate) fn optimize_program(program: &mut SsaProgram, level: codegen_core::OptimizationLevel) {
     for block_idx in 0..program.blocks.len() {
-        fold_constants_into_operands(program, block_idx);
+        fold_constants_into_operands(program, block_idx, level.folds_constant_branches());
+        if level != codegen_core::OptimizationLevel::O0 {
+            local_cse(program, block_idx);
+        }
     }
+}
+
+/// Block-local value numbering for pure, non-trapping primitive expressions.
+fn local_cse(program: &mut SsaProgram, block_idx: usize) {
+    let value_count = program.value_types.len();
+    let mut aliases: collections::Vec<Option<SsaValue>> = collections::vec![None; value_count];
+    let mut seen: collections::Vec<(SsaOp, SsaOperand, SsaOperand, SsaValue)> =
+        collections::Vec::new();
+    let mut remove: collections::Vec<bool> =
+        collections::vec![false; program.blocks[block_idx].ops.len()];
+    let block = &mut program.blocks[block_idx];
+    for (index, inst) in block.ops.iter_mut().enumerate() {
+        rewrite_operand(&mut inst.args[0], &aliases);
+        rewrite_operand(&mut inst.args[1], &aliases);
+        let Some(pool_idx) = inst.op.as_primitive_idx() else {
+            continue;
+        };
+        let kind = &program.primitive_pool[pool_idx as usize];
+        if inst.result.is_none() || !is_cse_safe(kind) || primitive_op::stack_effect(kind).0 > 2 {
+            continue;
+        }
+        let key = (inst.op, inst.args[0], inst.args[1]);
+        if let Some((_, _, _, existing)) = seen
+            .iter()
+            .find(|entry| entry.0 == key.0 && entry.1 == key.1 && entry.2 == key.2)
+        {
+            if let Some(alias) = aliases.get_mut(inst.result.0 as usize) {
+                *alias = Some(*existing);
+            }
+            remove[index] = true;
+        } else {
+            seen.push((key.0, key.1, key.2, inst.result));
+        }
+    }
+    let mut index = 0;
+    block.ops.retain(|_| {
+        let keep = !remove[index];
+        index += 1;
+        keep
+    });
+    for inst in &mut block.ops {
+        rewrite_operand(&mut inst.args[0], &aliases);
+        rewrite_operand(&mut inst.args[1], &aliases);
+    }
+    for operand in &mut block.extra_args {
+        rewrite_operand(operand, &aliases);
+    }
+    rewrite_terminator(&mut block.terminator, &aliases);
+}
+
+fn rewrite_operand(operand: &mut SsaOperand, aliases: &[Option<SsaValue>]) {
+    let Some(mut value) = operand.as_value() else {
+        return;
+    };
+    let mut steps = 0;
+    while let Some(next) = aliases.get(value.0 as usize).and_then(|x| *x) {
+        value = next;
+        steps += 1;
+        if steps >= aliases.len() {
+            break;
+        }
+    }
+    *operand = SsaOperand::value(value);
+}
+fn rewrite_value(value: &mut SsaValue, aliases: &[Option<SsaValue>]) {
+    let mut o = SsaOperand::value(*value);
+    rewrite_operand(&mut o, aliases);
+    *value = o.unwrap_value();
+}
+fn rewrite_edge(
+    edge: &mut crate::vm::jit::middle::ssa_ir::ir::SsaEdge,
+    aliases: &[Option<SsaValue>],
+) {
+    for b in &mut edge.bindings {
+        rewrite_value(&mut b.value, aliases);
+    }
+}
+fn rewrite_call_args(args: &mut SsaCallArgs, aliases: &[Option<SsaValue>]) {
+    for a in &mut args.live_suffix {
+        rewrite_value(&mut a.value, aliases);
+    }
+}
+fn rewrite_call_operand(loc: &mut SsaCallOperandLoc, aliases: &[Option<SsaValue>]) {
+    if let SsaCallOperandLoc::Live { value, .. } = loc {
+        rewrite_value(value, aliases);
+    }
+}
+fn rewrite_call(call: &mut SsaCallOp, aliases: &[Option<SsaValue>]) {
+    match call {
+        SsaCallOp::CallDirect { args, .. } => rewrite_call_args(args, aliases),
+        SsaCallOp::CallIndirect { index, args, .. } => {
+            rewrite_call_operand(index, aliases);
+            rewrite_call_args(args, aliases);
+        }
+        SsaCallOp::CallRef {
+            callee_ref, args, ..
+        } => {
+            rewrite_call_operand(callee_ref, aliases);
+            rewrite_call_args(args, aliases);
+        }
+    }
+}
+fn rewrite_terminator(term: &mut SsaTerminator, aliases: &[Option<SsaValue>]) {
+    match term {
+        SsaTerminator::Goto(e) => rewrite_edge(e, aliases),
+        SsaTerminator::Branch {
+            cond,
+            then_edge,
+            else_edge,
+        } => {
+            rewrite_value(cond, aliases);
+            rewrite_edge(then_edge, aliases);
+            rewrite_edge(else_edge, aliases);
+        }
+        SsaTerminator::BrTable { index, entries } => {
+            rewrite_value(index, aliases);
+            for e in entries {
+                rewrite_edge(e, aliases);
+            }
+        }
+        SsaTerminator::ReturnScalar { result, .. } => {
+            if let SsaScalarResultLoc::Live { value, .. } = result {
+                rewrite_value(value, aliases);
+            }
+        }
+        SsaTerminator::TailCallDirect { args, .. } => rewrite_call_args(args, aliases),
+        SsaTerminator::TailCallIndirect { index, args, .. } => {
+            rewrite_call_operand(index, aliases);
+            rewrite_call_args(args, aliases);
+        }
+        SsaTerminator::TailCallRef {
+            callee_ref, args, ..
+        } => {
+            rewrite_call_operand(callee_ref, aliases);
+            rewrite_call_args(args, aliases);
+        }
+        SsaTerminator::Return { .. }
+        | SsaTerminator::TrapUnreachable
+        | SsaTerminator::EhThrow { .. }
+        | SsaTerminator::EhThrowRef { .. } => {}
+    }
+}
+fn is_cse_safe(kind: &PrimitiveOpKind) -> bool {
+    use PrimitiveOpKind as P;
+    !matches!(
+        kind,
+        P::I32DivS
+            | P::I32DivU
+            | P::I32RemS
+            | P::I32RemU
+            | P::I64DivS
+            | P::I64DivU
+            | P::I64RemS
+            | P::I64RemU
+            | P::I32TruncF32S
+            | P::I32TruncF32U
+            | P::I32TruncF64S
+            | P::I32TruncF64U
+            | P::I64TruncF32S
+            | P::I64TruncF32U
+            | P::I64TruncF64S
+            | P::I64TruncF64U
+            | P::I32Load { .. }
+            | P::I64Load { .. }
+            | P::F32Load { .. }
+            | P::F64Load { .. }
+            | P::V128Load { .. }
+            | P::I32Store { .. }
+            | P::I64Store { .. }
+            | P::F32Store { .. }
+            | P::F64Store { .. }
+            | P::V128Store { .. }
+            | P::MemorySize { .. }
+            | P::MemoryGrow { .. }
+            | P::MemoryCopy { .. }
+            | P::MemoryFill { .. }
+            | P::MemoryInit { .. }
+    )
 }
 
 /// Absorb single-use const producers into later leaf operands and fold fully
@@ -37,13 +216,13 @@ pub(crate) fn optimize_program(program: &mut SsaProgram) {
 /// This is intentionally block-local. Once cleanup has merged trivial CFG
 /// structure, the profitable constant chains we care about are visible within
 /// one prepared SSA block.
-fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize) {
+fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize, fold_branches: bool) {
     // Detach the mutable block pieces so we can freely borrow the rest of the
     // program (const_pool, primitive_pool) while rewriting them.
     let mut ops = core::mem::take(&mut program.blocks[block_idx].ops);
     let extra_args = core::mem::take(&mut program.blocks[block_idx].extra_args);
     let params = core::mem::take(&mut program.blocks[block_idx].params);
-    let terminator = core::mem::replace(
+    let mut terminator = core::mem::replace(
         &mut program.blocks[block_idx].terminator,
         SsaTerminator::TrapUnreachable,
     );
@@ -178,6 +357,26 @@ fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize) {
         }
     }
 
+    let mut branch_folded = false;
+    if fold_branches {
+        if let SsaTerminator::Branch {
+            cond,
+            then_edge,
+            else_edge,
+        } = &terminator
+        {
+            if let Some(Some(bits)) = value_slot(&known_const, value_base, *cond) {
+                let edge = if *bits as u32 != 0 {
+                    then_edge
+                } else {
+                    else_edge
+                };
+                terminator = SsaTerminator::Goto(edge.clone());
+                branch_folded = true;
+            }
+        }
+    }
+
     // Pass 3: compute which SSA values are still used, including terminator,
     // then drop dead Const producers.
     let mut still_used = collections::vec![false; value_count];
@@ -220,9 +419,13 @@ fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize) {
             }
         }
     }
-    for (index, used) in used_in_terminator.iter().copied().enumerate() {
-        if used {
-            still_used[index] = true;
+    if branch_folded {
+        mark_terminator_uses(&terminator, value_base, &mut still_used);
+    } else {
+        for (index, used) in used_in_terminator.iter().copied().enumerate() {
+            if used {
+                still_used[index] = true;
+            }
         }
     }
 
@@ -1144,6 +1347,57 @@ mod tests {
     }
 
     #[test]
+    fn folds_only_known_branches_at_enabled_levels() {
+        for (enabled, bits, expected) in [
+            (false, Some(1), None),
+            (true, None, None),
+            (true, Some(0), Some(2)),
+            (true, Some(u32::MAX), Some(1)),
+        ] {
+            let mut program = empty_program();
+            let ops = if let Some(value) = bits {
+                let op = program
+                    .intern_primitive(PrimitiveOpKind::I32Const { value })
+                    .unwrap();
+                collections::vec![SsaInst::primitive(
+                    op,
+                    SsaValue(0),
+                    [SsaOperand::NONE; 2],
+                    0
+                )]
+            } else {
+                collections::vec![SsaInst::fill(FrameSlot(0), SsaValue(0))]
+            };
+            program.blocks.push(SsaBlock {
+                id: SsaTarget(0),
+                params: collections::Vec::new(),
+                ops,
+                extra_args: collections::Vec::new(),
+                terminator: SsaTerminator::Branch {
+                    cond: SsaValue(0),
+                    then_edge: SsaEdge {
+                        target: SsaTarget(1),
+                        ..Default::default()
+                    },
+                    else_edge: SsaEdge {
+                        target: SsaTarget(2),
+                        ..Default::default()
+                    },
+                },
+            });
+            fold_constants_into_operands(&mut program, 0, enabled);
+            match (&program.blocks[0].terminator, expected) {
+                (SsaTerminator::Goto(edge), Some(target)) => {
+                    assert_eq!(edge.target, SsaTarget(target));
+                    assert!(program.blocks[0].ops.is_empty());
+                }
+                (SsaTerminator::Branch { .. }, None) => assert_eq!(program.blocks[0].ops.len(), 1),
+                (actual, _) => panic!("unexpected terminator: {actual:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn folds_single_use_const_into_value_operand() {
         let mut program = empty_program();
         let const_pool_idx = program
@@ -1181,7 +1435,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(
@@ -1241,7 +1495,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(block.ops.len(), 1, "the zero producer should be removed");
@@ -1293,7 +1547,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(
@@ -1356,7 +1610,7 @@ mod tests {
             .block_entry_cache_requirements
             .push(collections::Vec::new());
 
-        fold_constants_into_operands(&mut program, 0);
+        fold_constants_into_operands(&mut program, 0, false);
 
         let block = &program.blocks[0];
         assert_eq!(

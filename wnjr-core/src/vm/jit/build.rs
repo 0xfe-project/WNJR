@@ -1446,9 +1446,15 @@ fn effective_memory_facts(
     }
 }
 
+pub(crate) fn backend_for_config(config: &crate::config::Config) -> BackendConfig {
+    let mut backend = arch::backend_config();
+    backend.optimization_level = config.get_optimization_level();
+    backend
+}
+
 pub(crate) fn ensure_module_compiled(store: &JitInstance) -> Result<(), WasmError> {
-    let backend = arch::backend_config();
     let module = store.module();
+    let backend = backend_for_config(module.config());
 
     // Reuse the module's published code when the memory facts lowering read
     // from the instance match this instance's. Published code never depends

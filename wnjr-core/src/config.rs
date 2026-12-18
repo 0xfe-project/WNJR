@@ -23,6 +23,8 @@ pub struct Config {
     wasm_stack_bytes: usize,
     compiler_ram_budget_bytes: u32,
     parallel_compilation: bool,
+    #[serde(default)]
+    optimization_level: codegen_core::OptimizationLevel,
 }
 
 impl Default for Config {
@@ -42,6 +44,7 @@ impl Config {
             wasm_stack_bytes: DEFAULT_WASM_STACK_BYTES,
             compiler_ram_budget_bytes: DEFAULT_COMPILER_RAM_BUDGET_BYTES,
             parallel_compilation: DEFAULT_PARALLEL_COMPILATION,
+            optimization_level: codegen_core::OptimizationLevel::O0,
         }
     }
 
@@ -96,6 +99,17 @@ impl Config {
     pub const fn parallel_compilation(mut self, on: bool) -> Self {
         self.parallel_compilation = on;
         self
+    }
+
+    /// Select the optimization policy for full JIT compilation.
+    #[must_use]
+    pub const fn optimization_level(mut self, level: codegen_core::OptimizationLevel) -> Self {
+        self.optimization_level = level;
+        self
+    }
+
+    pub const fn get_optimization_level(&self) -> codegen_core::OptimizationLevel {
+        self.optimization_level
     }
 
     // --- readers ---

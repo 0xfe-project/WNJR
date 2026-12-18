@@ -69,7 +69,7 @@ fn ends(op: &Op) -> bool {
             | Op::Unreachable
     )
 }
-fn lower(f: &Function, body: &[Op]) -> Result<(Vec<Block>, u32)> {
+fn lower(f: &Function, level: crate::OptimizationLevel) -> Result<(Vec<Block>, u32)> {
     let mut labels = BTreeMap::new();
     let mut id = 0;
     let mut occupied = false;
@@ -102,6 +102,16 @@ fn lower(f: &Function, body: &[Op]) -> Result<(Vec<Block>, u32)> {
             Op::Label { id, .. } if labels[&id] == next => Term::Goto(edge(next)),
             Op::Label { .. } => continue,
             Op::Jmp { target } => Term::Goto(dest(target)),
+            Op::JmpIf {
+                cond:
+                    Expr::Const {
+                        ty: Type::I32,
+                        val: ConstVal::I32(value),
+                    },
+                target,
+            } if level.folds_constant_branches() => {
+                Term::Goto(if value == 0 { edge(next) } else { dest(target) })
+            }
             Op::JmpIf { cond, target } => Term::Branch {
                 cond: b.define(cond),
                 then_edge: dest(target),
@@ -191,6 +201,15 @@ pub(super) fn signature(f: &Function) -> CallCSig {
 /// Compile verified flat control flow using native C entry/return conventions.
 /// Use njvm::compile to resolve pre-lowering markers first.
 pub fn compile_module(target: TargetSpec, m: &Module) -> Result<CompiledObject> {
+    compile_module_with_optimization(target, m, crate::OptimizationLevel::O0)
+}
+
+/// Compile a verified Native64 module using the selected optimization policy.
+pub fn compile_module_with_optimization(
+    target: TargetSpec,
+    m: &Module,
+    level: crate::OptimizationLevel,
+) -> Result<CompiledObject> {
     let mut e = Emitter::new(target, m)?;
     njvm_ir::verify_module(m).map_err(|_| bad("invalid native module"))?;
     if !m.imports.is_empty()
@@ -221,7 +240,7 @@ pub fn compile_module(target: TargetSpec, m: &Module) -> Result<CompiledObject> 
             return Err(bad("multiple native results"));
         }
         let offset = e.code.len() as u64;
-        e.function(target, f)?;
+        e.function(target, f, level)?;
         let size = e.code.len() as u64 - offset;
         let (name, linkage) = match names[i].take() {
             Some(name) => (name, SymbolLinkage::Global),
@@ -256,27 +275,14 @@ struct Fix {
     branch: bool,
 }
 impl Emitter<'_> {
-    fn function(&mut self, t: TargetSpec, f: &Function) -> Result<()> {
-        // A leading address of the reserved wcc frame denotes per-call storage,
-        // never a process-global object. Keep space above the SSA spill slots.
-        let mut body = f.body.as_slice();
-        let mut storage = None;
-        if let Some(Op::LocalSet {
-            idx,
-            val: Expr::ExternGlobalAddr(id),
-        }) = body.first()
-        {
-            let g = &self.module.extern_globals[*id as usize];
-            if g.name == format!("__wcc_frame_{}", g.size) {
-                if g.size > 1 << 20 || g.size % 16 != 0 {
-                    return Err(bad("invalid native frame"));
-                }
-                storage = Some((*idx, g.size));
-                body = &body[1..];
-            }
-        }
-        let (blocks, slots) = lower(f, body)?;
-        let frame = slots + storage.map_or(0, |(_, n)| n);
+    fn function(
+        &mut self,
+        t: TargetSpec,
+        f: &Function,
+        level: crate::OptimizationLevel,
+    ) -> Result<()> {
+        self.level = level;
+        let (blocks, frame) = lower(f, level)?;
         let sig = signature(f);
         let plan = classify(t.abi, &[], &sig)?;
         self.enter();

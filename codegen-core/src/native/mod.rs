@@ -4,6 +4,7 @@ mod abi;
 mod arithmetic;
 mod cfg;
 mod emit;
+mod registers;
 use crate::{
     collections::{vec, Vec},
     object::*,
@@ -11,7 +12,7 @@ use crate::{
     CodegenError,
 };
 pub use abi::{classify, Argument, Piece, Place, Plan};
-pub use cfg::compile_module;
+pub use cfg::{compile_module, compile_module_with_optimization};
 use emit::Base::*;
 use njvm_ir::{AbiType, ConstVal, Expr, MemType, Module, Op, TargetLayout};
 fn bad(msg: &'static str) -> CodegenError {
@@ -19,6 +20,7 @@ fn bad(msg: &'static str) -> CodegenError {
 }
 type Result<T> = core::result::Result<T, CodegenError>;
 struct Emitter<'a> {
+    level: crate::OptimizationLevel,
     module: &'a Module,
     arm: bool,
     code: Vec<u8>,
@@ -76,6 +78,7 @@ impl<'a> Emitter<'a> {
             return Err(bad("expected matching Linux Native64 layout"));
         }
         Ok(Self {
+            level: crate::OptimizationLevel::O0,
             module,
             arm,
             code: Vec::new(),
@@ -443,9 +446,13 @@ impl Emitter<'_> {
         if hidden {
             self.transfer(plan.result[0], dest, true)
         }
-        for (a, s) in plan.args.iter().zip(slots) {
-            for &p in &a.pieces {
-                self.transfer(p, s, true)
+        if hidden || self.level == crate::OptimizationLevel::O0
+            || !self.register_args(&plan, &slots, frame)?
+        {
+            for (a, s) in plan.args.iter().zip(slots) {
+                for &p in &a.pieces {
+                    self.transfer(p, s, true)
+                }
             }
         }
         if id.is_none() {

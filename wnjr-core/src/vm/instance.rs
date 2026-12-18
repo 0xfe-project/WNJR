@@ -998,6 +998,93 @@ mod tests {
     /// the generation comparison this call would silently reach the
     /// replacement and return its different sentinel.
     #[test]
+    fn constant_branch_preserves_results_and_traps_across_optimization_levels() {
+        use codegen_core::OptimizationLevel::{O0, O1, O2, O3};
+        let wasm = wat::parse_str(
+            r#"(module
+            (func (export "taken") (result i32)
+                i32.const -1
+                if (result i32) i32.const 42 else unreachable end)
+            (func (export "untaken") (result i32)
+                i32.const 0
+                if (result i32) unreachable else i32.const 73 end)
+            (func (export "traps")
+                i32.const 1
+                if unreachable end))"#,
+        )
+        .unwrap();
+        for level in [O0, O1, O2, O3] {
+            let config = Config::new()
+                .optimization_level(level)
+                .compiler_ram_budget_bytes(u32::MAX)
+                .parallel_compilation(false);
+            let engine = Engine::new(config).unwrap();
+            let mut instance = Instance::from_module(
+                &engine,
+                Module::new("constant-branches", &wasm).unwrap(),
+                &[],
+            )
+            .unwrap();
+            assert_eq!(
+                &instance.invoke("taken", &[]).unwrap()[..],
+                &[Value::I32(42)]
+            );
+            assert_eq!(
+                &instance.invoke("untaken", &[]).unwrap()[..],
+                &[Value::I32(73)]
+            );
+            assert!(instance.invoke("traps", &[]).is_err());
+        }
+    }
+
+    #[test]
+    fn regalloc_live_across_call() {
+        use codegen_core::OptimizationLevel::*;
+        let wasm = wat::parse_str(r#"(module
+          (func $inc (param i64) (result i64) local.get 0 i64.const 1 i64.add)
+          (func (export "run") (param i64 i64) (result i64)
+            local.get 0 local.get 1 i64.add local.get 0 i64.mul
+            local.get 1 call $inc i64.sub))"#).unwrap();
+        for level in [O0,O1,O2,O3] {
+            let engine = Engine::new(Config::new().optimization_level(level)
+                .compiler_ram_budget_bytes(u32::MAX).parallel_compilation(false)).unwrap();
+            let mut instance = Instance::from_module(&engine, Module::new("registers", &wasm).unwrap(), &[]).unwrap();
+            assert_eq!(&instance.invoke("run", &[Value::I64(7),Value::I64(4)]).unwrap()[..], &[Value::I64(72)]);
+        }
+    }
+
+    #[test]
+    fn local_cse_preserves_arithmetic_results_across_optimization_levels() {
+        use codegen_core::OptimizationLevel::{O0, O1, O2, O3};
+        let wasm = wat::parse_str(
+            r#"(module
+            (func (export "calc") (param i32 i32) (result i32)
+                local.get 0 local.get 1 i32.add
+                local.get 0 local.get 1 i32.add
+                i32.mul))"#,
+        )
+        .unwrap();
+        for level in [O0, O1, O2, O3] {
+            let engine = Engine::new(
+                Config::new()
+                    .optimization_level(level)
+                    .compiler_ram_budget_bytes(u32::MAX)
+                    .parallel_compilation(false),
+            )
+            .unwrap();
+            let mut instance =
+                Instance::from_module(&engine, Module::new("local-cse", &wasm).unwrap(), &[])
+                    .unwrap();
+            assert_eq!(
+                &instance
+                    .invoke("calc", &[Value::I32(9), Value::I32(7)])
+                    .unwrap()[..],
+                &[Value::I32(256)]
+            );
+        }
+    }
+
+    #[test]
     fn world_handle_rejects_a_freed_generation_after_slot_reuse() {
         let old_wasm =
             wat::parse_str(r#"(module (func (export "value") (result i32) i32.const 111))"#)

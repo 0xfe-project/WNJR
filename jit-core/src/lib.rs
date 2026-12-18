@@ -6,6 +6,7 @@ extern crate std;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub mod disk_cache;
 pub mod reloc;
+pub mod tiered;
 
 pub mod code_buf;
 pub mod dlsym;
