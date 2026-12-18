@@ -1372,7 +1372,10 @@ mod tests {
                     0
                 )]
             } else {
-                collections::vec![SsaInst::fill(FrameSlot(0), SsaValue(0))]
+                collections::vec![crate::middle::wasm_adapter::stack_op::fill(
+                    FrameSlot(0),
+                    SsaValue(0)
+                )]
             };
             program.blocks.push(SsaBlock {
                 id: SsaTarget(0),

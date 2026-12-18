@@ -102,3 +102,31 @@ pub(crate) fn encode(op: StackOp) -> SsaInst {
         args: [arg, SsaOperand::NONE],
     }
 }
+
+pub(crate) fn fill(slot: FrameSlot, dst: SsaValue) -> SsaInst {
+    encode(StackOp::Fill { slot, dst })
+}
+pub(crate) fn spill(slot: FrameSlot, src: SsaValue) -> SsaInst {
+    encode(StackOp::Spill { slot, src })
+}
+pub(crate) fn cell_get_slot(cell: CellId, dst: SsaValue) -> SsaInst {
+    encode(StackOp::CellGetSlot { cell, dst })
+}
+pub(crate) fn cell_get_cache(cell: CellId, dst: SsaValue) -> SsaInst {
+    encode(StackOp::CellGetCache { cell, dst })
+}
+pub(crate) fn cell_set_slot(cell: CellId, src: SsaValue) -> SsaInst {
+    encode(StackOp::CellSetSlot { cell, src })
+}
+pub(crate) fn cell_set_cache(cell: CellId, src: SsaValue) -> SsaInst {
+    encode(StackOp::CellSetCache { cell, src })
+}
+pub(crate) fn cell_ensure_cache(cell: CellId) -> SsaInst {
+    encode(StackOp::CellEnsureCache { cell })
+}
+pub(crate) fn cell_reserve_cache(cell: CellId) -> SsaInst {
+    encode(StackOp::CellReserveCache { cell })
+}
+pub(crate) fn cell_drop_cache(cell: CellId) -> SsaInst {
+    encode(StackOp::CellDropCache { cell })
+}

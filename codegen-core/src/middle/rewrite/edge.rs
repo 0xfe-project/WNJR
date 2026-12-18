@@ -418,13 +418,17 @@ fn build_repair_ops(repair: &RepairActions) -> collections::Vec<SsaInst> {
             + repair.reserve_cached_cells.len(),
     );
     for &slot in &repair.drop_cached_cells {
-        ops.push(SsaInst::cell_drop_cache(slot));
+        ops.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(slot));
     }
     for &slot in &repair.ensure_cached_cells {
-        ops.push(SsaInst::cell_ensure_cache(slot));
+        ops.push(crate::middle::wasm_adapter::stack_op::cell_ensure_cache(
+            slot,
+        ));
     }
     for &slot in &repair.reserve_cached_cells {
-        ops.push(SsaInst::cell_reserve_cache(slot));
+        ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(
+            slot,
+        ));
     }
     ops
 }
@@ -513,7 +517,9 @@ mod tests {
             SsaBlock {
                 id: SsaTarget(1),
                 params: collections::Vec::new(),
-                ops: collections::vec![SsaInst::cell_get_cache(slot0, cached)],
+                ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                    slot0, cached
+                )],
                 extra_args: collections::Vec::new(),
                 terminator: SsaTerminator::Return { results: None },
             },

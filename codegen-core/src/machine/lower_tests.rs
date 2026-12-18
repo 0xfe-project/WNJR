@@ -323,7 +323,7 @@ fn lowers_register_only_self_tail_call_to_entry_backedge() {
         },
     };
     for index in 0..3 {
-        block.ops.push(SsaInst::cell_get_cache(
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(
             CellId(index),
             SsaValue(u32::from(index)),
         ));
@@ -556,7 +556,7 @@ fn lowers_simple_slot_and_add_block() {
         };
         __blk0
             .ops
-            .push(SsaInst::cell_get_cache(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(0)));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I32Const { value: 1 })
@@ -582,7 +582,7 @@ fn lowers_simple_slot_and_add_block() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_slot(CellId(0), SsaValue(2)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_slot(CellId(0), SsaValue(2)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -798,7 +798,7 @@ fn lowers_v128_binary_and_publishes_raw_slot_handle() {
                 ],
                 0,
             ),
-            SsaInst::cell_set_slot(slot, SsaValue(2)),
+            crate::middle::wasm_adapter::stack_op::cell_set_slot(slot, SsaValue(2)),
         ],
         extra_args: collections::Vec::new(),
         terminator: SsaTerminator::Return { results: None },
@@ -878,14 +878,14 @@ fn lowers_v128_local_get_slot_through_raw_handle_boundary() {
         id: SsaTarget(0),
         params: collections::Vec::new(),
         ops: collections::vec![
-            SsaInst::cell_get_slot(slot, SsaValue(0)),
+            crate::middle::wasm_adapter::stack_op::cell_get_slot(slot, SsaValue(0)),
             SsaInst::primitive(
                 not,
                 SsaValue(1),
                 [SsaOperand::value(SsaValue(0)), SsaOperand::NONE],
                 0,
             ),
-            SsaInst::cell_set_slot(slot, SsaValue(1)),
+            crate::middle::wasm_adapter::stack_op::cell_set_slot(slot, SsaValue(1)),
         ],
         extra_args: collections::Vec::new(),
         terminator: SsaTerminator::Return { results: None },
@@ -1340,10 +1340,10 @@ fn lowers_i64_slot_and_pair_arithmetic_directly_to_legal_32bit_machineir() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_slot(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_slot(CellId(0), SsaValue(0)));
         __blk0
             .ops
-            .push(SsaInst::cell_get_slot(CellId(0), SsaValue(1)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_slot(CellId(0), SsaValue(1)));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I64Const {
@@ -1423,11 +1423,11 @@ fn gp32_i64_slot_get_stays_frame_based_for_explicit_cache_candidate() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_get_slot(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_slot(slot, SsaValue(0)));
         __blk0
             .ops
-            .push(SsaInst::spill(frame.operand_slot(0), SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_reserve_cache(slot));
+            .push(crate::middle::wasm_adapter::stack_op::spill(frame.operand_slot(0), SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -1503,8 +1503,8 @@ fn gp32_i64_slot_set_stays_frame_based_for_explicit_cache_candidate() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_slot(slot, SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_reserve_cache(slot));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_slot(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -1560,8 +1560,8 @@ fn gp32_i64_local_get_set_cache_same_slot_emits_no_self_moves() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_get_cache(slot, SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_set_cache(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -1631,7 +1631,7 @@ fn gp32_i64_local_set_cache_materializes_live_pair_alias_before_overwrite() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_get_cache(slot0, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot0, SsaValue(0)));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I64Const { value: 7 })
@@ -1643,8 +1643,8 @@ fn gp32_i64_local_set_cache_materializes_live_pair_alias_before_overwrite() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_cache(slot0, SsaValue(1)));
-        __blk0.ops.push(SsaInst::cell_set_slot(slot1, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot0, SsaValue(1)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_slot(slot1, SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -1991,7 +1991,7 @@ fn lowers_cached_cell_reads_and_writes_through_cache_regs() {
         };
         __blk0
             .ops
-            .push(SsaInst::cell_get_cache(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(0)));
         {
             let __pidx = ssa.intern_primitive(PrimitiveOpKind::Drop).unwrap();
             __blk0.ops.push(SsaInst::primitive(
@@ -2014,7 +2014,7 @@ fn lowers_cached_cell_reads_and_writes_through_cache_regs() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(1)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(1)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -2098,7 +2098,7 @@ fn local_set_cache_reuses_dying_source_linear_value_when_no_extra_reg_is_free() 
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -2163,7 +2163,7 @@ fn does_not_zero_unread_cached_cells_at_entry_on_32bit_targets() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -2287,7 +2287,7 @@ fn coalesces_dead_i64_const_directly_into_uncached_store_slot() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_slot(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_slot(CellId(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -2352,8 +2352,8 @@ fn flushes_and_reloads_cached_cells_around_call_runtime() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_drop_cache(CellId(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(CellId(0)));
         {
             let __idx = ssa.push_call_op(SsaCallOp::CallDirect {
                 callee: 7,
@@ -2434,8 +2434,8 @@ fn skips_dead_cached_cell_reload_after_direct_runtime_call() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_drop_cache(CellId(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(CellId(0)));
         {
             let __idx = ssa.push_call_op(SsaCallOp::CallDirect {
                 callee: 7,
@@ -2506,8 +2506,8 @@ fn flushes_and_reloads_cached_cells_around_runtime_helpers() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_drop_cache(CellId(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(CellId(0)));
         {
             let __idx = ssa.push_call_op(SsaCallOp::CallDirect {
                 callee: 7,
@@ -2744,11 +2744,11 @@ fn flushes_cached_cell_before_second_direct_call() {
         }
         __blk0
             .ops
-            .push(SsaInst::fill(caller_frame.operand_slot(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::fill(caller_frame.operand_slot(0), SsaValue(0)));
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_drop_cache(CellId(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(CellId(0)));
         {
             let __idx = caller.push_call_op(SsaCallOp::CallDirect {
                 callee: 1,
@@ -2909,7 +2909,7 @@ fn direct_local_call_carries_clean_non_ref_cache_in_preserved_reg() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(0)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(0)));
         let drop_idx = caller.intern_primitive(PrimitiveOpKind::Drop).unwrap();
         block.ops.push(SsaInst::primitive(
             drop_idx,
@@ -2924,7 +2924,7 @@ fn direct_local_call_carries_clean_non_ref_cache_in_preserved_reg() {
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(1)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(1)));
         block.ops.push(SsaInst::primitive(
             drop_idx,
             SsaValue::NONE,
@@ -2938,7 +2938,7 @@ fn direct_local_call_carries_clean_non_ref_cache_in_preserved_reg() {
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(second_call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(2)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(2)));
         block.ops.push(SsaInst::primitive(
             drop_idx,
             SsaValue::NONE,
@@ -3070,7 +3070,7 @@ fn direct_local_call_places_call_live_clean_cache_in_preserved_reg_when_availabl
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(0)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(0)));
         let drop_idx = caller.intern_primitive(PrimitiveOpKind::Drop).unwrap();
         block.ops.push(SsaInst::primitive(
             drop_idx,
@@ -3085,7 +3085,7 @@ fn direct_local_call_places_call_live_clean_cache_in_preserved_reg_when_availabl
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(1)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(1)));
         block.ops.push(SsaInst::primitive(
             drop_idx,
             SsaValue::NONE,
@@ -3099,7 +3099,7 @@ fn direct_local_call_places_call_live_clean_cache_in_preserved_reg_when_availabl
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(second_call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(2)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(2)));
         block.ops.push(SsaInst::primitive(
             drop_idx,
             SsaValue::NONE,
@@ -3210,7 +3210,7 @@ fn direct_local_call_materializes_call_live_register_param_cache_in_preserved_ho
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(0)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(0)));
         let drop_idx = caller.intern_primitive(PrimitiveOpKind::Drop).unwrap();
         block.ops.push(SsaInst::primitive(
             drop_idx,
@@ -3225,7 +3225,7 @@ fn direct_local_call_materializes_call_live_register_param_cache_in_preserved_ho
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(1)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(1)));
         block.ops.push(SsaInst::primitive(
             drop_idx,
             SsaValue::NONE,
@@ -3239,7 +3239,7 @@ fn direct_local_call_materializes_call_live_register_param_cache_in_preserved_ho
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(second_call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(2)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(2)));
         block.ops.push(SsaInst::primitive(
             drop_idx,
             SsaValue::NONE,
@@ -3382,7 +3382,7 @@ fn direct_local_call_carries_dirty_non_ref_cache_after_publishing_it() {
             [SsaOperand::NONE, SsaOperand::NONE],
             0,
         ));
-        block.ops.push(SsaInst::cell_set_cache(slot, SsaValue(0)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(0)));
         let call_idx = caller.push_call_op(SsaCallOp::CallDirect {
             callee: 1,
             args: test_call_args(FrameSpan::new(caller_frame.operand_slot(0), 0), &[]),
@@ -3390,7 +3390,7 @@ fn direct_local_call_carries_dirty_non_ref_cache_after_publishing_it() {
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(1)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(1)));
         let drop_idx = caller.intern_primitive(PrimitiveOpKind::Drop).unwrap();
         block.ops.push(SsaInst::primitive(
             drop_idx,
@@ -3405,7 +3405,7 @@ fn direct_local_call_carries_dirty_non_ref_cache_after_publishing_it() {
             result_types: collections::Vec::new(),
         });
         block.ops.push(SsaInst::call(second_call_idx));
-        block.ops.push(SsaInst::cell_get_cache(slot, SsaValue(2)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(2)));
         block.ops.push(SsaInst::primitive(
             drop_idx,
             SsaValue::NONE,
@@ -3533,7 +3533,7 @@ fn direct_local_call_publishes_dirty_ref_cache_even_in_preserved_reg() {
             [SsaOperand::NONE, SsaOperand::NONE],
             0,
         ));
-        block.ops.push(SsaInst::cell_set_cache(slot, SsaValue(0)));
+        block.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(0)));
         let call_idx = caller.push_call_op(SsaCallOp::CallDirect {
             callee: 1,
             args: test_call_args(FrameSpan::new(caller_frame.operand_slot(0), 0), &[]),
@@ -3646,8 +3646,8 @@ fn preserves_cached_cells_across_block_edges() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_drop_cache(CellId(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(CellId(0)));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -3658,10 +3658,10 @@ fn preserves_cached_cells_across_block_edges() {
         };
         __blk1
             .ops
-            .push(SsaInst::cell_get_cache(CellId(0), SsaValue(1)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(1)));
         __blk1
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(1)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(1)));
         ssa.blocks.push(__blk1);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -3783,7 +3783,7 @@ fn threads_cached_cells_through_block_edge_params() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_cache(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(0)));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -3792,8 +3792,8 @@ fn threads_cached_cells_through_block_edge_params() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk1.ops.push(SsaInst::cell_get_cache(slot, SsaValue(1)));
-        __blk1.ops.push(SsaInst::cell_set_cache(slot, SsaValue(1)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(1)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(1)));
         ssa.blocks.push(__blk1);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -3908,7 +3908,7 @@ fn keeps_shared_cache_lane_when_earlier_local_drops_on_edge() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_cache(slot0, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot0, SsaValue(0)));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I32Const { value: 2 })
@@ -3920,7 +3920,7 @@ fn keeps_shared_cache_lane_when_earlier_local_drops_on_edge() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_cache(slot1, SsaValue(1)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot1, SsaValue(1)));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -3929,8 +3929,8 @@ fn keeps_shared_cache_lane_when_earlier_local_drops_on_edge() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk1.ops.push(SsaInst::cell_get_cache(slot1, SsaValue(2)));
-        __blk1.ops.push(SsaInst::cell_set_cache(slot1, SsaValue(2)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot1, SsaValue(2)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot1, SsaValue(2)));
         ssa.blocks.push(__blk1);
         // The machine's edge improver keeps slot1 in its block-0 exit register
         // (lane 1) across the edge, leaving the hole where slot0 (lane 0) dropped
@@ -3994,7 +3994,7 @@ fn local_reserve_cache_does_not_reload_old_slot_value() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_reserve_cache(slot));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I32Const { value: 9 })
@@ -4006,7 +4006,7 @@ fn local_reserve_cache_does_not_reload_old_slot_value() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_cache(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -4091,7 +4091,7 @@ fn reserved_cache_edge_threads_without_reload_into_target_block() {
                 bindings: collections::vec![],
             }),
         };
-        __blk1.ops.push(SsaInst::cell_reserve_cache(slot));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot));
         ssa.blocks.push(__blk1);
         let mut __blk2 = SsaBlock {
             id: SsaTarget(2),
@@ -4111,9 +4111,9 @@ fn reserved_cache_edge_threads_without_reload_into_target_block() {
                 0u16,
             ));
         }
-        __blk2.ops.push(SsaInst::cell_set_cache(slot, SsaValue(0)));
-        __blk2.ops.push(SsaInst::cell_get_cache(slot, SsaValue(1)));
-        __blk2.ops.push(SsaInst::cell_set_cache(slot, SsaValue(1)));
+        __blk2.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(0)));
+        __blk2.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(1)));
+        __blk2.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, SsaValue(1)));
         ssa.blocks.push(__blk2);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -4212,9 +4212,9 @@ fn reserved_cache_edge_aligns_each_reserved_arg_with_target_param_reg() {
                 bindings: collections::vec![],
             }),
         };
-        __blk0.ops.push(SsaInst::cell_reserve_cache(slot2));
-        __blk0.ops.push(SsaInst::cell_reserve_cache(slot1));
-        __blk0.ops.push(SsaInst::cell_reserve_cache(slot0));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot2));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot1));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot0));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -4234,7 +4234,7 @@ fn reserved_cache_edge_aligns_each_reserved_arg_with_target_param_reg() {
                 0u16,
             ));
         }
-        __blk1.ops.push(SsaInst::cell_set_cache(slot0, SsaValue(0)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot0, SsaValue(0)));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I32Const { value: 2 })
@@ -4246,7 +4246,7 @@ fn reserved_cache_edge_aligns_each_reserved_arg_with_target_param_reg() {
                 0u16,
             ));
         }
-        __blk1.ops.push(SsaInst::cell_set_cache(slot1, SsaValue(1)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot1, SsaValue(1)));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I32Const { value: 3 })
@@ -4258,7 +4258,7 @@ fn reserved_cache_edge_aligns_each_reserved_arg_with_target_param_reg() {
                 0u16,
             ));
         }
-        __blk1.ops.push(SsaInst::cell_set_cache(slot2, SsaValue(2)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot2, SsaValue(2)));
         ssa.blocks.push(__blk1);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -4316,8 +4316,8 @@ fn local_drop_cache_skips_writeback_when_cache_is_clean() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_ensure_cache(slot));
-        __blk0.ops.push(SsaInst::cell_drop_cache(slot));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_ensure_cache(slot));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(slot));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -4382,7 +4382,7 @@ fn does_not_save_clean_carried_cache_before_runtime_call() {
                 bindings: collections::vec![],
             }),
         };
-        __blk0.ops.push(SsaInst::cell_ensure_cache(slot));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_ensure_cache(slot));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -4489,7 +4489,7 @@ fn preserved_call_keeps_carried_cache_live_across_edge() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_slot(slot1, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_slot(slot1, SsaValue(0)));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -4498,7 +4498,7 @@ fn preserved_call_keeps_carried_cache_live_across_edge() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk1.ops.push(SsaInst::cell_get_cache(slot0, SsaValue(1)));
+        __blk1.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot0, SsaValue(1)));
         {
             let __pidx = ssa.intern_primitive(PrimitiveOpKind::Drop).unwrap();
             __blk1.ops.push(SsaInst::primitive(
@@ -4593,7 +4593,7 @@ fn saves_only_dirty_cached_cells_before_runtime_call() {
                 bindings: collections::vec![],
             }),
         };
-        __blk0.ops.push(SsaInst::cell_ensure_cache(clean_slot));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_ensure_cache(clean_slot));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -4615,7 +4615,7 @@ fn saves_only_dirty_cached_cells_before_runtime_call() {
         }
         __blk1
             .ops
-            .push(SsaInst::cell_set_cache(dirty_slot, SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(dirty_slot, SsaValue(0)));
         {
             let __idx = ssa.push_call_op(SsaCallOp::CallDirect {
                 callee: 7,
@@ -4681,7 +4681,7 @@ fn entry_block_cached_cells_are_loaded_in_prologue_not_passed_as_params() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_ensure_cache(slot));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_ensure_cache(slot));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -4737,7 +4737,7 @@ fn register_passed_entry_param_cache_stays_dirty_across_edges() {
                 bindings: collections::vec![],
             }),
         };
-        entry.ops.push(SsaInst::cell_ensure_cache(slot));
+        entry.ops.push(crate::middle::wasm_adapter::stack_op::cell_ensure_cache(slot));
         ssa.blocks.push(entry);
         let mut call_block = SsaBlock {
             id: SsaTarget(1),
@@ -4817,7 +4817,7 @@ fn rejects_cache_store_with_incompatible_gp_storage_types() {
         };
         __blk0
             .ops
-            .push(SsaInst::cell_get_cache(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(0)));
         {
             let __pidx = ssa
                 .intern_primitive(PrimitiveOpKind::I64Const { value: 9 })
@@ -4831,7 +4831,7 @@ fn rejects_cache_store_with_incompatible_gp_storage_types() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_cache(CellId(0), SsaValue(1)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(1)));
         ssa.blocks.push(__blk0);
         ssa
     };
@@ -5739,7 +5739,7 @@ fn lowers_call_indirect_live_scalar_result_through_register_continuation() {
         block.ops.push(SsaInst::call_result(call_idx, SsaValue(4)));
         block
             .ops
-            .push(SsaInst::cell_set_slot(result_slot, SsaValue(4)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_slot(result_slot, SsaValue(4)));
         ssa.blocks.push(block);
         ssa
     };
@@ -6372,8 +6372,8 @@ fn uses_canonical_u64_width_for_gp_word_frame_slots_on_32bit_targets() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_slot(slot, SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_get_slot(slot, SsaValue(1)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_slot(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_slot(slot, SsaValue(1)));
         {
             let __pidx = ssa.intern_primitive(PrimitiveOpKind::Drop).unwrap();
             __blk0.ops.push(SsaInst::primitive(
@@ -7042,7 +7042,7 @@ fn gp32_mem0_store_does_not_reuse_live_source_as_address_scratch() {
         ));
         block
             .ops
-            .push(SsaInst::cell_set_slot(CellId(0), SsaValue(8)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_slot(CellId(0), SsaValue(8)));
         ssa.blocks.push(block);
         ssa
     };
@@ -7438,7 +7438,7 @@ fn threads_live_linear_values_through_split_continuation_params() {
         }
         __blk0
             .ops
-            .push(SsaInst::cell_set_slot(CellId(0), SsaValue(3)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_slot(CellId(0), SsaValue(3)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -7629,7 +7629,7 @@ fn lowers_f32_const_to_fp_machine_const() {
         }
         __blk0
             .ops
-            .push(SsaInst::spill(frame.operand_slot(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::spill(frame.operand_slot(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -7693,10 +7693,10 @@ fn float_slot_load_routes_to_fp_bank_when_typed() {
         };
         __blk0
             .ops
-            .push(SsaInst::cell_get_slot(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_slot(CellId(0), SsaValue(0)));
         __blk0
             .ops
-            .push(SsaInst::spill(frame.operand_slot(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::spill(frame.operand_slot(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -7754,10 +7754,10 @@ fn untyped_slot_load_stays_in_gp_bank() {
         };
         __blk0
             .ops
-            .push(SsaInst::cell_get_slot(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_slot(CellId(0), SsaValue(0)));
         __blk0
             .ops
-            .push(SsaInst::spill(frame.operand_slot(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::spill(frame.operand_slot(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -7823,7 +7823,7 @@ fn f32_block_params_keep_f32_width() {
         };
         __blk0
             .ops
-            .push(SsaInst::cell_get_slot(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_slot(CellId(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         let mut __blk1 = SsaBlock {
             id: SsaTarget(1),
@@ -7880,10 +7880,10 @@ fn f32_cached_cells_use_f32_slot_widths() {
         };
         __blk0
             .ops
-            .push(SsaInst::cell_get_slot(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_get_slot(CellId(0), SsaValue(0)));
         __blk0
             .ops
-            .push(SsaInst::cell_set_slot(CellId(0), SsaValue(0)));
+            .push(crate::middle::wasm_adapter::stack_op::cell_set_slot(CellId(0), SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -7956,7 +7956,7 @@ fn local_get_cache_source_aliases_without_move() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_get_cache(slot, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, SsaValue(0)));
         {
             let __c1 = ssa.intern_const((1) as u64);
             let __pidx = ssa.intern_primitive(PrimitiveOpKind::I32Add).unwrap();
@@ -7967,7 +7967,7 @@ fn local_get_cache_source_aliases_without_move() {
                 0u16,
             ));
         }
-        __blk0.ops.push(SsaInst::cell_set_slot(slot, SsaValue(1)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_slot(slot, SsaValue(1)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -8049,10 +8049,10 @@ fn local_set_cache_materializes_live_alias_before_overwrite() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_get_cache(slot0, SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_get_cache(slot1, SsaValue(1)));
-        __blk0.ops.push(SsaInst::cell_set_cache(slot0, SsaValue(1)));
-        __blk0.ops.push(SsaInst::cell_set_slot(slot1, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot0, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot1, SsaValue(1)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot0, SsaValue(1)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_slot(slot1, SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa
@@ -8129,8 +8129,8 @@ fn local_get_cache_to_set_cache_different_slot_single_move() {
             extra_args: collections::vec![],
             terminator: SsaTerminator::Return { results: None },
         };
-        __blk0.ops.push(SsaInst::cell_get_cache(slot0, SsaValue(0)));
-        __blk0.ops.push(SsaInst::cell_set_cache(slot1, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(slot0, SsaValue(0)));
+        __blk0.ops.push(crate::middle::wasm_adapter::stack_op::cell_set_cache(slot1, SsaValue(0)));
         ssa.blocks.push(__blk0);
         set_default_entry_cache_metadata(&mut ssa);
         ssa

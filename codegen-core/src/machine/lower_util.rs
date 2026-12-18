@@ -88,23 +88,26 @@ pub(super) fn compute_remaining_uses(
     let mut uses = reuse.entries;
     uses.clear();
     for inst_idx in 0..block.ops.len() {
-        match block.view(inst_idx, program) {
-            SsaInstView::Spill { src, .. }
-            | SsaInstView::CellSetSlot { src, .. }
-            | SsaInstView::CellSetCache { src, .. } => {
-                record_use(src, &mut uses);
+        if let Some(stack_op) =
+            crate::middle::wasm_adapter::stack_op::decode_stack(block.ops[inst_idx])
+        {
+            match stack_op {
+                crate::middle::wasm_adapter::stack_op::StackOp::Spill { src, .. }
+                | crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot { src, .. }
+                | crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache { src, .. } => {
+                    record_use(src, &mut uses)
+                }
+                _ => {}
             }
+            continue;
+        }
+        match block.view(inst_idx, program) {
+            SsaInstView::Adapter => unreachable!("adapter ops handled before SSA view"),
             SsaInstView::Value { args, .. } => {
                 for operand in args.iter() {
                     count_operand_use(operand, &mut uses);
                 }
             }
-            SsaInstView::Fill { .. }
-            | SsaInstView::CellGetSlot { .. }
-            | SsaInstView::CellGetCache { .. }
-            | SsaInstView::CellEnsureCache { .. }
-            | SsaInstView::CellReserveCache { .. }
-            | SsaInstView::CellDropCache { .. } => {}
             SsaInstView::Call(call) => count_call_uses(call, &mut uses),
         }
     }
@@ -154,12 +157,21 @@ pub(super) fn compute_remaining_uses(
     {
         let mut op_uses = collections::Vec::new();
         for inst_idx in 0..block.ops.len() {
-            match block.view(inst_idx, program) {
-                SsaInstView::Spill { src, .. }
-                | SsaInstView::CellSetSlot { src, .. }
-                | SsaInstView::CellSetCache { src, .. } => {
-                    record_use(src, &mut op_uses);
+            if let Some(stack_op) =
+                crate::middle::wasm_adapter::stack_op::decode_stack(block.ops[inst_idx])
+            {
+                match stack_op {
+                    crate::middle::wasm_adapter::stack_op::StackOp::Spill { src, .. }
+                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot { src, .. }
+                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache {
+                        src, ..
+                    } => record_use(src, &mut op_uses),
+                    _ => {}
                 }
+                continue;
+            }
+            match block.view(inst_idx, program) {
+                SsaInstView::Adapter => unreachable!("adapter ops handled above"),
                 SsaInstView::Value { args, .. } => {
                     for operand in args.iter() {
                         if let DecodedOperand::Value(v) = operand.decode() {
@@ -168,7 +180,6 @@ pub(super) fn compute_remaining_uses(
                     }
                 }
                 SsaInstView::Call(call) => count_call_uses(call, &mut op_uses),
-                _ => {}
             }
         }
         let op_uses = RemainingUses::from_unsorted(op_uses);

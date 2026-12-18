@@ -223,7 +223,9 @@ fn fold_block_params_sourced_from_cached_cells(program: &mut SsaProgram) -> bool
                 .saturating_add(fold_index.saturating_sub(group_start)),
         );
         for &(_, param, cell) in &folds[group_start..fold_index] {
-            new_ops.push(SsaInst::cell_get_cache(cell, param));
+            new_ops.push(crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                cell, param,
+            ));
         }
         new_ops.extend(old_ops);
         program.blocks[block_index].ops = new_ops;
@@ -337,14 +339,18 @@ fn flush_cache_run(
     for &(slot_index, state) in by_slot.iter() {
         let slot = super::cell::CellId(slot_index);
         if state.needs_drop {
-            out.push(SsaInst::cell_drop_cache(slot));
+            out.push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(slot));
         }
     }
     for &(slot_index, state) in by_slot.iter() {
         let slot = super::cell::CellId(slot_index);
         match state.present {
-            Some(CachePresence::Ensured) => out.push(SsaInst::cell_ensure_cache(slot)),
-            Some(CachePresence::Reserved) => out.push(SsaInst::cell_reserve_cache(slot)),
+            Some(CachePresence::Ensured) => out.push(
+                crate::middle::wasm_adapter::stack_op::cell_ensure_cache(slot),
+            ),
+            Some(CachePresence::Reserved) => out.push(
+                crate::middle::wasm_adapter::stack_op::cell_reserve_cache(slot),
+            ),
             None => {}
         }
     }
@@ -1285,10 +1291,10 @@ mod tests {
     #[test]
     fn simplify_cache_run_keeps_required_drop_then_materialization() {
         let run = collections::vec![
-            SsaInst::cell_reserve_cache(CellId(0)),
-            SsaInst::cell_drop_cache(CellId(0)),
-            SsaInst::cell_ensure_cache(CellId(0)),
-            SsaInst::cell_ensure_cache(CellId(0)),
+            crate::middle::wasm_adapter::stack_op::cell_reserve_cache(CellId(0)),
+            crate::middle::wasm_adapter::stack_op::cell_drop_cache(CellId(0)),
+            crate::middle::wasm_adapter::stack_op::cell_ensure_cache(CellId(0)),
+            crate::middle::wasm_adapter::stack_op::cell_ensure_cache(CellId(0)),
         ];
         let simplified = simplify_cache_run(&run);
         assert_eq!(
@@ -1314,7 +1320,10 @@ mod tests {
                 SsaBlock {
                     id: SsaTarget(0),
                     params: collections::Vec::new(),
-                    ops: collections::vec![SsaInst::cell_get_cache(CellId(0), SsaValue(0))],
+                    ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                        CellId(0),
+                        SsaValue(0)
+                    )],
                     extra_args: collections::Vec::new(),
                     terminator: SsaTerminator::Goto(SsaEdge {
                         target: SsaTarget(1),
@@ -1327,7 +1336,10 @@ mod tests {
                 SsaBlock {
                     id: SsaTarget(1),
                     params: collections::vec![param],
-                    ops: collections::vec![SsaInst::cell_get_cache(CellId(0), SsaValue(1))],
+                    ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                        CellId(0),
+                        SsaValue(1)
+                    )],
                     extra_args: collections::Vec::new(),
                     terminator: SsaTerminator::Branch {
                         cond: param,
@@ -1409,7 +1421,10 @@ mod tests {
                 SsaBlock {
                     id: SsaTarget(0),
                     params: collections::Vec::new(),
-                    ops: collections::vec![SsaInst::cell_get_cache(CellId(0), SsaValue(0))],
+                    ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                        CellId(0),
+                        SsaValue(0)
+                    )],
                     extra_args: collections::Vec::new(),
                     terminator: SsaTerminator::Goto(SsaEdge {
                         target: SsaTarget(1),
@@ -1477,8 +1492,8 @@ mod tests {
         // back edge: the edge carries the old value, not the local.
         let mut program = cached_cell_loop_program(
             collections::vec![
-                SsaInst::cell_get_cache(CellId(0), SsaValue(1)),
-                SsaInst::cell_set_cache(CellId(0), SsaValue(10)),
+                crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(1)),
+                crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(10)),
             ],
             SsaValue(1),
         );
@@ -1495,7 +1510,10 @@ mod tests {
         // The back edge carries the entry block's read past a write in the
         // loop body; only a read in the edge's own block is checked fresh.
         let mut program = cached_cell_loop_program(
-            collections::vec![SsaInst::cell_set_cache(CellId(0), SsaValue(10))],
+            collections::vec![crate::middle::wasm_adapter::stack_op::cell_set_cache(
+                CellId(0),
+                SsaValue(10)
+            )],
             SsaValue(0),
         );
         assert!(!fold_block_params_sourced_from_cached_cells(&mut program));
@@ -1633,7 +1651,10 @@ mod tests {
             SsaBlock {
                 id: SsaTarget(1),
                 params: collections::vec![SsaValue(10)],
-                ops: collections::vec![SsaInst::cell_set_cache(CellId(0), SsaValue(10))],
+                ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_set_cache(
+                    CellId(0),
+                    SsaValue(10)
+                )],
                 extra_args: collections::Vec::new(),
                 terminator: SsaTerminator::Return { results: None },
             },

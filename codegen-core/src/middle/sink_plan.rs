@@ -245,7 +245,8 @@ mod tests {
             SsaValue(0),
             [SsaOperand::NONE, SsaOperand::NONE],
         );
-        let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(0));
+        let set_cache =
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0));
         program.blocks[0].ops = collections::vec![i32_const, set_cache];
 
         plan_sinks(&mut program);
@@ -271,7 +272,8 @@ mod tests {
             result_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
         });
         let call = SsaInst::call_result(call_idx, SsaValue(0));
-        let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(0));
+        let set_cache =
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0));
         program.blocks[0].ops = collections::vec![call, set_cache];
 
         plan_sinks(&mut program);
@@ -288,8 +290,10 @@ mod tests {
             [SsaOperand::NONE, SsaOperand::NONE],
         );
         // Read of fp[0] between producer and set — old value is live.
-        let get_cache = SsaInst::cell_get_cache(CellId(0), SsaValue(1));
-        let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(0));
+        let get_cache =
+            crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(1));
+        let set_cache =
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0));
         program.blocks[0].ops = collections::vec![i32_const, get_cache, set_cache];
 
         plan_sinks(&mut program);
@@ -299,15 +303,17 @@ mod tests {
     #[test]
     fn does_not_sink_before_an_older_cache_alias_is_spilled() {
         let mut program = make_program(collections::Vec::new(), 2);
-        let old_value = SsaInst::cell_get_cache(CellId(0), SsaValue(0));
+        let old_value =
+            crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(0));
         let replacement = prim_inst(
             &mut program,
             PrimitiveOpKind::I32Const { value: 42 },
             SsaValue(1),
             [SsaOperand::NONE, SsaOperand::NONE],
         );
-        let spill_old = SsaInst::spill(FrameSlot(0), SsaValue(0));
-        let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(1));
+        let spill_old = crate::middle::wasm_adapter::stack_op::spill(FrameSlot(0), SsaValue(0));
+        let set_cache =
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(1));
         program.blocks[0].ops = collections::vec![old_value, replacement, spill_old, set_cache];
 
         plan_sinks(&mut program);
@@ -339,7 +345,8 @@ mod tests {
             result_types: collections::Vec::new(),
         });
         let call = SsaInst::call(call_idx);
-        let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(0));
+        let set_cache =
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0));
         program.blocks[0].ops = collections::vec![i32_const, call, set_cache];
 
         plan_sinks(&mut program);
@@ -356,8 +363,10 @@ mod tests {
             [SsaOperand::NONE, SsaOperand::NONE],
         );
         // Read of fp[1] (different slot) — does not block sinking into fp[0].
-        let get_cache = SsaInst::cell_get_cache(CellId(1), SsaValue(1));
-        let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(0));
+        let get_cache =
+            crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(1), SsaValue(1));
+        let set_cache =
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(0));
         program.blocks[0].ops = collections::vec![i32_const, get_cache, set_cache];
 
         plan_sinks(&mut program);
@@ -369,7 +378,8 @@ mod tests {
         // get_cache fp[0] → v0, i32.add(v0, #1) → v1, set_cache fp[0] ← v1
         // v1 should sink into fp[0].
         let mut program = make_program(collections::Vec::new(), 2);
-        let get_cache = SsaInst::cell_get_cache(CellId(0), SsaValue(0));
+        let get_cache =
+            crate::middle::wasm_adapter::stack_op::cell_get_cache(CellId(0), SsaValue(0));
         let const_one = program.intern_const(1_u64);
         let add = prim_inst(
             &mut program,
@@ -377,7 +387,8 @@ mod tests {
             SsaValue(1),
             [SsaOperand::value(SsaValue(0)), const_one],
         );
-        let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(1));
+        let set_cache =
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(CellId(0), SsaValue(1));
         program.blocks[0].ops = collections::vec![get_cache, add, set_cache];
 
         plan_sinks(&mut program);

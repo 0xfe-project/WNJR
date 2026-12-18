@@ -1553,40 +1553,34 @@ pub(super) fn explicit_cached_cells(
 
     for block in &program.blocks {
         for inst_idx in 0..block.ops.len() {
-            match block.view(inst_idx, program) {
-                SsaInstView::CellGetCache { cell: slot, dst } => {
-                    record_explicit_cached_cell(
-                        &mut explicit,
-                        &pref_map,
-                        cell_home_in(program, slot)?,
-                        slot,
-                        Some(value_type(program, dst)),
-                        &mut order,
-                    );
+            let Some(stack_op) =
+                crate::middle::wasm_adapter::stack_op::decode_stack(block.ops[inst_idx])
+            else {
+                continue;
+            };
+            let (slot, value) = match stack_op {
+                crate::middle::wasm_adapter::stack_op::StackOp::CellGetCache { cell, dst } => {
+                    (Some(cell), Some(dst))
                 }
-                SsaInstView::CellSetCache { cell: slot, src } => {
-                    record_explicit_cached_cell(
-                        &mut explicit,
-                        &pref_map,
-                        cell_home_in(program, slot)?,
-                        slot,
-                        Some(value_type(program, src)),
-                        &mut order,
-                    );
+                crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache { cell, src } => {
+                    (Some(cell), Some(src))
                 }
-                SsaInstView::CellEnsureCache { cell: slot }
-                | SsaInstView::CellReserveCache { cell: slot }
-                | SsaInstView::CellDropCache { cell: slot } => {
-                    record_explicit_cached_cell(
-                        &mut explicit,
-                        &pref_map,
-                        cell_home_in(program, slot)?,
-                        slot,
-                        None,
-                        &mut order,
-                    );
+                crate::middle::wasm_adapter::stack_op::StackOp::CellEnsureCache { cell }
+                | crate::middle::wasm_adapter::stack_op::StackOp::CellReserveCache { cell }
+                | crate::middle::wasm_adapter::stack_op::StackOp::CellDropCache { cell } => {
+                    (Some(cell), None)
                 }
-                _ => {}
+                _ => (None, None),
+            };
+            if let Some(slot) = slot {
+                record_explicit_cached_cell(
+                    &mut explicit,
+                    &pref_map,
+                    cell_home_in(program, slot)?,
+                    slot,
+                    value.map(|v| value_type(program, v)),
+                    &mut order,
+                );
             }
         }
     }

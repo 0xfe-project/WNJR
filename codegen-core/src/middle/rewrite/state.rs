@@ -11,18 +11,16 @@ use crate::collections;
 
 use crate::{
     error::WasmError,
+    middle::{
+        budget::gp_value_budget_units,
+        cell::{CellId, CellSet},
+        discipline::{self, BankBudget, DisciplineDriver, Window},
+        frame::{FrameLayoutPlan, FrameSlot},
+        joint_plan::TransientContract,
+        ssa_ir::ir::{SsaInst, SsaOperand, SsaValue},
+    },
+    sir::semantic_ir::SemanticOpKind,
     value_type::ValueType,
-    
-        middle::{
-            budget::gp_value_budget_units,
-            cell::{CellId, CellSet},
-            discipline::{self, BankBudget, DisciplineDriver, Window},
-            frame::{FrameLayoutPlan, FrameSlot},
-            joint_plan::TransientContract,
-            ssa_ir::ir::{SsaInst, SsaOperand, SsaValue},
-        },
-        sir::semantic_ir::SemanticOpKind,
-    
 };
 
 #[derive(Clone, Debug, Default)]
@@ -75,8 +73,10 @@ impl DisciplineDriver for EmitDriver<'_> {
     fn on_spill(&mut self, base_slot: FrameSlot, count: usize) {
         let spilled = self.live.drain(..count).collect::<collections::Vec<_>>();
         for (offset, src) in spilled.into_iter().enumerate() {
-            self.ops
-                .push(SsaInst::spill(base_slot.advance(offset as u16), src));
+            self.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+                base_slot.advance(offset as u16),
+                src,
+            ));
         }
     }
 
@@ -84,8 +84,10 @@ impl DisciplineDriver for EmitDriver<'_> {
         let mut reloaded = collections::Vec::with_capacity(types.len());
         for (offset, ty) in types.iter().copied().enumerate() {
             let dst = self.values.fresh_typed(ty);
-            self.ops
-                .push(SsaInst::fill(base_slot.advance(offset as u16), dst));
+            self.ops.push(crate::middle::wasm_adapter::stack_op::fill(
+                base_slot.advance(offset as u16),
+                dst,
+            ));
             reloaded.push(dst);
         }
         let mut new_live = reloaded;
@@ -94,7 +96,8 @@ impl DisciplineDriver for EmitDriver<'_> {
     }
 
     fn on_drop_cache(&mut self, slot: CellId) {
-        self.ops.push(SsaInst::cell_drop_cache(slot));
+        self.ops
+            .push(crate::middle::wasm_adapter::stack_op::cell_drop_cache(slot));
     }
 
     fn on_dealias_cache(&mut self, slot: CellId, ty: ValueType, positions: &[usize]) {
@@ -106,7 +109,10 @@ impl DisciplineDriver for EmitDriver<'_> {
         // sink a producer across a same-slot read.
         for &pos in positions {
             let copy = self.values.fresh_typed(ty);
-            self.ops.push(SsaInst::cell_get_cache(slot, copy));
+            self.ops
+                .push(crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                    slot, copy,
+                ));
             if let Some(value) = self.live.get_mut(pos) {
                 *value = copy;
             }

@@ -140,15 +140,29 @@ fn validate_value_type_coverage(program: &SsaProgram) -> Result<(), WasmError> {
                         check(result)?;
                     }
                 }
-                SsaInstView::CellGetSlot { dst, .. }
-                | SsaInstView::CellGetCache { dst, .. }
-                | SsaInstView::Fill { dst, .. } => {
-                    check(dst)?;
-                }
-                SsaInstView::CellSetSlot { src, .. }
-                | SsaInstView::CellSetCache { src, .. }
-                | SsaInstView::Spill { src, .. } => {
-                    check(src)?;
+                SsaInstView::Adapter => {
+                    let inst = block.ops[inst_idx];
+                    match crate::middle::wasm_adapter::stack_op::decode_stack(inst)
+                        .expect("adapter view decodes")
+                    {
+                        crate::middle::wasm_adapter::stack_op::StackOp::Fill { dst, .. }
+                        | crate::middle::wasm_adapter::stack_op::StackOp::CellGetSlot {
+                            dst, ..
+                        }
+                        | crate::middle::wasm_adapter::stack_op::StackOp::CellGetCache {
+                            dst,
+                            ..
+                        } => check(dst)?,
+                        crate::middle::wasm_adapter::stack_op::StackOp::Spill { src, .. }
+                        | crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot {
+                            src, ..
+                        }
+                        | crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache {
+                            src,
+                            ..
+                        } => check(src)?,
+                        _ => {}
+                    }
                 }
                 SsaInstView::Call(_) => {
                     let inst = &block.ops[inst_idx];
@@ -156,9 +170,6 @@ fn validate_value_type_coverage(program: &SsaProgram) -> Result<(), WasmError> {
                         check(inst.result)?;
                     }
                 }
-                SsaInstView::CellEnsureCache { .. }
-                | SsaInstView::CellReserveCache { .. }
-                | SsaInstView::CellDropCache { .. } => {}
             }
         }
         match &block.terminator {
@@ -313,10 +324,18 @@ fn validate_linear_op_uses(program: &SsaProgram, block: &SsaBlock) -> Result<(),
     let mut uses = BTreeMap::<SsaValue, u32>::new();
     for op_idx in 0..block.ops.len() {
         match block.view(op_idx, program) {
-            SsaInstView::Spill { src, .. }
-            | SsaInstView::CellSetSlot { src, .. }
-            | SsaInstView::CellSetCache { src, .. } => {
-                *uses.entry(src).or_insert(0) += 1;
+            SsaInstView::Adapter => {
+                let inst = block.ops[op_idx];
+                match crate::middle::wasm_adapter::stack_op::decode_stack(inst)
+                    .expect("adapter view decodes")
+                {
+                    crate::middle::wasm_adapter::stack_op::StackOp::Spill { src, .. }
+                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot { src, .. }
+                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache {
+                        src, ..
+                    } => *uses.entry(src).or_insert(0) += 1,
+                    _ => {}
+                }
             }
             SsaInstView::Value { args, .. } => {
                 for arg in args.iter() {
@@ -325,13 +344,7 @@ fn validate_linear_op_uses(program: &SsaProgram, block: &SsaBlock) -> Result<(),
                     }
                 }
             }
-            SsaInstView::Fill { .. }
-            | SsaInstView::CellGetSlot { .. }
-            | SsaInstView::CellGetCache { .. }
-            | SsaInstView::CellEnsureCache { .. }
-            | SsaInstView::CellReserveCache { .. }
-            | SsaInstView::CellDropCache { .. }
-            | SsaInstView::Call(_) => {}
+            SsaInstView::Call(_) => {}
         }
     }
     for &count in uses.values() {

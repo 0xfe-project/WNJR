@@ -1099,11 +1099,11 @@ fn lower_local_get(
     });
     let dst = values.fresh_typed(ty);
     let inst = match access {
-        CellAccessDecision::Slot => SsaInst::cell_get_slot(slot, dst),
+        CellAccessDecision::Slot => crate::middle::wasm_adapter::stack_op::cell_get_slot(slot, dst),
         CellAccessDecision::Cache => {
             resident_cache.insert(slot);
             materialized_cache.insert(slot);
-            SsaInst::cell_get_cache(slot, dst)
+            crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, dst)
         }
     };
     state.ops.push(inst);
@@ -1131,11 +1131,11 @@ fn lower_local_set(
         resident_cache,
     });
     let inst = match access {
-        CellAccessDecision::Slot => SsaInst::cell_set_slot(slot, src),
+        CellAccessDecision::Slot => crate::middle::wasm_adapter::stack_op::cell_set_slot(slot, src),
         CellAccessDecision::Cache => {
             resident_cache.insert(slot);
             materialized_cache.insert(slot);
-            SsaInst::cell_set_cache(slot, src)
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, src)
         }
     };
     state.ops.push(inst);
@@ -1168,21 +1168,21 @@ fn lower_local_tee(
         resident_cache,
     });
     let set_inst = match access {
-        CellAccessDecision::Slot => SsaInst::cell_set_slot(slot, src),
+        CellAccessDecision::Slot => crate::middle::wasm_adapter::stack_op::cell_set_slot(slot, src),
         CellAccessDecision::Cache => {
             resident_cache.insert(slot);
             materialized_cache.insert(slot);
-            SsaInst::cell_set_cache(slot, src)
+            crate::middle::wasm_adapter::stack_op::cell_set_cache(slot, src)
         }
     };
     state.ops.push(set_inst);
     let dst = values.fresh_typed(ty);
     let get_inst = match access {
-        CellAccessDecision::Slot => SsaInst::cell_get_slot(slot, dst),
+        CellAccessDecision::Slot => crate::middle::wasm_adapter::stack_op::cell_get_slot(slot, dst),
         CellAccessDecision::Cache => {
             resident_cache.insert(slot);
             materialized_cache.insert(slot);
-            SsaInst::cell_get_cache(slot, dst)
+            crate::middle::wasm_adapter::stack_op::cell_get_cache(slot, dst)
         }
     };
     state.ops.push(get_inst);
@@ -1574,9 +1574,15 @@ fn split_ref_value_for_null_test(
 ) -> (SsaValue, SsaValue) {
     let cond_ref = values.fresh_typed(cond_ty);
     let refined = values.fresh_typed(refined_ty);
-    state.ops.push(SsaInst::spill(slot, ref_value));
-    state.ops.push(SsaInst::fill(slot, cond_ref));
-    state.ops.push(SsaInst::fill(slot, refined));
+    state.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+        slot, ref_value,
+    ));
+    state
+        .ops
+        .push(crate::middle::wasm_adapter::stack_op::fill(slot, cond_ref));
+    state
+        .ops
+        .push(crate::middle::wasm_adapter::stack_op::fill(slot, refined));
     (cond_ref, refined)
 }
 
@@ -1592,10 +1598,18 @@ fn split_ref_value_for_cast_test(
     let cond_ref = values.fresh_typed(cond_ty);
     let source_ref = values.fresh_typed(source_ty);
     let cast_ref = values.fresh_typed(cast_ty);
-    state.ops.push(SsaInst::spill(slot, ref_value));
-    state.ops.push(SsaInst::fill(slot, cond_ref));
-    state.ops.push(SsaInst::fill(slot, source_ref));
-    state.ops.push(SsaInst::fill(slot, cast_ref));
+    state.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+        slot, ref_value,
+    ));
+    state
+        .ops
+        .push(crate::middle::wasm_adapter::stack_op::fill(slot, cond_ref));
+    state.ops.push(crate::middle::wasm_adapter::stack_op::fill(
+        slot, source_ref,
+    ));
+    state
+        .ops
+        .push(crate::middle::wasm_adapter::stack_op::fill(slot, cast_ref));
     (cond_ref, source_ref, cast_ref)
 }
 
@@ -1998,7 +2012,7 @@ fn lower_block_terminator(
                 }
                 let mut then_ops = collections::Vec::with_capacity(*arity as usize);
                 for (offset, param) in then_params.iter().copied().enumerate() {
-                    then_ops.push(SsaInst::spill(
+                    then_ops.push(crate::middle::wasm_adapter::stack_op::spill(
                         payload_span.start.advance(offset as u16),
                         param,
                     ));
@@ -2583,9 +2597,10 @@ fn maybe_publish_live_window_for_targets(
     let base_slot = frame.operand_slot(state.spill_depth());
     let prefix_values = state.live()[..publish_count].to_vec();
     for (offset, value) in prefix_values.into_iter().enumerate() {
-        state
-            .ops
-            .push(SsaInst::spill(base_slot.advance(offset as u16), value));
+        state.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+            base_slot.advance(offset as u16),
+            value,
+        ));
     }
 }
 
@@ -2772,9 +2787,14 @@ fn edge_binding_values(
         match (param_ty, value_ty) {
             (ValueType::Ref(_), ValueType::Ref(_)) => {
                 let slot = frame.operand_slot(live_base.saturating_add(offset as u16));
-                state.ops.push(SsaInst::spill(slot, *value));
+                state
+                    .ops
+                    .push(crate::middle::wasm_adapter::stack_op::spill(slot, *value));
                 let rebound_value = values.fresh_typed(param_ty);
-                state.ops.push(SsaInst::fill(slot, rebound_value));
+                state.ops.push(crate::middle::wasm_adapter::stack_op::fill(
+                    slot,
+                    rebound_value,
+                ));
                 rebound.push(rebound_value);
             }
             _ => {
@@ -2862,9 +2882,10 @@ fn publish_taken_branch_payload_at(
             .saturating_sub(arity),
     );
     for (offset, value) in payload.into_iter().enumerate() {
-        state
-            .ops
-            .push(SsaInst::spill(base_slot.advance(offset as u16), value));
+        state.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+            base_slot.advance(offset as u16),
+            value,
+        ));
     }
     Ok(())
 }
@@ -2942,7 +2963,10 @@ fn canonicalize_scalar_return_result(
 ) {
     let stack_index = state.height().saturating_sub(1);
     if let Some(value) = state.value_at_stack_index(stack_index) {
-        state.ops.push(SsaInst::spill(FrameSlot(0), value));
+        state.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+            FrameSlot(0),
+            value,
+        ));
         return;
     }
 
@@ -2951,8 +2975,13 @@ fn canonicalize_scalar_return_result(
         return;
     }
     let value = values.fresh_typed(ty);
-    state.ops.push(SsaInst::fill(src, value));
-    state.ops.push(SsaInst::spill(FrameSlot(0), value));
+    state
+        .ops
+        .push(crate::middle::wasm_adapter::stack_op::fill(src, value));
+    state.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+        FrameSlot(0),
+        value,
+    ));
 }
 
 fn canonicalize_return_results(
@@ -2972,12 +3001,14 @@ fn canonicalize_return_results(
     }
     for offset in 0..arity as usize {
         let value = values.fresh_typed(result_types.get(offset).copied().unwrap_or(ValueType::I64));
-        state
-            .ops
-            .push(SsaInst::fill(src.advance(offset as u16), value));
-        state
-            .ops
-            .push(SsaInst::spill(dst.advance(offset as u16), value));
+        state.ops.push(crate::middle::wasm_adapter::stack_op::fill(
+            src.advance(offset as u16),
+            value,
+        ));
+        state.ops.push(crate::middle::wasm_adapter::stack_op::spill(
+            dst.advance(offset as u16),
+            value,
+        ));
     }
 }
 
