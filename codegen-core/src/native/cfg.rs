@@ -281,6 +281,7 @@ impl Emitter<'_> {
         f: &Function,
         level: crate::OptimizationLevel,
     ) -> Result<()> {
+        self.level = level;
         let (blocks, frame) = lower(f, level)?;
         let sig = signature(f);
         let plan = classify(t.abi, &[], &sig)?;

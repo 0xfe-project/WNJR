@@ -10,6 +10,11 @@ use super::call_abi::collect_preserved_clobbers;
 
 pub(crate) fn optimize_function(function: &mut MachineFunction, config: BackendConfig) {
     peephole::optimize(&mut function.program, config);
+    if config.optimization_level != codegen_core::OptimizationLevel::O0 && config.gp_unit_bytes == 8 {
+        for block in &mut function.program.blocks {
+            regional::rewrite(block, config);
+        }
+    }
     // Derive ABI metadata once from final MachineIR. Peepholes may add or
     // remove definitions, so a pre-optimization scan would be both stale and
     // redundant.
@@ -108,3 +113,5 @@ mod tests {
         assert_eq!(function.preserved_clobbers.as_slice(), &[preserved]);
     }
 }
+
+mod regional;
