@@ -4,10 +4,12 @@ use super::frame::{CellInfo, EntryCacheRequirement};
 use crate::collections;
 use crate::middle::cell::CellId;
 use crate::middle::frame::FrameSlot;
+use crate::middle::ssa_ir::core::Type;
 
 /// Wasm lowering metadata kept outside frontend-neutral code.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct WasmStackState {
+    pub cell_types: collections::Vec<Type>,
     pub cell_info: collections::Vec<CellInfo>,
     pub block_entry_cached_cells: collections::Vec<collections::Vec<CellId>>,
     pub block_entry_cache_requirements: collections::Vec<collections::Vec<EntryCacheRequirement>>,
@@ -26,6 +28,7 @@ pub(crate) struct WasmSsaProgram {
 impl WasmStackState {
     pub(crate) fn from_program(program: &crate::middle::ssa_ir::ir::SsaProgram) -> Self {
         Self {
+            cell_types: program.cell_types.clone(),
             cell_info: program.cell_info.clone(),
             block_entry_cached_cells: program.block_entry_cached_cells.clone(),
             block_entry_cache_requirements: program.block_entry_cache_requirements.clone(),
