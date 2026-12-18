@@ -21,6 +21,7 @@ njvm-cc/wcc
 
 # benchmarks build into a scratch directory next to their sources
 njvm-cc/bench/.work/
+njvm-cc/bench/.levels/
 
 /njvm-cc/wcc-aot
 /njvm-cc/libaot_rt.a
