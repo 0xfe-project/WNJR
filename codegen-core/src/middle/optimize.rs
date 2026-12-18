@@ -974,11 +974,11 @@ fn try_eval(kind: &PrimitiveOpKind, args: &[u64]) -> Option<(u64, PrimitiveOpKin
         _ => return None,
     };
 
-    let const_primitive = match result_ty {
-        ValueType::I32 => P::I32Const { value: bits as u32 },
-        ValueType::I64 => P::I64Const { value: bits },
-        ValueType::F32 => P::F32Const { value: bits as u32 },
-        ValueType::F64 => P::F64Const { value: bits },
+    let const_primitive = match crate::middle::ssa_ir::core::Type::from_wasm(result_ty) {
+        crate::middle::ssa_ir::core::Type::I32 => P::I32Const { value: bits as u32 },
+        crate::middle::ssa_ir::core::Type::I64 => P::I64Const { value: bits },
+        crate::middle::ssa_ir::core::Type::F32 => P::F32Const { value: bits as u32 },
+        crate::middle::ssa_ir::core::Type::F64 => P::F64Const { value: bits },
         _ => return None,
     };
     Some((bits, const_primitive))
@@ -1580,12 +1580,12 @@ mod tests {
             args: SsaCallArgs {
                 frame_base: FrameSlot(0),
                 total_params: 1,
-                param_types: collections::vec![crate::value_type::ValueType::I32],
+                param_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
                 stack_prefix_count: 0,
                 live_suffix: collections::vec![SsaCallLiveArg {
                     param_index: 0,
                     value: SsaValue(0),
-                    ty: crate::value_type::ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: FrameSlot(0),
                 }],
             },
@@ -1631,7 +1631,7 @@ mod tests {
         let mut p = empty_program();
         let add = p.intern_primitive(PrimitiveOpKind::I32Add).unwrap();
         let div = p.intern_primitive(PrimitiveOpKind::I32DivS).unwrap();
-        p.value_types = collections::vec![ValueType::I32; 8];
+        p.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I32; 8];
         p.blocks.push(SsaBlock {
             id: SsaTarget(0),
             params: collections::Vec::new(),

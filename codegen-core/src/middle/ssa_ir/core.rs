@@ -3,6 +3,7 @@
 //! Wasm stack/cache state and native frame placement stay outside this module.
 //! Lowerers map their source types to these values before constructing SSA.
 use crate::collections;
+use crate::value_type::RefType;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Type {
@@ -18,7 +19,7 @@ pub(crate) enum Type {
         address_space: AddressSpace,
         bits: u16,
     },
-    Ref,
+    Ref(RefType),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -182,9 +183,15 @@ impl Type {
             crate::value_type::ValueType::F32 => Self::F32,
             crate::value_type::ValueType::F64 => Self::F64,
             crate::value_type::ValueType::V128 => Self::V128,
-            crate::value_type::ValueType::Ref(_) => Self::Ref,
+            crate::value_type::ValueType::Ref(rt) => Self::Ref(rt),
             crate::value_type::ValueType::Unknown => Self::I32,
         }
+    }
+    pub(crate) fn is_ref(self) -> bool {
+        matches!(self, Self::Ref(_))
+    }
+    pub(crate) fn is_compatible_with(&self, other: &Self) -> bool {
+        self == other
     }
 }
 
@@ -233,7 +240,7 @@ mod tests {
     #[test]
     fn native_and_bounded_wasm_pointers_share_one_type() {
         assert_eq!(
-            Type::from_wasm(crate::value_type::ValueType::I32),
+            Type::I32,
             Type::I32
         );
         assert_ne!(

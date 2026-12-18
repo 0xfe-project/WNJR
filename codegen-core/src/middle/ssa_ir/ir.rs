@@ -32,10 +32,9 @@
 
 use crate::collections;
 
+use super::core::{Effect, Type};
 use crate::error::WasmError;
-use crate::value_type::ValueType;
 
-use super::core::Effect;
 use super::target::SsaTarget;
 use crate::middle::cell::CellId;
 use crate::middle::frame::{FrameSlot, FrameSpan};
@@ -692,8 +691,8 @@ pub(crate) struct SsaTryScope {
 pub(crate) struct SsaProgram {
     pub entry: SsaTarget,
     pub blocks: collections::Vec<SsaBlock>,
-    pub cell_types: collections::Vec<ValueType>,
-    pub result_types: collections::Vec<ValueType>,
+    pub cell_types: collections::Vec<Type>,
+    pub result_types: collections::Vec<Type>,
     pub cell_info: collections::Vec<CellInfo>,
     pub block_entry_cached_cells: collections::Vec<collections::Vec<CellId>>,
     /// Per-block entry-cache requirement, parallel 1:1 to
@@ -715,7 +714,7 @@ pub(crate) struct SsaProgram {
     /// slot; frame addressing goes through this table, never through the cell
     /// id itself.
     pub cell_homes: collections::Vec<FrameSlot>,
-    pub value_types: collections::Vec<ValueType>,
+    pub value_types: collections::Vec<Type>,
     pub value_sink_cell: collections::Vec<Option<CellId>>,
     /// Backing store for `SsaOperand::Const` — each entry is a 64-bit value.
     pub const_pool: collections::Vec<u64>,
@@ -748,7 +747,6 @@ impl SsaProgram {
         self.value_types
             .get(value.0 as usize)
             .copied()
-            .map(super::core::Type::from_wasm)
             .unwrap_or(super::core::Type::I32)
     }
 
@@ -1002,7 +1000,7 @@ pub(crate) struct SsaCallArgs {
     /// Formal parameter types in wasm order. This lets MachineIR derive the
     /// same abstract register-lane split for direct and indirect transfers
     /// without asking `middle/` to know physical registers.
-    pub param_types: collections::Vec<ValueType>,
+    pub param_types: collections::Vec<Type>,
     /// Parameters `[0, stack_prefix_count)` are already authoritative in
     /// canonical frame slots starting at `frame_base`.
     pub stack_prefix_count: u16,
@@ -1022,7 +1020,7 @@ impl SsaCallArgs {
 pub(crate) struct SsaCallLiveArg {
     pub param_index: u16,
     pub value: SsaValue,
-    pub ty: ValueType,
+    pub ty: Type,
     pub frame_slot: FrameSlot,
 }
 
@@ -1033,7 +1031,7 @@ pub(crate) enum SsaCallOperandLoc {
     },
     Live {
         value: SsaValue,
-        ty: ValueType,
+        ty: Type,
         slot: FrameSlot,
     },
 }
@@ -1048,11 +1046,11 @@ pub(crate) enum SsaCallOperandLoc {
 pub(crate) enum SsaScalarResultLoc {
     Stack {
         slot: FrameSlot,
-        ty: ValueType,
+        ty: Type,
     },
     Live {
         value: SsaValue,
-        ty: ValueType,
+        ty: Type,
         slot: FrameSlot,
     },
 }
@@ -1064,7 +1062,7 @@ pub(crate) enum SsaCallOp {
         callee: u32,
         args: SsaCallArgs,
         results: FrameSpan,
-        result_types: collections::Vec<ValueType>,
+        result_types: collections::Vec<Type>,
     },
     CallIndirect {
         type_idx: u32,
@@ -1074,14 +1072,14 @@ pub(crate) enum SsaCallOp {
         index64: bool,
         args: SsaCallArgs,
         results: FrameSpan,
-        result_types: collections::Vec<ValueType>,
+        result_types: collections::Vec<Type>,
     },
     CallRef {
         type_idx: u32,
         callee_ref: SsaCallOperandLoc,
         args: SsaCallArgs,
         results: FrameSpan,
-        result_types: collections::Vec<ValueType>,
+        result_types: collections::Vec<Type>,
     },
 }
 

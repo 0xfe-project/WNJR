@@ -3,22 +3,19 @@
 use crate::collections;
 
 use crate::{
+    backend::BackendConfig,
     error::WasmError,
+    machine::machine_ir::{
+        machine_ptr_width, machine_word_int_width, MachineAddr, MachineArgSrc, MachineArgSrcPair,
+        MachineBlockParam, MachineBranchCond, MachineCallArgs, MachineCallLaneArg,
+        MachineCallResults, MachineCallTarget, MachineConvertOp, MachineEdge, MachineFloatWidth,
+        MachineInst, MachineInstKind, MachineIntWidth, MachineMemWidth, MachineReg,
+        MachineRegOwner, MachineResultDst, MachineResultSrc, MachineReturnValue,
+        MachineStorageType, MachineTerminator, MachineValue, MACHINE_CTX_REG,
+        MACHINE_FIXED_REG_COUNT, MACHINE_FP_REG, MACHINE_MEM0_BASE_REG, MACHINE_MEM0_SIZE_REG,
+    },
+    middle::ssa_ir::ir::{DecodedOperand, SsaOperand, SsaProgram, SsaValue},
     value_type::ValueType,
-    
-        backend::BackendConfig,
-        machine::machine_ir::{
-            machine_ptr_width, machine_word_int_width, MachineAddr, MachineArgSrc,
-            MachineArgSrcPair, MachineBlockParam, MachineBranchCond, MachineCallArgs,
-            MachineCallLaneArg, MachineCallResults, MachineCallTarget, MachineConvertOp,
-            MachineEdge, MachineFloatWidth, MachineInst, MachineInstKind, MachineIntWidth,
-            MachineMemWidth, MachineReg, MachineRegOwner, MachineResultDst, MachineResultSrc,
-            MachineReturnValue, MachineStorageType, MachineTerminator, MachineValue,
-            MACHINE_CTX_REG, MACHINE_FIXED_REG_COUNT, MACHINE_FP_REG, MACHINE_MEM0_BASE_REG,
-            MACHINE_MEM0_SIZE_REG,
-        },
-        middle::ssa_ir::ir::{DecodedOperand, SsaOperand, SsaProgram, SsaValue},
-    
 };
 
 use super::lower_context::BlockLowerContext;
@@ -543,7 +540,9 @@ impl<'a> BlockLowerContext<'a> {
             return Ok((lo, hi));
         }
         if self.try_value_reg(value).is_some() {
-            return Err(WasmError::internal("SSA-IR value already has a scalar machine-register mapping; cannot also allocate a pair"));
+            return Err(WasmError::internal(
+                "SSA-IR value already has a scalar machine-register mapping; cannot also allocate a pair",
+            ));
         }
 
         // Reclaim any lanes still nominally owned by SSA values whose last
@@ -1505,12 +1504,12 @@ fn machine_block_param_with_owner(
     }
 }
 
-pub(super) fn value_type_storage_type(ty: ValueType) -> MachineStorageType {
+pub(super) fn value_type_storage_type(ty: crate::middle::ssa_ir::core::Type) -> MachineStorageType {
     match ty {
-        ValueType::F32 => MachineStorageType::Fp32,
-        ValueType::F64 => MachineStorageType::Fp64,
-        ValueType::I64 => MachineStorageType::GpI64,
-        ValueType::V128 => MachineStorageType::V128,
+        crate::middle::ssa_ir::core::Type::F32 => MachineStorageType::Fp32,
+        crate::middle::ssa_ir::core::Type::F64 => MachineStorageType::Fp64,
+        crate::middle::ssa_ir::core::Type::I64 => MachineStorageType::GpI64,
+        crate::middle::ssa_ir::core::Type::V128 => MachineStorageType::V128,
         _ => MachineStorageType::GpWord,
     }
 }
@@ -1539,25 +1538,23 @@ mod tests {
     use tracked_alloc::boxed::Box;
 
     use crate::{
+        backend::BackendConfig,
+        machine::machine_ir::{MachineFunctionAbi, MachineStorageType},
+        middle::ssa_ir::{
+            ir::{SsaBlock, SsaProgram, SsaTerminator, SsaValue},
+            target::SsaTarget,
+        },
         value_type::ValueType,
-        
-            backend::BackendConfig,
-            machine::machine_ir::{MachineFunctionAbi, MachineStorageType},
-            middle::ssa_ir::{
-                ir::{SsaBlock, SsaProgram, SsaTerminator, SsaValue},
-                target::SsaTarget,
-            },
-        
     };
 
     use super::*;
     use crate::machine::lower_context::BlockLowerContext;
 
-    fn make_test_context(value_types: collections::Vec<ValueType>) -> BlockLowerContext<'static> {
+    fn make_test_context(
+        value_types: collections::Vec<crate::middle::ssa_ir::core::Type>,
+    ) -> BlockLowerContext<'static> {
         let program = Box::leak(Box::new(SsaProgram {
-            cell_homes: (0..4u16)
-                .map(crate::middle::frame::FrameSlot)
-                .collect(),
+            cell_homes: (0..4u16).map(crate::middle::frame::FrameSlot).collect(),
             entry: SsaTarget(0),
             blocks: collections::vec![SsaBlock {
                 id: SsaTarget(0),
@@ -1623,7 +1620,8 @@ mod tests {
 
     #[test]
     fn alloc_i64_value_pair_reserves_two_gp_word_linear_value_regs() {
-        let mut lower = make_test_context(collections::vec![ValueType::I64]);
+        let mut lower =
+            make_test_context(collections::vec![crate::middle::ssa_ir::core::Type::I64]);
         let (lo, hi) = lower.alloc_i64_value_pair(SsaValue(0)).expect("pair alloc");
         assert_ne!(lo, hi);
         assert_eq!(
@@ -1646,7 +1644,10 @@ mod tests {
 
     #[test]
     fn scalar_reuse_can_claim_low_half_of_dead_pair_and_frees_high_half() {
-        let mut lower = make_test_context(collections::vec![ValueType::I64, ValueType::I32]);
+        let mut lower = make_test_context(collections::vec![
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I32
+        ]);
         let (pair_lo, pair_hi) = lower.alloc_i64_value_pair(SsaValue(0)).expect("pair alloc");
         let scalar = lower
             .alloc_value_in_bank_reusing_dead_inputs(
@@ -1665,7 +1666,10 @@ mod tests {
 
     #[test]
     fn pair_reuse_can_claim_low_half_of_dead_scalar_and_allocate_only_high_half() {
-        let mut lower = make_test_context(collections::vec![ValueType::I32, ValueType::I64]);
+        let mut lower = make_test_context(collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I64
+        ]);
         let scalar = lower
             .alloc_value_in_bank(SsaValue(0), MachineStorageType::GpWord)
             .expect("scalar alloc");

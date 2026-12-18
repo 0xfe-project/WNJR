@@ -1,6 +1,6 @@
 use crate::collections;
+use crate::middle::ssa_ir::core::Type;
 use crate::simd_op::OpcodeFD;
-use crate::value_type::ValueType;
 
 use crate::{
     backend::BackendConfig,
@@ -252,10 +252,18 @@ fn assert_valid_32bit_gp_target(module: &MachineModule, backend: BackendConfig) 
         .unwrap_or_else(|err| panic!("32-bit lowered module must already validate: {err}"));
 }
 
-fn test_call_args(span: FrameSpan, param_types: &[ValueType]) -> SsaCallArgs {
+fn test_call_args(
+    span: FrameSpan,
+    param_types: &[crate::middle::ssa_ir::core::Type],
+) -> SsaCallArgs {
     let mut types = collections::Vec::new();
     for idx in 0..span.count as usize {
-        types.push(param_types.get(idx).copied().unwrap_or(ValueType::I64));
+        types.push(
+            param_types
+                .get(idx)
+                .copied()
+                .unwrap_or(crate::middle::ssa_ir::core::Type::I64),
+        );
     }
     SsaCallArgs {
         frame_base: span.start,
@@ -276,7 +284,7 @@ fn lowers_register_only_self_tail_call_to_entry_backedge() {
     let call_base = frame.operand_slot(0);
     let mut ssa = SsaProgram::default();
     ssa.entry = SsaTarget(0);
-    ssa.cell_types = collections::vec![ValueType::I64; 3];
+    ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I64; 3];
     ssa.cell_info = collections::vec![
         CellInfo {
             is_param: true,
@@ -286,19 +294,19 @@ fn lowers_register_only_self_tail_call_to_entry_backedge() {
     ];
     ssa.block_entry_cached_cells =
         collections::vec![collections::vec![CellId(0), CellId(1), CellId(2),]];
-    ssa.value_types = collections::vec![ValueType::I64; 3];
+    ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I64; 3];
     ssa.value_sink_cell = collections::vec![];
 
     let args = SsaCallArgs {
         frame_base: call_base,
         total_params: 3,
-        param_types: collections::vec![ValueType::I64; 3],
+        param_types: collections::vec![crate::middle::ssa_ir::core::Type::I64; 3],
         stack_prefix_count: 0,
         live_suffix: (0..3)
             .map(|index| SsaCallLiveArg {
                 param_index: index,
                 value: SsaValue(u32::from(index)),
-                ty: ValueType::I64,
+                ty: crate::middle::ssa_ir::core::Type::I64,
                 frame_slot: call_base.advance(index),
             })
             .collect(),
@@ -755,10 +763,14 @@ fn lowers_v128_binary_and_publishes_raw_slot_handle() {
     let slot = CellId(0);
     let mut ssa = SsaProgram::default();
     ssa.entry = SsaTarget(0);
-    ssa.cell_types = collections::vec![ValueType::V128];
+    ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::V128];
     ssa.cell_info = collections::vec![CellInfo::default()];
     ssa.block_entry_cached_cells = collections::vec![collections::Vec::new()];
-    ssa.value_types = collections::vec![ValueType::V128, ValueType::V128, ValueType::V128];
+    ssa.value_types = collections::vec![
+        crate::middle::ssa_ir::core::Type::V128,
+        crate::middle::ssa_ir::core::Type::V128,
+        crate::middle::ssa_ir::core::Type::V128
+    ];
     ssa.value_sink_cell = collections::vec![];
 
     let lhs = ssa
@@ -850,10 +862,13 @@ fn lowers_v128_local_get_slot_through_raw_handle_boundary() {
     let slot = CellId(0);
     let mut ssa = SsaProgram::default();
     ssa.entry = SsaTarget(0);
-    ssa.cell_types = collections::vec![ValueType::V128];
+    ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::V128];
     ssa.cell_info = collections::vec![CellInfo::default()];
     ssa.block_entry_cached_cells = collections::vec![collections::Vec::new()];
-    ssa.value_types = collections::vec![ValueType::V128, ValueType::V128];
+    ssa.value_types = collections::vec![
+        crate::middle::ssa_ir::core::Type::V128,
+        crate::middle::ssa_ir::core::Type::V128
+    ];
     ssa.value_sink_cell = collections::vec![];
 
     let not = ssa
@@ -1204,7 +1219,10 @@ fn lowers_i64_branch_params_and_edge_args_as_gp_word_pairs_on_32bit_targets() {
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I64, ValueType::I64];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I64
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -1294,10 +1312,10 @@ fn lowers_i64_slot_and_pair_arithmetic_directly_to_legal_32bit_machineir() {
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
         ssa.value_types = collections::vec![
-            ValueType::I64,
-            ValueType::I64,
-            ValueType::I64,
-            ValueType::I64
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I64
         ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
@@ -1390,13 +1408,13 @@ fn gp32_i64_slot_get_stays_frame_based_for_explicit_cache_candidate() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I64];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I64];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: true,
         }];
         ssa.block_entry_cached_cells = collections::vec![collections::vec![]];
-        ssa.value_types = collections::vec![ValueType::I64];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I64];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -1457,13 +1475,13 @@ fn gp32_i64_slot_set_stays_frame_based_for_explicit_cache_candidate() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I64];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I64];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false,
         }];
         ssa.block_entry_cached_cells = collections::vec![collections::vec![]];
-        ssa.value_types = collections::vec![ValueType::I64];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I64];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -1527,13 +1545,13 @@ fn gp32_i64_local_get_set_cache_same_slot_emits_no_self_moves() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I64];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I64];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true,
         }];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I64];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I64];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -1564,14 +1582,17 @@ fn gp32_i64_local_get_set_cache_same_slot_emits_no_self_moves() {
 
     assert_valid_32bit_gp_target(&lowered.module, backend);
     let ops = &lowered.module.functions[0].program.blocks[0].ops;
-    assert!(!ops.iter().any(|inst| matches!(
-        inst.kind,
-        MachineInstKind::Move {
-            owner: MachineRegOwner::CachedCell,
-            src: MachineValue::Reg(_),
-            ..
-        }
-    )), "i64 CellGetCache -> CellSetCache of the same slot should not emit cache self moves; ops={ops:?}");
+    assert!(
+        !ops.iter().any(|inst| matches!(
+            inst.kind,
+            MachineInstKind::Move {
+                owner: MachineRegOwner::CachedCell,
+                src: MachineValue::Reg(_),
+                ..
+            }
+        )),
+        "i64 CellGetCache -> CellSetCache of the same slot should not emit cache self moves; ops={ops:?}"
+    );
 }
 
 #[test]
@@ -1583,7 +1604,10 @@ fn gp32_i64_local_set_cache_materializes_live_pair_alias_before_overwrite() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I64, ValueType::I64];
+        ssa.cell_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I64
+        ];
         ssa.cell_info = collections::vec![
             CellInfo {
                 is_param: false,
@@ -1595,7 +1619,10 @@ fn gp32_i64_local_set_cache_materializes_live_pair_alias_before_overwrite() {
             },
         ];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I64, ValueType::I64];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I64
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -1683,7 +1710,10 @@ fn lowers_i64_global_get_set_directly_to_legal_32bit_machineir() {
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I64, ValueType::I64];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I64
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -1760,10 +1790,10 @@ fn lowers_i64_memory_load_store_directly_to_legal_32bit_machineir() {
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
         ssa.value_types = collections::vec![
-            ValueType::I32,
-            ValueType::I64,
-            ValueType::I32,
-            ValueType::I64
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I64,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I64
         ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
@@ -1944,7 +1974,7 @@ fn lowers_cached_cell_reads_and_writes_through_cache_regs() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false
@@ -2046,7 +2076,7 @@ fn local_set_cache_reuses_dying_source_linear_value_when_no_extra_reg_is_free() 
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I32];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -2105,13 +2135,13 @@ fn does_not_zero_unread_cached_cells_at_entry_on_32bit_targets() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false
         }];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I32];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -2233,7 +2263,7 @@ fn coalesces_dead_i64_const_directly_into_uncached_store_slot() {
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I64];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I64];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -2294,7 +2324,7 @@ fn flushes_and_reloads_cached_cells_around_call_runtime() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false
@@ -2376,7 +2406,7 @@ fn skips_dead_cached_cell_reload_after_direct_runtime_call() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true
@@ -2448,7 +2478,7 @@ fn flushes_and_reloads_cached_cells_around_runtime_helpers() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true
@@ -2688,7 +2718,7 @@ fn flushes_cached_cell_before_second_direct_call() {
     let caller = {
         let mut caller = SsaProgram::default();
         caller.entry = SsaTarget(0);
-        caller.cell_types = collections::vec![ValueType::I32];
+        caller.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         caller.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true
@@ -2860,13 +2890,17 @@ fn direct_local_call_carries_clean_non_ref_cache_in_preserved_reg() {
     let caller = {
         let mut caller = SsaProgram::default();
         caller.entry = SsaTarget(0);
-        caller.cell_types = collections::vec![ValueType::I32];
+        caller.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         caller.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true,
         }];
         caller.block_entry_cached_cells = collections::vec![];
-        caller.value_types = collections::vec![ValueType::I32, ValueType::I32, ValueType::I32];
+        caller.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         caller.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
             id: SsaTarget(0),
@@ -3016,14 +3050,18 @@ fn direct_local_call_places_call_live_clean_cache_in_preserved_reg_when_availabl
     let caller = {
         let mut caller = SsaProgram::default();
         caller.entry = SsaTarget(0);
-        caller.cell_types = collections::vec![ValueType::I32];
+        caller.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         caller.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: true,
         }];
         caller.block_entry_cached_cells = collections::vec![];
         caller.preferred_preserved = collections::vec![true];
-        caller.value_types = collections::vec![ValueType::I32, ValueType::I32, ValueType::I32];
+        caller.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         caller.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
             id: SsaTarget(0),
@@ -3152,14 +3190,18 @@ fn direct_local_call_materializes_call_live_register_param_cache_in_preserved_ho
     let caller = {
         let mut caller = SsaProgram::default();
         caller.entry = SsaTarget(0);
-        caller.cell_types = collections::vec![ValueType::I32];
+        caller.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         caller.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true,
         }];
         caller.block_entry_cached_cells = collections::vec![];
         caller.preferred_preserved = collections::vec![true];
-        caller.value_types = collections::vec![ValueType::I32, ValueType::I32, ValueType::I32];
+        caller.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         caller.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
             id: SsaTarget(0),
@@ -3311,14 +3353,18 @@ fn direct_local_call_carries_dirty_non_ref_cache_after_publishing_it() {
     let caller = {
         let mut caller = SsaProgram::default();
         caller.entry = SsaTarget(0);
-        caller.cell_types = collections::vec![ValueType::I32];
+        caller.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         caller.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false,
         }];
         caller.block_entry_cached_cells = collections::vec![];
         caller.preferred_preserved = collections::vec![true];
-        caller.value_types = collections::vec![ValueType::I32, ValueType::I32, ValueType::I32];
+        caller.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         caller.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
             id: SsaTarget(0),
@@ -3459,13 +3505,17 @@ fn direct_local_call_publishes_dirty_ref_cache_even_in_preserved_reg() {
     let caller = {
         let mut caller = SsaProgram::default();
         caller.entry = SsaTarget(0);
-        caller.cell_types = collections::vec![ValueType::funcref()];
+        caller.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::from_wasm(
+            crate::value_type::ValueType::funcref()
+        )];
         caller.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false,
         }];
         caller.block_entry_cached_cells = collections::vec![];
-        caller.value_types = collections::vec![ValueType::funcref()];
+        caller.value_types = collections::vec![crate::middle::ssa_ir::core::Type::from_wasm(
+            crate::value_type::ValueType::funcref()
+        )];
         caller.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
             id: SsaTarget(0),
@@ -3565,7 +3615,7 @@ fn preserves_cached_cells_across_block_edges() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true
@@ -3700,14 +3750,17 @@ fn threads_cached_cells_through_block_edge_params() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true
         }];
         ssa.block_entry_cached_cells =
             collections::vec![collections::vec![], collections::vec![slot]];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -3812,7 +3865,10 @@ fn keeps_shared_cache_lane_when_earlier_local_drops_on_edge() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.cell_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.cell_info = collections::vec![
             CellInfo {
                 is_param: false,
@@ -3825,7 +3881,11 @@ fn keeps_shared_cache_lane_when_earlier_local_drops_on_edge() {
         ];
         ssa.block_entry_cached_cells =
             collections::vec![collections::vec![], collections::vec![slot1]];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I32, ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -3919,13 +3979,13 @@ fn local_reserve_cache_does_not_reload_old_slot_value() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false,
         }];
         ssa.block_entry_cached_cells = collections::vec![collections::vec![]];
-        ssa.value_types = collections::vec![ValueType::I32];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -3995,7 +4055,7 @@ fn reserved_cache_edge_threads_without_reload_into_target_block() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false,
@@ -4005,7 +4065,10 @@ fn reserved_cache_edge_threads_without_reload_into_target_block() {
             collections::vec![],
             collections::vec![slot]
         ];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -4112,7 +4175,11 @@ fn reserved_cache_edge_aligns_each_reserved_arg_with_target_param_reg() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32, ValueType::I32, ValueType::I32];
+        ssa.cell_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.cell_info = collections::vec![
             CellInfo {
                 is_param: false,
@@ -4129,7 +4196,11 @@ fn reserved_cache_edge_aligns_each_reserved_arg_with_target_param_reg() {
         ];
         ssa.block_entry_cached_cells =
             collections::vec![collections::vec![], collections::vec![slot0, slot1, slot2],];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I32, ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -4230,7 +4301,7 @@ fn local_drop_cache_skips_writeback_when_cache_is_clean() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: true,
@@ -4292,7 +4363,7 @@ fn does_not_save_clean_carried_cache_before_runtime_call() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: true
@@ -4376,7 +4447,10 @@ fn preserved_call_keeps_carried_cache_live_across_edge() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32, ValueType::funcref()];
+        ssa.cell_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::from_wasm(crate::value_type::ValueType::funcref())
+        ];
         ssa.cell_info = collections::vec![
             CellInfo {
                 is_param: true,
@@ -4389,7 +4463,10 @@ fn preserved_call_keeps_carried_cache_live_across_edge() {
         ];
         ssa.block_entry_cached_cells =
             collections::vec![collections::vec![slot0], collections::vec![slot0]];
-        ssa.value_types = collections::vec![ValueType::funcref(), ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::from_wasm(crate::value_type::ValueType::funcref()),
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -4488,7 +4565,10 @@ fn saves_only_dirty_cached_cells_before_runtime_call() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.cell_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.cell_info = collections::vec![
             CellInfo {
                 is_param: false,
@@ -4501,7 +4581,7 @@ fn saves_only_dirty_cached_cells_before_runtime_call() {
         ];
         ssa.block_entry_cached_cells =
             collections::vec![collections::vec![], collections::vec![clean_slot]];
-        ssa.value_types = collections::vec![ValueType::I32];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -4586,7 +4666,7 @@ fn entry_block_cached_cells_are_loaded_in_prologue_not_passed_as_params() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true,
@@ -4638,7 +4718,7 @@ fn register_passed_entry_param_cache_stays_dirty_across_edges() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true,
@@ -4711,19 +4791,22 @@ fn register_passed_entry_param_cache_stays_dirty_across_edges() {
 
 #[test]
 fn rejects_cache_store_with_incompatible_gp_storage_types() {
-    use ValueType;
+    use crate::middle::ssa_ir::core::Type;
 
     let frame = plan_frame_layout(1, 2, 2);
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false
         }];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I64];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I64
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -5144,8 +5227,7 @@ fn lowers_call_indirect_with_local_and_runtime_dispatch_paths() {
         .iter()
         .filter_map(|inst| match inst.kind {
             MachineInstKind::Load { dst, addr, .. }
-                if addr.offset
-                    == crate::runtime_abi::ctx_offset::FUNCTION_VIEWS_LEN as i32 =>
+                if addr.offset == crate::runtime_abi::ctx_offset::FUNCTION_VIEWS_LEN as i32 =>
             {
                 Some(dst)
             }
@@ -5351,10 +5433,10 @@ fn lowers_call_indirect_local_path_with_live_register_args() {
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
         ssa.value_types = collections::vec![
-            ValueType::I32,
-            ValueType::I32,
-            ValueType::I32,
-            ValueType::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
         ];
         ssa.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
@@ -5379,35 +5461,35 @@ fn lowers_call_indirect_local_path_with_live_register_args() {
             frame_base: call_base,
             total_params: 4,
             param_types: collections::vec![
-                ValueType::I32,
-                ValueType::I32,
-                ValueType::I32,
-                ValueType::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
             ],
             stack_prefix_count: 0,
             live_suffix: collections::vec![
                 SsaCallLiveArg {
                     param_index: 0,
                     value: SsaValue(0),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base,
                 },
                 SsaCallLiveArg {
                     param_index: 1,
                     value: SsaValue(1),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(1),
                 },
                 SsaCallLiveArg {
                     param_index: 2,
                     value: SsaValue(2),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(2),
                 },
                 SsaCallLiveArg {
                     param_index: 3,
                     value: SsaValue(3),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(3),
                 },
             ],
@@ -5574,18 +5656,18 @@ fn lowers_call_indirect_live_scalar_result_through_register_continuation() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: false,
         }];
         ssa.block_entry_cached_cells = collections::vec![];
         ssa.value_types = collections::vec![
-            ValueType::I32,
-            ValueType::I32,
-            ValueType::I32,
-            ValueType::I32,
-            ValueType::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
         ];
         ssa.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
@@ -5610,35 +5692,35 @@ fn lowers_call_indirect_live_scalar_result_through_register_continuation() {
             frame_base: call_base,
             total_params: 4,
             param_types: collections::vec![
-                ValueType::I32,
-                ValueType::I32,
-                ValueType::I32,
-                ValueType::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
             ],
             stack_prefix_count: 0,
             live_suffix: collections::vec![
                 SsaCallLiveArg {
                     param_index: 0,
                     value: SsaValue(0),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base,
                 },
                 SsaCallLiveArg {
                     param_index: 1,
                     value: SsaValue(1),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(1),
                 },
                 SsaCallLiveArg {
                     param_index: 2,
                     value: SsaValue(2),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(2),
                 },
                 SsaCallLiveArg {
                     param_index: 3,
                     value: SsaValue(3),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(3),
                 },
             ],
@@ -5652,7 +5734,7 @@ fn lowers_call_indirect_live_scalar_result_through_register_continuation() {
             },
             args,
             results: FrameSpan::new(call_base, 1),
-            result_types: collections::vec![ValueType::I32],
+            result_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
         });
         block.ops.push(SsaInst::call_result(call_idx, SsaValue(4)));
         block
@@ -5886,10 +5968,10 @@ fn lowers_call_ref_range_fallback_with_live_register_args() {
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
         ssa.value_types = collections::vec![
-            ValueType::I32,
-            ValueType::I32,
-            ValueType::I32,
-            ValueType::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32,
         ];
         ssa.value_sink_cell = collections::vec![];
         let mut block = SsaBlock {
@@ -5914,35 +5996,35 @@ fn lowers_call_ref_range_fallback_with_live_register_args() {
             frame_base: call_base,
             total_params: 4,
             param_types: collections::vec![
-                ValueType::I32,
-                ValueType::I32,
-                ValueType::I32,
-                ValueType::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32,
             ],
             stack_prefix_count: 0,
             live_suffix: collections::vec![
                 SsaCallLiveArg {
                     param_index: 0,
                     value: SsaValue(0),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base,
                 },
                 SsaCallLiveArg {
                     param_index: 1,
                     value: SsaValue(1),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(1),
                 },
                 SsaCallLiveArg {
                     param_index: 2,
                     value: SsaValue(2),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(2),
                 },
                 SsaCallLiveArg {
                     param_index: 3,
                     value: SsaValue(3),
-                    ty: ValueType::I32,
+                    ty: crate::middle::ssa_ir::core::Type::I32,
                     frame_slot: call_base.advance(3),
                 },
             ],
@@ -6267,7 +6349,10 @@ fn uses_canonical_u64_width_for_gp_word_frame_slots_on_32bit_targets() {
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -7511,7 +7596,7 @@ fn lowers_f32_store_inline_with_trap_if_preserving_fp_linear_value_width() {
 
 #[test]
 fn lowers_f32_const_to_fp_machine_const() {
-    use ValueType;
+    use crate::middle::ssa_ir::core::Type;
 
     let frame = plan_frame_layout(0, 1, 1);
     let ssa = {
@@ -7520,7 +7605,7 @@ fn lowers_f32_const_to_fp_machine_const() {
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::F32];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::F32];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -7586,7 +7671,7 @@ fn lowers_f32_const_to_fp_machine_const() {
 
 #[test]
 fn float_slot_load_routes_to_fp_bank_when_typed() {
-    use ValueType;
+    use crate::middle::ssa_ir::core::Type;
 
     let frame = plan_frame_layout(1, 2, 2);
     let ssa = {
@@ -7595,7 +7680,7 @@ fn float_slot_load_routes_to_fp_bank_when_typed() {
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::F64];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::F64];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -7709,7 +7794,7 @@ fn untyped_slot_load_stays_in_gp_bank() {
 
 #[test]
 fn f32_block_params_keep_f32_width() {
-    use ValueType;
+    use crate::middle::ssa_ir::core::Type;
 
     let frame = plan_frame_layout(1, 1, 2);
     let ssa = {
@@ -7718,7 +7803,10 @@ fn f32_block_params_keep_f32_width() {
         ssa.cell_types = collections::vec![];
         ssa.cell_info = collections::vec![];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::F32, ValueType::F32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::F32,
+            crate::middle::ssa_ir::core::Type::F32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -7769,19 +7857,19 @@ fn f32_block_params_keep_f32_width() {
 
 #[test]
 fn f32_cached_cells_use_f32_slot_widths() {
-    use ValueType;
+    use crate::middle::ssa_ir::core::Type;
 
     let frame = plan_frame_layout(1, 1, 2);
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::F32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::F32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: false,
             reads_before_write: true
         }];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::F32];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::F32];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -7850,13 +7938,16 @@ fn local_get_cache_source_aliases_without_move() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32];
+        ssa.cell_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.cell_info = collections::vec![CellInfo {
             is_param: true,
             reads_before_write: true,
         }];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -7931,7 +8022,10 @@ fn local_set_cache_materializes_live_alias_before_overwrite() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.cell_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.cell_info = collections::vec![
             CellInfo {
                 is_param: true,
@@ -7943,7 +8037,10 @@ fn local_set_cache_materializes_live_alias_before_overwrite() {
             },
         ];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.value_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),
@@ -8008,7 +8105,10 @@ fn local_get_cache_to_set_cache_different_slot_single_move() {
     let ssa = {
         let mut ssa = SsaProgram::default();
         ssa.entry = SsaTarget(0);
-        ssa.cell_types = collections::vec![ValueType::I32, ValueType::I32];
+        ssa.cell_types = collections::vec![
+            crate::middle::ssa_ir::core::Type::I32,
+            crate::middle::ssa_ir::core::Type::I32
+        ];
         ssa.cell_info = collections::vec![
             CellInfo {
                 is_param: true,
@@ -8020,7 +8120,7 @@ fn local_get_cache_to_set_cache_different_slot_single_move() {
             },
         ];
         ssa.block_entry_cached_cells = collections::vec![];
-        ssa.value_types = collections::vec![ValueType::I32];
+        ssa.value_types = collections::vec![crate::middle::ssa_ir::core::Type::I32];
         ssa.value_sink_cell = collections::vec![];
         let mut __blk0 = SsaBlock {
             id: SsaTarget(0),

@@ -166,7 +166,7 @@ fn local_value_index(base: SsaValue, value: SsaValue, len: usize) -> Option<usiz
 #[cfg(test)]
 mod tests {
     use crate::collections;
-    use crate::value_type::ValueType;
+    use crate::middle::ssa_ir::core::Type;
 
     use crate::middle::{
         cell::CellId,
@@ -188,7 +188,7 @@ mod tests {
         SsaProgram {
             cell_homes: collections::Vec::new(),
             entry: SsaTarget(0),
-            cell_types: collections::vec![ValueType::I32; 2],
+            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 2],
             result_types: collections::Vec::new(),
             cell_info: collections::vec![
                 CellInfo {
@@ -204,7 +204,7 @@ mod tests {
                 extra_args: collections::Vec::new(),
                 terminator: SsaTerminator::Return { results: None },
             }],
-            value_types: collections::vec![ValueType::I32; value_count],
+            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; value_count],
             value_sink_cell: collections::vec![None; value_count],
             block_entry_cached_cells: collections::vec![],
             block_entry_cache_requirements: collections::vec![],
@@ -261,7 +261,7 @@ mod tests {
                 start: FrameSlot(0),
                 count: 1,
             },
-            result_types: collections::vec![ValueType::I32],
+            result_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
         });
         let call = SsaInst::call_result(call_idx, SsaValue(0));
         let set_cache = SsaInst::cell_set_cache(CellId(0), SsaValue(0));

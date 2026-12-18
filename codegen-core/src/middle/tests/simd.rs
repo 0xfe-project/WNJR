@@ -1,15 +1,12 @@
-
 use crate::collections;
 use crate::{
+    backend::BackendConfig,
+    middle::{prepare_function, ModuleFacts, PrepareInput},
+    sir::{
+        primitive_op::PrimitiveOpKind,
+        semantic_ir::{SemanticOp, SemanticOpKind, SemanticProgram},
+    },
     value_type::ValueType,
-    
-        backend::BackendConfig,
-        middle::{prepare_function, ModuleFacts, PrepareInput},
-        sir::{
-            primitive_op::PrimitiveOpKind,
-            semantic_ir::{SemanticOp, SemanticOpKind, SemanticProgram},
-        },
-    
 };
 use tracked_alloc::collections::BTreeMap;
 
@@ -37,7 +34,10 @@ fn prepare_accepts_v128_locals() {
     )
     .expect("v128 locals should prepare cleanly when SIMD is enabled");
 
-    assert_eq!(prepared.ssa.cell_types, collections::vec![ValueType::V128]);
+    assert_eq!(
+        prepared.ssa.cell_types,
+        collections::vec![crate::middle::ssa_ir::core::Type::V128]
+    );
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn prepare_accepts_v128_primitives() {
             .ssa
             .value_types
             .iter()
-            .any(|value_type| matches!(value_type, ValueType::V128)),
+            .any(|value_type| matches!(value_type, crate::middle::ssa_ir::core::Type::V128)),
         "prepared SSA should track a v128 value type",
     );
 }

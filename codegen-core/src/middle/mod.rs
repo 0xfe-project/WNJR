@@ -8,6 +8,7 @@
 pub(crate) mod cell;
 pub mod frame;
 pub(crate) mod ssa_ir;
+pub(crate) mod wasm_types;
 
 mod budget;
 mod cfg;
@@ -26,10 +27,7 @@ mod tests;
 use crate::collections;
 use tracked_alloc::phase_span_with_function;
 
-use crate::{
-    error::WasmError,
-    backend::BackendConfig, sir::semantic_ir::SemanticProgram,
-};
+use crate::{backend::BackendConfig, error::WasmError, sir::semantic_ir::SemanticProgram};
 
 use self::{
     frame::{plan_frame_layout, FrameLayoutPlan},
@@ -175,8 +173,18 @@ fn empty_program(semantic: &SemanticProgram, frame: FrameLayoutPlan) -> SsaProgr
     SsaProgram {
         entry: SsaTarget(0),
         blocks: collections::Vec::new(),
-        cell_types: semantic.local_types.clone(),
-        result_types: semantic.result_types.clone(),
+        cell_types: semantic
+            .local_types
+            .iter()
+            .copied()
+            .map(crate::middle::ssa_ir::core::Type::from_wasm)
+            .collect(),
+        result_types: semantic
+            .result_types
+            .iter()
+            .copied()
+            .map(crate::middle::ssa_ir::core::Type::from_wasm)
+            .collect(),
         cell_info: collections::vec![Default::default(); semantic.local_count as usize],
         block_entry_cached_cells: collections::Vec::new(),
         block_entry_cache_requirements: collections::Vec::new(),

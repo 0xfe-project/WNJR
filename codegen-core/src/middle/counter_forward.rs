@@ -1042,10 +1042,14 @@ fn apply_rewrite(program: &mut SsaProgram, rewrite: &Rewrite) {
     // Allocate two fresh values: the re-read of the increment slot and the
     // recomputed sum. The counter is i32 by construction.
     let get_value = SsaValue(program.value_types.len() as u32);
-    program.value_types.push(crate::value_type::ValueType::I32);
+    program
+        .value_types
+        .push(crate::middle::ssa_ir::core::Type::I32);
     program.value_sink_cell.push(None);
     let add_value = SsaValue(program.value_types.len() as u32);
-    program.value_types.push(crate::value_type::ValueType::I32);
+    program
+        .value_types
+        .push(crate::middle::ssa_ir::core::Type::I32);
     program.value_sink_cell.push(None);
 
     let block = &mut program.blocks[rewrite.block];
@@ -1077,10 +1081,7 @@ fn apply_rewrite(program: &mut SsaProgram, rewrite: &Rewrite) {
     set.args[0] = SsaOperand::value(add_value);
 }
 
-fn call_op_uses_value(
-    call: &crate::middle::ssa_ir::ir::SsaCallOp,
-    value: SsaValue,
-) -> bool {
+fn call_op_uses_value(call: &crate::middle::ssa_ir::ir::SsaCallOp, value: SsaValue) -> bool {
     use crate::middle::ssa_ir::ir::{SsaCallOp, SsaCallOperandLoc};
     let args_use = |args: &crate::middle::ssa_ir::ir::SsaCallArgs| {
         args.live_suffix.iter().any(|arg| arg.value == value)

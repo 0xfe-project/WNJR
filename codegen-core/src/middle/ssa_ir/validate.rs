@@ -6,9 +6,9 @@ use crate::collections;
 #[cfg(any(debug_assertions, test))]
 use tracked_alloc::collections::BTreeMap;
 
-use crate::error::WasmError;
 #[cfg(any(debug_assertions, test))]
-use crate::value_type::ValueType;
+use super::core::Type;
+use crate::error::WasmError;
 #[cfg(any(debug_assertions, test))]
 use crate::middle::frame::FrameSlot;
 
@@ -218,7 +218,7 @@ fn validate_edge_values(
 
 #[cfg(any(debug_assertions, test))]
 fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError> {
-    let mut cached_slot_types = BTreeMap::<FrameSlot, ValueType>::new();
+    let mut cached_slot_types = BTreeMap::<FrameSlot, Type>::new();
     for block in &program.blocks {
         for inst in &block.ops {
             match inst.op {
@@ -285,7 +285,7 @@ fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError
 #[cfg(any(debug_assertions, test))]
 fn validate_cached_slot_value_type(
     program: &SsaProgram,
-    cached_slot_types: &BTreeMap<FrameSlot, ValueType>,
+    cached_slot_types: &BTreeMap<FrameSlot, Type>,
     slot: FrameSlot,
     value: SsaValue,
     _block_idx: usize,
@@ -345,11 +345,8 @@ fn validate_linear_op_uses(program: &SsaProgram, block: &SsaBlock) -> Result<(),
 }
 
 #[cfg(any(debug_assertions, test))]
-fn cached_slot_value_type_matches(role: &str, value_ty: ValueType, cached_ty: ValueType) -> bool {
-    if matches!(
-        (value_ty, cached_ty),
-        (ValueType::Ref(_), ValueType::Ref(_))
-    ) {
+fn cached_slot_value_type_matches(role: &str, value_ty: Type, cached_ty: Type) -> bool {
+    if matches!((value_ty, cached_ty), (Type::Ref(_), Type::Ref(_))) {
         return true;
     }
     match role {

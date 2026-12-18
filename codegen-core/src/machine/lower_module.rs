@@ -6,39 +6,37 @@ use crate::collections;
 use tracked_alloc::phase_span_with_function;
 
 use crate::{
+    backend::BackendConfig,
     error::WasmError,
-    value_type::ValueType,
-    
-        backend::BackendConfig,
-        runtime_abi::TableDispatchMode,
-        machine::machine_ir::{
-            MachineAddr, MachineArgSrc, MachineArgSrcPair, MachineBlock, MachineBlockId,
-            MachineBlockParam, MachineBranchCond, MachineCallArgs, MachineCallLaneArg,
-            MachineCallTarget, MachineCompareKind, MachineConstId, MachineConvertOp, MachineEdge,
-            MachineFloatWidth, MachineFrameRegion, MachineFuncId, MachineFunction,
-            MachineFunctionAbi, MachineIndexExtend, MachineInst, MachineInstKind,
-            MachineIntBinaryOp, MachineIntWidth, MachineLoadExtension, MachineMemWidth,
-            MachineModule, MachineModuleAbi, MachineParamLoc, MachineProgram, MachineReg,
-            MachineRegOwner, MachineResultSrc, MachineReturnAbi, MachineReturnValue, MachineSign,
-            MachineStorageType, MachineTerminator, MachineTrapKind, MachineValue,
-        },
-        middle::{
-            cell::CellId,
-            frame::{FrameLayoutPlan, FrameSlot, FrameSpan},
-            ssa_ir::{
-                ir::{
-                    SsaBlock, SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaInstView, SsaOp,
-                    SsaOperand, SsaProgram, SsaTerminator, SsaValue,
-                },
-                target::SsaTarget,
-                validate::validate_program,
+    machine::machine_ir::{
+        MachineAddr, MachineArgSrc, MachineArgSrcPair, MachineBlock, MachineBlockId,
+        MachineBlockParam, MachineBranchCond, MachineCallArgs, MachineCallLaneArg,
+        MachineCallTarget, MachineCompareKind, MachineConstId, MachineConvertOp, MachineEdge,
+        MachineFloatWidth, MachineFrameRegion, MachineFuncId, MachineFunction, MachineFunctionAbi,
+        MachineIndexExtend, MachineInst, MachineInstKind, MachineIntBinaryOp, MachineIntWidth,
+        MachineLoadExtension, MachineMemWidth, MachineModule, MachineModuleAbi, MachineParamLoc,
+        MachineProgram, MachineReg, MachineRegOwner, MachineResultSrc, MachineReturnAbi,
+        MachineReturnValue, MachineSign, MachineStorageType, MachineTerminator, MachineTrapKind,
+        MachineValue,
+    },
+    middle::{
+        cell::CellId,
+        frame::{FrameLayoutPlan, FrameSlot, FrameSpan},
+        ssa_ir::{
+            ir::{
+                SsaBlock, SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaInstView, SsaOp, SsaOperand,
+                SsaProgram, SsaTerminator, SsaValue,
             },
+            target::SsaTarget,
+            validate::validate_program,
         },
-        runtime_abi::{
-            fixed_call_table_entry_abi_layout, fixed_call_table_view_abi_layout,
-            function_kind, function_view_abi_layout, SelfAbsoluteFunctionRange,
-        },
-    
+    },
+    runtime_abi::TableDispatchMode,
+    runtime_abi::{
+        fixed_call_table_entry_abi_layout, fixed_call_table_view_abi_layout, function_kind,
+        function_view_abi_layout, SelfAbsoluteFunctionRange,
+    },
+    value_type::ValueType,
 };
 
 use super::{
@@ -254,7 +252,8 @@ fn lower_function_runtime(
         .filter(|&(i, info)| {
             !info.is_param
                 && (info.reads_before_write
-                    || input.ssa.cell_types.get(i) == Some(&ValueType::V128))
+                    || input.ssa.cell_types.get(i)
+                        == Some(&crate::middle::ssa_ir::core::Type::V128))
         })
         .map(|(i, _)| i as u16)
         .collect();
@@ -287,14 +286,14 @@ fn derive_param_locs(
                 .cell_types
                 .get(param_index as usize)
                 .copied()
-                .unwrap_or(ValueType::I64)
+                .unwrap_or(crate::middle::ssa_ir::core::Type::I64)
         })
         .collect::<collections::Vec<_>>();
     derive_param_locs_from_types(&param_types, config)
 }
 
 pub(crate) fn derive_param_locs_from_types(
-    param_types: &[ValueType],
+    param_types: &[crate::middle::ssa_ir::core::Type],
     config: BackendConfig,
 ) -> collections::Vec<MachineParamLoc> {
     let param_count = param_types.len().min(u16::MAX as usize) as u16;
@@ -312,7 +311,7 @@ pub(crate) fn derive_param_locs_from_types(
         let ty = param_types
             .get(param_index as usize)
             .copied()
-            .unwrap_or(ValueType::I64);
+            .unwrap_or(crate::middle::ssa_ir::core::Type::I64);
         let storage = value_type_storage_type(ty);
         if matches!(storage, MachineStorageType::V128) {
             break;
@@ -1225,7 +1224,7 @@ fn frame_span_region(span: FrameSpan) -> MachineFrameRegion {
 }
 
 pub(crate) fn derive_return_abi(
-    result_types: &[ValueType],
+    result_types: &[crate::middle::ssa_ir::core::Type],
     return_results: Option<MachineFrameRegion>,
     config: BackendConfig,
 ) -> MachineReturnAbi {
@@ -1824,7 +1823,7 @@ fn lower_indirect_dispatch_cluster(
     source: IndirectCallSource,
     type_idx: u32,
     transfer: IndirectTransfer,
-    result_types: &[ValueType],
+    result_types: &[crate::middle::ssa_ir::core::Type],
     config: BackendConfig,
     param_locs: collections::Vec<MachineParamLoc>,
     carried_args: IndirectCarriedArgs,
@@ -2784,10 +2783,10 @@ pub(super) fn target_param_regs(
 
 fn program_value_storage_type(program: &SsaProgram, value: SsaValue) -> MachineStorageType {
     match program.value_types.get(value.0 as usize).copied() {
-        Some(ValueType::F32) => MachineStorageType::Fp32,
-        Some(ValueType::F64) => MachineStorageType::Fp64,
-        Some(ValueType::I64) => MachineStorageType::GpI64,
-        Some(ValueType::V128) => MachineStorageType::V128,
+        Some(crate::middle::ssa_ir::core::Type::F32) => MachineStorageType::Fp32,
+        Some(crate::middle::ssa_ir::core::Type::F64) => MachineStorageType::Fp64,
+        Some(crate::middle::ssa_ir::core::Type::I64) => MachineStorageType::GpI64,
+        Some(crate::middle::ssa_ir::core::Type::V128) => MachineStorageType::V128,
         Some(_) | None => MachineStorageType::GpWord,
     }
 }
@@ -2998,9 +2997,7 @@ fn finish_eh_dispatch(
     blocks: &mut [MachineBlock],
     fixups: &[EhCatchFixup],
 ) -> Result<(), WasmError> {
-    use crate::machine::machine_ir::{
-        EhHelperOp, MachineEdge, MachineRegOwner, MachineValue,
-    };
+    use crate::machine::machine_ir::{EhHelperOp, MachineEdge, MachineRegOwner, MachineValue};
 
     for fixup in fixups {
         let Some(handler) = blocks.get(fixup.handler.as_usize()) else {
@@ -3241,9 +3238,7 @@ fn eh_handler_handover(
                 dst: entry.regs.lo,
                 addr,
                 ty: cached.ty,
-                width: crate::machine::lower_regalloc::canonical_cached_cell_mem_width(
-                    cached.ty,
-                ),
+                width: crate::machine::lower_regalloc::canonical_cached_cell_mem_width(cached.ty),
             });
             args.push(MachineValue::Reg(entry.regs.lo));
             continue;

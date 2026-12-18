@@ -5,20 +5,18 @@ use core::mem;
 
 use crate::{
     error::WasmError,
+    machine::machine_ir::{
+        MachineAddr, MachineFuncId, MachineFunctionAbi, MachineInst, MachineInstKind,
+        MachineIntWidth, MachineLoadExtension, MachineMemWidth, MachineParamLoc, MachineReg,
+        MachineRegOwner, MachineStorageType, MachineValue,
+    },
+    middle::{
+        cell::CellId,
+        frame::FrameSlot,
+        ssa_ir::ir::{CellInfo, SsaBlock, SsaInstView, SsaProgram, SsaTerminator, SsaValue},
+    },
+    runtime_abi::{native_runtime_abi_layout, NativeRuntimeAbiLayout},
     value_type::ValueType,
-    
-        machine::machine_ir::{
-            MachineAddr, MachineFuncId, MachineFunctionAbi, MachineInst, MachineInstKind,
-            MachineIntWidth, MachineLoadExtension, MachineMemWidth, MachineParamLoc, MachineReg,
-            MachineRegOwner, MachineStorageType, MachineValue,
-        },
-        middle::{
-            cell::CellId,
-            frame::FrameSlot,
-            ssa_ir::ir::{CellInfo, SsaBlock, SsaInstView, SsaProgram, SsaTerminator, SsaValue},
-        },
-        runtime_abi::{native_runtime_abi_layout, NativeRuntimeAbiLayout},
-    
 };
 
 use super::{
@@ -36,7 +34,7 @@ use super::{
 pub(super) struct CachedCell {
     pub cell: CellId,
     pub home: FrameSlot,
-    pub value_ty: ValueType,
+    pub value_ty: crate::middle::ssa_ir::core::Type,
     pub ty: MachineStorageType,
     pub info: CellInfo,
 }
@@ -51,7 +49,7 @@ pub(super) struct CachedCellBinding {
 pub(super) struct BoundCachedCell {
     pub cell: CellId,
     pub home: FrameSlot,
-    pub value_ty: ValueType,
+    pub value_ty: crate::middle::ssa_ir::core::Type,
     pub reg: MachineReg,
     pub hi_reg: Option<MachineReg>,
     pub ty: MachineStorageType,
@@ -180,7 +178,7 @@ pub(super) struct BlockLowerContext<'a> {
 
 #[derive(Clone, Copy, Debug)]
 struct CachePrefEntry {
-    ty: ValueType,
+    ty: crate::middle::ssa_ir::core::Type,
     info: CellInfo,
 }
 
@@ -612,9 +610,7 @@ impl<'a> BlockLowerContext<'a> {
             .ok_or_else(|| WasmError::internal("machine runtime metadata missing for callee"))
     }
 
-    pub(super) fn current_return_abi(
-        &self,
-    ) -> &crate::machine::machine_ir::MachineReturnAbi {
+    pub(super) fn current_return_abi(&self) -> &crate::machine::machine_ir::MachineReturnAbi {
         &self.current_abi.return_abi
     }
 
@@ -1633,11 +1629,11 @@ fn record_explicit_cached_cell(
     pref_map: &BTreeMap<CellId, CachePrefEntry>,
     home: FrameSlot,
     cell: CellId,
-    ty: Option<ValueType>,
+    ty: Option<crate::middle::ssa_ir::core::Type>,
     order: &mut usize,
 ) {
     let pref = pref_map.get(&cell).copied().unwrap_or(CachePrefEntry {
-        ty: ValueType::I32,
+        ty: crate::middle::ssa_ir::core::Type::I32,
         info: CellInfo::default(),
     });
     let typed = ty.is_some();
@@ -1670,10 +1666,10 @@ fn record_explicit_cached_cell(
         });
 }
 
-fn value_type(program: &SsaProgram, value: SsaValue) -> ValueType {
+fn value_type(program: &SsaProgram, value: SsaValue) -> crate::middle::ssa_ir::core::Type {
     program
         .value_types
         .get(value.0 as usize)
         .copied()
-        .unwrap_or(ValueType::I32)
+        .unwrap_or(crate::middle::ssa_ir::core::Type::I32)
 }

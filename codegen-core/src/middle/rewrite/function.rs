@@ -10,36 +10,34 @@ use crate::collections;
 use core::hash::{Hash, Hasher};
 
 use crate::{
+    backend::BackendConfig,
     error::WasmError,
+    middle::{
+        budget::gp_value_budget_units,
+        cell::{CellId, CellSet},
+        cfg::{CfgBlockId, SemanticCfg},
+        discipline,
+        frame::{FrameLayoutPlan, FrameSlot, FrameSpan},
+        joint_plan::{
+            init_locals::locals_reads_before_write, CellAccessDecision, CellAccessQuery,
+            JointPlanner,
+        },
+        ssa_ir::{
+            ir::{
+                entry_cache_requirements, CellInfo, EntryCacheRequirement, SsaBinding, SsaBlock,
+                SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaCallOperandLoc, SsaCatch, SsaEdge,
+                SsaInst, SsaOp, SsaOperand, SsaProgram, SsaScalarResultLoc, SsaTerminator,
+                SsaTryScope, SsaValue,
+            },
+            target::SsaTarget,
+        },
+    },
+    sir::{
+        common::{BrTableEntry, SemanticTarget},
+        primitive_op::{self, PrimitiveOpKind},
+        semantic_ir::{SemanticOpKind, SemanticProgram},
+    },
     value_type::ValueType,
-    
-        backend::BackendConfig,
-        middle::{
-            budget::gp_value_budget_units,
-            cell::{CellId, CellSet},
-            cfg::{CfgBlockId, SemanticCfg},
-            discipline,
-            frame::{FrameLayoutPlan, FrameSlot, FrameSpan},
-            joint_plan::{
-                init_locals::locals_reads_before_write, CellAccessDecision, CellAccessQuery,
-                JointPlanner,
-            },
-            ssa_ir::{
-                ir::{
-                    entry_cache_requirements, CellInfo, EntryCacheRequirement, SsaBinding,
-                    SsaBlock, SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaCallOperandLoc, SsaCatch,
-                    SsaEdge, SsaInst, SsaOp, SsaOperand, SsaProgram, SsaScalarResultLoc,
-                    SsaTerminator, SsaTryScope, SsaValue,
-                },
-                target::SsaTarget,
-            },
-        },
-        sir::{
-            common::{BrTableEntry, SemanticTarget},
-            primitive_op::{self, PrimitiveOpKind},
-            semantic_ir::{SemanticOpKind, SemanticProgram},
-        },
-    
 };
 
 use super::{
@@ -343,8 +341,14 @@ pub(crate) fn rewrite_function(
 ) -> Result<SsaProgram, WasmError> {
     if semantic.ops.is_empty() {
         let cell_info = collect_local_slot_info(&semantic);
-        let cell_types = core::mem::take(&mut semantic.local_types);
-        let result_types = core::mem::take(&mut semantic.result_types);
+        let cell_types: collections::Vec<_> = core::mem::take(&mut semantic.local_types)
+            .into_iter()
+            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .collect();
+        let result_types: collections::Vec<_> = core::mem::take(&mut semantic.result_types)
+            .into_iter()
+            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .collect();
         drop(semantic);
         let cell_homes = (0..cell_types.len() as u16)
             .map(|i| frame.local_slot(i))
@@ -505,8 +509,14 @@ pub(crate) fn rewrite_function(
 
     drop(block_params);
     let cell_info = collect_local_slot_info(&semantic);
-    let cell_types = core::mem::take(&mut semantic.local_types);
-    let result_types = core::mem::take(&mut semantic.result_types);
+    let cell_types: collections::Vec<_> = core::mem::take(&mut semantic.local_types)
+        .into_iter()
+        .map(super::super::ssa_ir::core::Type::from_wasm)
+        .collect();
+    let result_types: collections::Vec<_> = core::mem::take(&mut semantic.result_types)
+        .into_iter()
+        .map(super::super::ssa_ir::core::Type::from_wasm)
+        .collect();
     drop(semantic);
 
     let cell_homes = (0..cell_types.len() as u16)
@@ -526,7 +536,11 @@ pub(crate) fn rewrite_function(
         // cross-count dataflow); empty here.
         preferred_preserved: collections::Vec::new(),
         blocks,
-        value_types: values.take_types(),
+        value_types: values
+            .take_types()
+            .into_iter()
+            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .collect(),
         value_sink_cell: collections::Vec::new(),
         cell_homes,
         const_pool: collections::Vec::new(),
@@ -1201,7 +1215,11 @@ fn lower_call_direct(
         callee,
         args,
         results: FrameSpan::new(call_base, results),
-        result_types: result_types.to_vec().into(),
+        result_types: result_types
+            .iter()
+            .copied()
+            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .collect(),
     })?;
     match live_result {
         Some((value, ty)) => {
@@ -1257,7 +1275,11 @@ fn lower_call_indirect(
         index64,
         args,
         results: FrameSpan::new(call_base, results),
-        result_types: result_types.to_vec().into(),
+        result_types: result_types
+            .iter()
+            .copied()
+            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .collect(),
     })?;
     let live_result = live_scalar_call_result(config, results, result_types, values);
     match live_result {
@@ -1302,7 +1324,11 @@ fn lower_call_ref(
         callee_ref,
         args,
         results: FrameSpan::new(call_base, results),
-        result_types: result_types.to_vec().into(),
+        result_types: result_types
+            .iter()
+            .copied()
+            .map(super::super::ssa_ir::core::Type::from_wasm)
+            .collect(),
     })?;
     let live_result = live_scalar_call_result(config, results, result_types, values);
     match live_result {
@@ -1454,7 +1480,7 @@ fn capture_call_args(
         let ty = state
             .type_at_stack_index(stack_index)
             .unwrap_or(ValueType::I64);
-        param_types.push(ty);
+        param_types.push(super::super::ssa_ir::core::Type::from_wasm(ty));
         if let Some(value) = state.value_at_stack_index(stack_index) {
             if stack_prefix_count == params {
                 stack_prefix_count = param_index;
@@ -1462,7 +1488,7 @@ fn capture_call_args(
             live_suffix.push(SsaCallLiveArg {
                 param_index,
                 value,
-                ty,
+                ty: super::super::ssa_ir::core::Type::from_wasm(ty),
                 frame_slot: slot,
             });
         } else if !live_suffix.is_empty() {
@@ -1489,9 +1515,11 @@ fn capture_operand_loc(
         if let Some(value) = state.value_at_stack_index(stack_index) {
             SsaCallOperandLoc::Live {
                 value,
-                ty: state
-                    .type_at_stack_index(stack_index)
-                    .unwrap_or(ValueType::I64),
+                ty: super::super::ssa_ir::core::Type::from_wasm(
+                    state
+                        .type_at_stack_index(stack_index)
+                        .unwrap_or(ValueType::I64),
+                ),
                 slot,
             }
         } else {
@@ -2887,9 +2915,16 @@ fn return_scalar_or_frame(
     let stack_index = state.height().saturating_sub(1);
     let slot = frame.operand_slot(stack_index);
     let result = if let Some(value) = state.value_at_stack_index(stack_index) {
-        SsaScalarResultLoc::Live { value, ty, slot }
+        SsaScalarResultLoc::Live {
+            value,
+            ty: super::super::ssa_ir::core::Type::from_wasm(ty),
+            slot,
+        }
     } else {
-        SsaScalarResultLoc::Stack { slot, ty }
+        SsaScalarResultLoc::Stack {
+            slot,
+            ty: super::super::ssa_ir::core::Type::from_wasm(ty),
+        }
     };
     Ok(SsaTerminator::ReturnScalar { result, results })
 }

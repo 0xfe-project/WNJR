@@ -448,7 +448,7 @@ pub(super) fn derive_edge_repair(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::value_type::ValueType;
+    use crate::middle::ssa_ir::core::Type;
     use crate::middle::ssa_ir::{
         ir::{SsaOp, SsaOperand, SsaValue},
         validate::validate_program,
@@ -466,7 +466,10 @@ mod tests {
             cell_homes: collections::Vec::new(),
             entry: SsaTarget(0),
             blocks: collections::Vec::new(),
-            cell_types: collections::vec![ValueType::I32, ValueType::I32],
+            cell_types: collections::vec![
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32
+            ],
             result_types: collections::Vec::new(),
             cell_info: collections::vec![Default::default(), Default::default()],
             block_entry_cached_cells: collections::vec![
@@ -476,7 +479,10 @@ mod tests {
             // Requirement rows are intentionally absent until final SSA.
             block_entry_cache_requirements: collections::Vec::new(),
             preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![ValueType::I32, ValueType::I32],
+            value_types: collections::vec![
+                crate::middle::ssa_ir::core::Type::I32,
+                crate::middle::ssa_ir::core::Type::I32
+            ],
             value_sink_cell: collections::vec![None, None],
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),

@@ -592,10 +592,7 @@ fn merge_goto_successor(
         .iter()
         .map(|inst| {
             inst.op.as_primitive_idx().is_some_and(|idx| {
-                crate::sir::primitive_op::stack_effect(
-                    &program.primitive_pool[idx as usize],
-                )
-                .0 > 2
+                crate::sir::primitive_op::stack_effect(&program.primitive_pool[idx as usize]).0 > 2
             })
         })
         .collect();
@@ -1257,7 +1254,7 @@ fn edge_at_mut(program: &mut SsaProgram, location: EdgeLocation) -> &mut SsaEdge
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::value_type::ValueType;
+    use crate::middle::ssa_ir::core::Type;
     use crate::middle::{
         cell::CellId,
         ssa_ir::{
@@ -1346,7 +1343,7 @@ mod tests {
                     terminator: SsaTerminator::Return { results: None },
                 },
             ],
-            cell_types: collections::vec![ValueType::I32],
+            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
             result_types: collections::Vec::new(),
             cell_info: collections::vec![Default::default()],
             block_entry_cached_cells: collections::vec![
@@ -1360,7 +1357,7 @@ mod tests {
                 collections::Vec::new(),
             ],
             preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![ValueType::I32; 11],
+            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 11],
             value_sink_cell: collections::vec![None; 11],
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),
@@ -1438,7 +1435,7 @@ mod tests {
                     terminator: SsaTerminator::Return { results: None },
                 },
             ],
-            cell_types: collections::vec![ValueType::I32],
+            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
             result_types: collections::Vec::new(),
             cell_info: collections::vec![Default::default()],
             block_entry_cached_cells: collections::vec![
@@ -1452,7 +1449,7 @@ mod tests {
                 collections::Vec::new(),
             ],
             preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![ValueType::I32; 11],
+            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 11],
             value_sink_cell: collections::vec![None; 11],
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),
@@ -1557,7 +1554,7 @@ mod tests {
             ],
             block_entry_cache_requirements: collections::vec![collections::Vec::new(); 4],
             preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![ValueType::I32; 32],
+            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 32],
             value_sink_cell: collections::vec![None; 32],
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),
@@ -1589,7 +1586,7 @@ mod tests {
             cell_homes: collections::Vec::new(),
             entry: SsaTarget(0),
             blocks: collections::Vec::new(),
-            cell_types: collections::vec![ValueType::I32],
+            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
             result_types: collections::Vec::new(),
             cell_info: collections::vec![Default::default()],
             block_entry_cached_cells: collections::vec![
@@ -1598,7 +1595,7 @@ mod tests {
             ],
             block_entry_cache_requirements: collections::vec![collections::Vec::new(); 2],
             preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![ValueType::I32; 16],
+            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 16],
             value_sink_cell: collections::vec![None; 16],
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),
@@ -1656,7 +1653,7 @@ mod tests {
             // Rewrite intentionally leaves this final-SSA side table absent.
             block_entry_cache_requirements: collections::Vec::new(),
             preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![ValueType::I32; 3],
+            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 3],
             value_sink_cell: collections::vec![None; 3],
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),
@@ -1779,7 +1776,7 @@ mod tests {
             ],
             block_entry_cache_requirements: collections::vec![collections::Vec::new(); 2],
             preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![ValueType::I32; 2],
+            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 2],
             value_sink_cell: collections::vec![None; 2],
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),
