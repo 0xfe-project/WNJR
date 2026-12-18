@@ -1050,6 +1050,7 @@ mod tests {
                 .compiler_ram_budget_bytes(u32::MAX).parallel_compilation(false)).unwrap();
             let mut instance = Instance::from_module(&engine, Module::new("registers", &wasm).unwrap(), &[]).unwrap();
             assert_eq!(&instance.invoke("run", &[Value::I64(7),Value::I64(4)]).unwrap()[..], &[Value::I64(72)]);
+        }
     }
 
     #[test]
