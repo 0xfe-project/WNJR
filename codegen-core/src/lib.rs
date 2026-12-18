@@ -7,6 +7,7 @@ extern crate alloc;
 extern crate std;
 
 pub mod collections;
+pub mod compile;
 pub mod error;
 pub mod native;
 pub mod object;
