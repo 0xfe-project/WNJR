@@ -255,7 +255,16 @@ mod tests {
     fn trap_alias_atomic_and_call_effects_block_reordering() {
         assert!(!Effect::TRAPPING_READ.can_reorder(Effect::PURE));
         assert!(!Effect::TRAPPING_READ.can_reorder(Effect::TRAPPING_READ));
-        assert!(!Effect::atomic(AtomicOrder::SeqCst).can_reorder(Effect::PURE));
+        for order in [
+            AtomicOrder::Relaxed,
+            AtomicOrder::Acquire,
+            AtomicOrder::Release,
+            AtomicOrder::AcqRel,
+            AtomicOrder::SeqCst,
+        ] {
+            assert!(!Effect::atomic(order).can_reorder(Effect::PURE));
+            assert!(!Effect::PURE.can_reorder(Effect::atomic(order)));
+        }
         assert!(!Effect::CALL.can_reorder(Effect::PURE));
         assert!(Effect::PURE.can_reorder(Effect::PURE));
         assert!(!AliasClass::AddressSpace(AddressSpace::Native)
