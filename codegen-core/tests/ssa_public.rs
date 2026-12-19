@@ -89,7 +89,11 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
                 .sum::<usize>(),
         );
     }
-    assert_eq!(machine_counts, [2, 1], "O0/O2 MachineIR op counts: {machine_counts:?}");
+    assert_eq!(
+        machine_counts,
+        [2, 1],
+        "O0/O2 MachineIR op counts: {machine_counts:?}"
+    );
 }
 
 #[test]
@@ -112,48 +116,91 @@ fn verifier_rejects_edge_arity_with_block_edge_context() {
 #[test]
 fn public_builder_accepts_direct_indirect_and_ref_call_shapes() {
     let mut b = SsaBuilder::new();
-    let (entry, _) = b.create_block(&[]);
+    let (entry, params) = b.create_block(&[SsaType::I32, SsaType::I32]);
     b.switch_to(entry).unwrap();
+    let result1 = b.value(SsaType::I32);
     let args = SsaCallArgs {
         frame_base: FrameSlot(0),
-        total_params: 0,
-        param_types: vec![],
+        total_params: 1,
+        param_types: vec![SsaType::I32],
         stack_prefix_count: 0,
-        live_suffix: vec![],
+        live_suffix: vec![codegen_core::middle::ssa_ir::SsaCallLiveArg {
+            param_index: 0,
+            value: params[0],
+            ty: SsaType::I32,
+            frame_slot: FrameSlot(0),
+        }],
     };
     let direct = b
         .add_call(SsaCallOp::CallDirect {
             callee: 0,
             args: args.clone(),
-            results: FrameSpan::new(FrameSlot(0), 0),
-            result_types: vec![],
+            results: FrameSpan::new(FrameSlot(0), 1),
+            result_types: vec![SsaType::I32],
         })
         .unwrap();
-    b.append_inst(SsaInst::call(direct)).unwrap();
+    b.append_inst(SsaInst::call_result(direct, result1))
+        .unwrap();
+    let indirect_result = b.value(SsaType::I32);
     let indirect = b
         .add_call(SsaCallOp::CallIndirect {
             type_idx: 0,
             table_idx: 0,
-            index: SsaCallOperandLoc::Stack { slot: FrameSlot(0) },
+            index: SsaCallOperandLoc::Live {
+                value: params[1],
+                ty: SsaType::I32,
+                slot: FrameSlot(1),
+            },
             index64: false,
             args: args.clone(),
-            results: FrameSpan::new(FrameSlot(0), 0),
-            result_types: vec![],
+            results: FrameSpan::new(FrameSlot(0), 1),
+            result_types: vec![SsaType::I32],
         })
         .unwrap();
-    b.append_inst(SsaInst::call(indirect)).unwrap();
+    b.append_inst(SsaInst::call_result(indirect, indirect_result))
+        .unwrap();
+    let ref_result = b.value(SsaType::I32);
     let call_ref = b
         .add_call(SsaCallOp::CallRef {
             type_idx: 0,
             callee_ref: SsaCallOperandLoc::Stack { slot: FrameSlot(0) },
             args,
-            results: FrameSpan::new(FrameSlot(0), 0),
-            result_types: vec![],
+            results: FrameSpan::new(FrameSlot(0), 1),
+            result_types: vec![SsaType::I32],
         })
         .unwrap();
-    b.append_inst(SsaInst::call(call_ref)).unwrap();
-    b.set_terminator(SsaTerminator::Return { results: None })
+    b.append_inst(SsaInst::call_result(call_ref, ref_result))
         .unwrap();
+    let result2 = b.value(SsaType::I32);
+    let add = b.add_primitive(PrimitiveOpKind::I32Add).unwrap();
+    b.append_inst(SsaInst::primitive(
+        add,
+        result2,
+        [
+            SsaOperand::value(result1),
+            SsaOperand::value(indirect_result),
+        ],
+        0,
+    ))
+    .unwrap();
+    let result3 = b.value(SsaType::I32);
+    b.append_inst(SsaInst::primitive(
+        add,
+        result3,
+        [SsaOperand::value(result2), SsaOperand::value(ref_result)],
+        0,
+    ))
+    .unwrap();
+    b.set_result_types(vec![SsaType::I32]);
+    b.set_terminator(SsaTerminator::ReturnScalar {
+        result: codegen_core::middle::ssa_ir::SsaScalarResultLoc::Live {
+            value: result3,
+            ty: SsaType::I32,
+            slot: FrameSlot(0),
+        },
+        results: FrameSpan::new(FrameSlot(0), 1),
+    })
+    .unwrap();
     validate_program(&b.finish().unwrap()).unwrap();
 }
 
@@ -176,8 +223,16 @@ fn public_builder_accepts_wasm_bounded_memory_load_shape() {
         0,
     ))
     .unwrap();
-    b.set_terminator(SsaTerminator::Return { results: None })
-        .unwrap();
+    b.set_result_types(vec![SsaType::I32]);
+    b.set_terminator(SsaTerminator::ReturnScalar {
+        result: codegen_core::middle::ssa_ir::SsaScalarResultLoc::Live {
+            value: loaded,
+            ty: SsaType::I32,
+            slot: FrameSlot(0),
+        },
+        results: FrameSpan::new(FrameSlot(0), 1),
+    })
+    .unwrap();
     validate_program(&b.finish().unwrap()).unwrap();
 }
 
