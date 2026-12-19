@@ -545,13 +545,10 @@ fn validate_linear_op_uses(program: &SsaProgram, block: &SsaBlock) -> Result<(),
             SsaInstView::Call(_) => {}
         }
     }
-    for &count in uses.values() {
-        if count > 1 {
-            return Err(WasmError::internal(
-                "SSA-IR value has more than one use within ops",
-            ));
-        }
-    }
+    // Core SSA values are not linear: multiple operations may consume the same
+    // value. Adapter lane operations have their own ownership rules and are
+    // validated separately by their adapter state verifier.
+    let _ = uses;
     Ok(())
 }
 

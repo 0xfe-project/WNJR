@@ -149,10 +149,8 @@ pub(super) fn compute_remaining_uses(
         }
     }
 
-    // Linear-SSA invariant: within the op stream, every SsaValue operand is
-    // used exactly once.  Const operands are not counted.  Edge bindings
-    // (terminators) may add additional uses for values that are live across
-    // block boundaries.
+    // Core SSA values may have multiple op-stream uses. RemainingUses tracks
+    // each use so lowering keeps a value live until its final consumer.
     #[cfg(debug_assertions)]
     {
         let mut op_uses = collections::Vec::new();
@@ -183,13 +181,8 @@ pub(super) fn compute_remaining_uses(
             }
         }
         let op_uses = RemainingUses::from_unsorted(op_uses);
-        for entry in &op_uses.entries {
-            debug_assert_eq!(
-                entry.count, 1,
-                "SSA-IR value {:?} has {} uses within ops (linear SSA requires exactly 1)",
-                entry.value, entry.count,
-            );
-        }
+        // Multiple consumers are valid in core SSA. The per-value use counts
+        // above drive release only after the last consumer.
     }
 
     RemainingUses::from_unsorted(uses)

@@ -1,7 +1,7 @@
 use codegen_core::middle::frame::{FrameSlot, FrameSpan};
 use codegen_core::middle::ssa_ir::{
-    validate_program, SsaBinding, SsaBuilder, SsaCallArgs, SsaCallOp, SsaCallOperandLoc, SsaEdge,
-    SsaInst, SsaOperand, SsaTerminator, SsaType,
+    validate_program, SsaBuilder, SsaCallArgs, SsaCallOp, SsaCallOperandLoc, SsaInst, SsaOperand,
+    SsaTerminator, SsaType,
 };
 use codegen_core::sir::primitive_op::PrimitiveOpKind;
 
@@ -9,17 +9,18 @@ use codegen_core::sir::primitive_op::PrimitiveOpKind;
 fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
     let mut b = SsaBuilder::new();
     let (entry, entry_params) = b.create_block(&[SsaType::I32]);
-    let (loop_head, loop_params) = b.create_block(&[SsaType::I32]);
-    let (exit, exit_params) = b.create_block(&[SsaType::I32]);
-    let (body, body_params) = b.create_block(&[SsaType::I32]);
+    let (loop_head, loop_params) = b.create_block(&[SsaType::I32, SsaType::I32]);
+    let (exit, exit_params) = b.create_block(&[]);
+    let (body, body_params) = b.create_block(&[SsaType::I32, SsaType::I32]);
     b.switch_to(entry).unwrap();
     b.set_terminator(SsaTerminator::Goto(SsaBuilder::edge(
         loop_head,
-        &entry_params,
+        &[entry_params[0], entry_params[0]],
         &loop_params,
     )))
     .unwrap();
     b.switch_to(loop_head).unwrap();
+    // Core SSA permits multiple consumers; both loop parameters feed two adds.
     let sum = b.value(SsaType::I32);
     let add_idx = b.add_primitive(PrimitiveOpKind::I32Add).unwrap();
     b.append_inst(SsaInst::primitive(
@@ -27,21 +28,26 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
         sum,
         [
             SsaOperand::value(loop_params[0]),
-            SsaOperand::value(entry_params[0]),
+            SsaOperand::value(loop_params[1]),
+        ],
+        0,
+    ))
+    .unwrap();
+    let redundant = b.value(SsaType::I32);
+    b.append_inst(SsaInst::primitive(
+        add_idx,
+        redundant,
+        [
+            SsaOperand::value(loop_params[0]),
+            SsaOperand::value(loop_params[1]),
         ],
         0,
     ))
     .unwrap();
     b.set_terminator(SsaTerminator::Branch {
         cond: sum,
-        then_edge: SsaEdge {
-            target: body,
-            bindings: vec![SsaBinding {
-                param: body_params[0],
-                value: loop_params[0],
-            }],
-        },
-        else_edge: SsaBuilder::edge(exit, &loop_params, &exit_params),
+        then_edge: SsaBuilder::edge(body, &[sum, redundant], &body_params),
+        else_edge: SsaBuilder::edge(exit, &[], &exit_params),
     })
     .unwrap();
     b.switch_to(body).unwrap();
@@ -56,13 +62,7 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
         .unwrap();
     let program = b.finish().unwrap();
     validate_program(&program).unwrap();
-    let mut empty = SsaBuilder::new();
-    let (only, _) = empty.create_block(&[]);
-    empty.switch_to(only).unwrap();
-    empty
-        .set_terminator(SsaTerminator::Return { results: None })
-        .unwrap();
-    let lowering_input = empty.finish().unwrap();
+    let lowering_input = program;
     let frame = codegen_core::middle::frame::FrameLayoutPlan::default();
     let mut machine_counts = Vec::new();
     for level in [
@@ -89,7 +89,7 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
                 .sum::<usize>(),
         );
     }
-    assert_eq!(machine_counts.len(), 2);
+    assert_eq!(machine_counts, [2, 1], "O0/O2 MachineIR op counts: {machine_counts:?}");
 }
 
 #[test]
