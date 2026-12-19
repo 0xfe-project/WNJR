@@ -166,8 +166,8 @@ fn const_store_range(kind: &PrimitiveOpKind) -> Option<(u32, u64)> {
 }
 
 fn ranges_disjoint(a_start: u64, a_width: u64, b_start: u64, b_width: u64) -> bool {
-    use crate::middle::ssa_ir::core::WasmAccess;
-    WasmAccess {
+    use crate::middle::ssa_ir::core::{AliasClass, WasmAccess};
+    let disjoint = WasmAccess {
         offset: a_start,
         width: a_width,
         limit: b_start,
@@ -178,7 +178,13 @@ fn ranges_disjoint(a_start: u64, a_width: u64, b_start: u64, b_width: u64) -> bo
             width: b_width,
             limit: a_start,
         }
-        .in_bounds()
+        .in_bounds();
+    let alias = if disjoint {
+        AliasClass::NoAlias
+    } else {
+        AliasClass::Unknown
+    };
+    !alias.may_alias(AliasClass::Unknown)
 }
 
 /// Per-block value facts the matcher needs: which local a value was read
@@ -613,7 +619,11 @@ fn window_admissible(
                         else {
                             continue;
                         };
-                        if delta + guard.bound + u64::from(offset) <= u64::from(memloc_offset) {
+                        if delta
+                            .checked_add(guard.bound)
+                            .and_then(|end| end.checked_add(u64::from(offset)))
+                            .is_some_and(|end| end <= u64::from(memloc_offset))
+                        {
                             protocol = Some(CounterProtocol {
                                 counter,
                                 bound: guard.bound,
