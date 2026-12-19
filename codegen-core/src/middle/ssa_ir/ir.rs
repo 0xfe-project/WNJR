@@ -38,7 +38,7 @@ pub(crate) use crate::middle::wasm_adapter::frame::{CellInfo, EntryCacheRequirem
 
 use super::target::SsaTarget;
 use crate::middle::cell::CellId;
-use crate::middle::frame::{FrameSlot, FrameSpan};
+use super::{SlotIndex, SlotRange};
 use crate::sir::primitive_op::{self, PrimitiveOpKind};
 
 /// One SSA value in prepared SSA-IR. `SsaValue::NONE` is a sentinel.
@@ -540,7 +540,7 @@ pub struct SsaProgram {
     /// Each cell's frame home, indexed by `CellId.0`. Cells mirror their home
     /// slot; frame addressing goes through this table, never through the cell
     /// id itself.
-    pub cell_homes: collections::Vec<FrameSlot>,
+    pub cell_homes: collections::Vec<SlotIndex>,
     pub value_types: collections::Vec<Type>,
     pub value_sink_cell: collections::Vec<Option<CellId>>,
     /// Backing store for `SsaOperand::Const` — each entry is a 64-bit value.
@@ -679,7 +679,7 @@ pub struct SsaEdge {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SsaCallArgs {
     /// Caller-frame slot corresponding to callee local 0.
-    pub frame_base: FrameSlot,
+    pub frame_base: SlotIndex,
     /// Total formal parameter count consumed by this call.
     pub total_params: u16,
     /// Formal parameter types in wasm order. This lets MachineIR derive the
@@ -696,8 +696,8 @@ pub struct SsaCallArgs {
 
 impl SsaCallArgs {
     #[inline]
-    pub(crate) fn frame_span(&self) -> FrameSpan {
-        FrameSpan::new(self.frame_base, self.total_params)
+    pub(crate) fn frame_span(&self) -> SlotRange {
+        SlotRange::new(self.frame_base, self.total_params)
     }
 }
 
@@ -706,18 +706,18 @@ pub struct SsaCallLiveArg {
     pub param_index: u16,
     pub value: SsaValue,
     pub ty: Type,
-    pub frame_slot: FrameSlot,
+    pub frame_slot: SlotIndex,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SsaCallOperandLoc {
     Stack {
-        slot: FrameSlot,
+        slot: SlotIndex,
     },
     Live {
         value: SsaValue,
         ty: Type,
-        slot: FrameSlot,
+        slot: SlotIndex,
     },
 }
 
@@ -730,13 +730,13 @@ pub enum SsaCallOperandLoc {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SsaScalarResultLoc {
     Stack {
-        slot: FrameSlot,
+        slot: SlotIndex,
         ty: Type,
     },
     Live {
         value: SsaValue,
         ty: Type,
-        slot: FrameSlot,
+        slot: SlotIndex,
     },
 }
 
@@ -746,7 +746,7 @@ pub enum SsaCallOp {
     CallDirect {
         callee: u32,
         args: SsaCallArgs,
-        results: FrameSpan,
+        results: SlotRange,
         result_types: collections::Vec<Type>,
     },
     CallIndirect {
@@ -756,14 +756,14 @@ pub enum SsaCallOp {
         /// `index` is an i64: the table is 64-bit.
         index64: bool,
         args: SsaCallArgs,
-        results: FrameSpan,
+        results: SlotRange,
         result_types: collections::Vec<Type>,
     },
     CallRef {
         type_idx: u32,
         callee_ref: SsaCallOperandLoc,
         args: SsaCallArgs,
-        results: FrameSpan,
+        results: SlotRange,
         result_types: collections::Vec<Type>,
     },
 }
@@ -782,16 +782,16 @@ pub enum SsaTerminator {
         entries: collections::Vec<SsaEdge>,
     },
     Return {
-        results: Option<FrameSpan>,
+        results: Option<SlotRange>,
     },
     ReturnScalar {
         result: SsaScalarResultLoc,
-        results: FrameSpan,
+        results: SlotRange,
     },
     TailCallDirect {
         callee: u32,
         args: SsaCallArgs,
-        return_results: Option<FrameSpan>,
+        return_results: Option<SlotRange>,
     },
     TailCallIndirect {
         type_idx: u32,
@@ -800,22 +800,22 @@ pub enum SsaTerminator {
         /// `index` is an i64: the table is 64-bit.
         index64: bool,
         args: SsaCallArgs,
-        return_results: Option<FrameSpan>,
+        return_results: Option<SlotRange>,
     },
     TailCallRef {
         type_idx: u32,
         callee_ref: SsaCallOperandLoc,
         args: SsaCallArgs,
-        return_results: Option<FrameSpan>,
+        return_results: Option<SlotRange>,
     },
     TrapUnreachable,
     /// `throw tag_idx` — payload values are already published to the
     /// `args` frame slots before this terminator fires.
     EhThrow {
         tag_idx: u32,
-        args: FrameSpan,
+        args: SlotRange,
     },
     EhThrowRef {
-        exnref_slot: FrameSlot,
+        exnref_slot: SlotIndex,
     },
 }

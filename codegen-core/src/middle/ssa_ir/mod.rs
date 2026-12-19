@@ -4,6 +4,8 @@ pub mod builder;
 pub mod core;
 
 pub mod ir;
+mod slot;
+pub use slot::{SlotIndex, SlotRange};
 pub mod target;
 pub mod validate;
 
