@@ -41,6 +41,20 @@ pub(super) enum LeafLowering {
 }
 
 impl<'a> BlockLowerContext<'a> {
+    fn use_native_memory_pointer(&mut self, value: SsaValue) -> Result<MachineReg, WasmError> {
+        use crate::middle::ssa_ir::core::{AddressSpace, Type};
+        let expected = Type::Ptr {
+            address_space: AddressSpace::Native,
+            bits: u16::from(self.gp_reg_width()) * 8,
+        };
+        if self.program().value_types.get(value.0 as usize) != Some(&expected) {
+            return Err(WasmError::invalid(
+                "native memory pointer width does not match the target",
+            ));
+        }
+        self.use_value(value)
+    }
+
     pub(super) fn lower_terminator(&mut self) -> Result<MachineTerminator, WasmError> {
         // Clone the terminator to avoid borrow conflict with self.
         let terminator = self.block().terminator.clone();
@@ -789,7 +803,7 @@ impl<'a> BlockLowerContext<'a> {
             }
             P::NativeLoadI32 { offset } => {
                 let pointer = single_arg(args)?.unwrap_value();
-                let base = self.use_value(pointer)?;
+                let base = self.use_native_memory_pointer(pointer)?;
                 let dst = self
                     .alloc_result_value_reusing_dead_inputs(single_result(results)?, &[pointer])?;
                 self.emit_machine_inst(MachineInst {
@@ -809,7 +823,7 @@ impl<'a> BlockLowerContext<'a> {
             }
             P::NativeStoreI32 { offset } => {
                 let (pointer, data) = two_args(args)?;
-                let base = self.use_value(pointer.unwrap_value())?;
+                let base = self.use_native_memory_pointer(pointer.unwrap_value())?;
                 let src = self.use_value(data.unwrap_value())?;
                 self.emit_machine_inst(MachineInst {
                     kind: MachineInstKind::Store {
