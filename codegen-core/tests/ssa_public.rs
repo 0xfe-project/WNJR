@@ -197,3 +197,60 @@ fn verifier_rejects_edge_type_mismatch() {
     let err = b.finish().unwrap_err().to_string();
     assert!(err.contains("edge"));
 }
+
+#[test]
+fn verifier_rejects_non_dominating_value_use() {
+    let mut b = SsaBuilder::new();
+    let (entry, params) = b.create_block(&[SsaType::I32]);
+    let (left, _) = b.create_block(&[]);
+    let (right, _) = b.create_block(&[]);
+    b.switch_to(entry).unwrap();
+    b.set_terminator(SsaTerminator::Branch {
+        cond: params[0],
+        then_edge: SsaBuilder::edge(left, &[], &[]),
+        else_edge: SsaBuilder::edge(right, &[], &[]),
+    })
+    .unwrap();
+    b.switch_to(left).unwrap();
+    let value = b.value(SsaType::I32);
+    let op = b.add_primitive(PrimitiveOpKind::I32Add).unwrap();
+    b.append_inst(SsaInst::primitive(
+        op,
+        value,
+        [SsaOperand::value(params[0]), SsaOperand::value(params[0])],
+        0,
+    ))
+    .unwrap();
+    b.set_terminator(SsaTerminator::Return { results: None })
+        .unwrap();
+    b.switch_to(right).unwrap();
+    let result = b.value(SsaType::I32);
+    b.append_inst(SsaInst::primitive(
+        op,
+        result,
+        [SsaOperand::value(value), SsaOperand::value(params[0])],
+        0,
+    ))
+    .unwrap();
+    b.set_terminator(SsaTerminator::Return { results: None })
+        .unwrap();
+    let err = b.finish().unwrap_err().to_string();
+    assert!(err.contains("dominator"));
+}
+
+#[test]
+fn verifier_rejects_out_of_range_br_table_target() {
+    let mut b = SsaBuilder::new();
+    let (entry, params) = b.create_block(&[SsaType::I32]);
+    b.switch_to(entry).unwrap();
+    b.set_terminator(SsaTerminator::BrTable {
+        index: params[0],
+        entries: vec![codegen_core::middle::ssa_ir::SsaEdge {
+            target: codegen_core::middle::ssa_ir::SsaTarget(99),
+            bindings: vec![],
+        }],
+    })
+    .unwrap();
+    let err = b.finish().unwrap_err().to_string();
+    assert!(err.contains("block") || err.contains("edge"));
+}
