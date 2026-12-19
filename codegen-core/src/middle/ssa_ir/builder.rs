@@ -102,6 +102,13 @@ impl SsaBuilder {
         }
     }
 
+    /// Append a raw constant value and return its operand.
+    pub fn constant(&mut self, bits: u64) -> super::ir::SsaOperand {
+        let idx = self.program.const_pool.len() as u32;
+        self.program.const_pool.push(bits);
+        super::ir::SsaOperand::const_idx(idx)
+    }
+
     /// Set the function result types before constructing blocks.
     pub fn set_result_types(&mut self, types: collections::Vec<super::core::Type>) {
         self.program.result_types = types;

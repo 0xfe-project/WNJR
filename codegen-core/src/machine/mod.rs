@@ -52,9 +52,11 @@ pub fn lower_ssa_for_testing(
     backend: crate::backend::BackendConfig,
     id: machine_ir::MachineFuncId,
     frame: crate::middle::frame::FrameLayoutPlan,
-    ssa: crate::middle::ssa_ir::SsaProgram,
+    mut ssa: crate::middle::ssa_ir::SsaProgram,
     result_count: u16,
 ) -> Result<machine_ir::MachineFunction, crate::error::WasmError> {
+    crate::middle::ssa_ir::validate_program(&ssa)?;
+    crate::middle::optimize_ssa_program_for_machine(&mut ssa, backend.optimization_level);
     let mut runtime =
         crate::collections::vec![machine_ir::MachineFunctionAbi::default(); id.0 as usize + 1];
     let local_functions = crate::collections::vec![false; runtime.len()];

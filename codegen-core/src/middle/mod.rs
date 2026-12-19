@@ -18,6 +18,18 @@ mod discipline;
 mod final_signals;
 mod joint_plan;
 mod optimize;
+
+pub(crate) fn optimize_ssa_program_for_machine(
+    program: &mut ssa_ir::SsaProgram,
+    level: crate::OptimizationLevel,
+) {
+    optimize::optimize_program(program, level);
+}
+
+#[doc(hidden)]
+pub fn optimize_ssa_program(program: &mut ssa_ir::SsaProgram, level: crate::OptimizationLevel) {
+    optimize::optimize_program(program, level);
+}
 mod rewrite;
 mod sink_plan;
 

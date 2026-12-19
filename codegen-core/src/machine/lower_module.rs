@@ -274,22 +274,34 @@ fn derive_param_locs(
     program: &SsaProgram,
     config: BackendConfig,
 ) -> collections::Vec<MachineParamLoc> {
-    let param_count = program
-        .cell_info
-        .iter()
-        .take_while(|info| info.is_param)
-        .count()
-        .min(u16::MAX as usize) as u16;
-    let param_types = (0..param_count)
-        .map(|param_index| {
-            program
-                .cell_types
-                .get(param_index as usize)
-                .copied()
-                .unwrap_or(crate::middle::ssa_ir::core::Type::I64)
-        })
-        .collect::<collections::Vec<_>>();
-    derive_param_locs_from_types(&param_types, config)
+    let types = if !program.cell_info.is_empty() {
+        program
+            .cell_info
+            .iter()
+            .take_while(|info| info.is_param)
+            .enumerate()
+            .map(|(i, _)| {
+                program
+                    .cell_types
+                    .get(i)
+                    .copied()
+                    .unwrap_or(crate::middle::ssa_ir::core::Type::I64)
+            })
+            .collect::<collections::Vec<_>>()
+    } else {
+        program
+            .blocks
+            .get(program.entry.as_usize())
+            .map(|block| {
+                block
+                    .params
+                    .iter()
+                    .filter_map(|value| program.value_types.get(value.0 as usize).copied())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    derive_param_locs_from_types(&types, config)
 }
 
 pub(crate) fn derive_param_locs_from_types(
