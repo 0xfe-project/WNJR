@@ -306,62 +306,7 @@ impl<'a> SsaInstView<'a> {
     /// Semantic effect of the operation, independent of frame/cache placement.
     pub(crate) fn effect(&self) -> Effect {
         match self {
-            Self::Value { op, .. } => {
-                use crate::sir::primitive_op::PrimitiveOpKind;
-                match op {
-                    PrimitiveOpKind::I32Load { .. }
-                    | PrimitiveOpKind::I32Load8S { .. }
-                    | PrimitiveOpKind::I32Load8U { .. }
-                    | PrimitiveOpKind::I32Load16S { .. }
-                    | PrimitiveOpKind::I32Load16U { .. }
-                    | PrimitiveOpKind::I64Load { .. }
-                    | PrimitiveOpKind::I64Load8S { .. }
-                    | PrimitiveOpKind::I64Load8U { .. }
-                    | PrimitiveOpKind::I64Load16S { .. }
-                    | PrimitiveOpKind::I64Load16U { .. }
-                    | PrimitiveOpKind::I64Load32S { .. }
-                    | PrimitiveOpKind::I64Load32U { .. }
-                    | PrimitiveOpKind::F32Load { .. }
-                    | PrimitiveOpKind::F64Load { .. }
-                    | PrimitiveOpKind::V128Load { .. }
-                    | PrimitiveOpKind::SimdMemLoadV128 { .. }
-                    | PrimitiveOpKind::SimdMemLoadLaneV128 { .. } => Effect::TRAPPING_READ,
-                    PrimitiveOpKind::I32Store { .. }
-                    | PrimitiveOpKind::I32Store8 { .. }
-                    | PrimitiveOpKind::I32Store16 { .. }
-                    | PrimitiveOpKind::I64Store { .. }
-                    | PrimitiveOpKind::I64Store8 { .. }
-                    | PrimitiveOpKind::I64Store16 { .. }
-                    | PrimitiveOpKind::I64Store32 { .. }
-                    | PrimitiveOpKind::F32Store { .. }
-                    | PrimitiveOpKind::F64Store { .. }
-                    | PrimitiveOpKind::V128Store { .. }
-                    | PrimitiveOpKind::SimdMemStoreLaneV128 { .. } => Effect {
-                        reads_memory: false,
-                        writes_memory: true,
-                        may_trap: true,
-                        atomic: None,
-                        may_call: false,
-                    },
-                    PrimitiveOpKind::AtomicFence => {
-                        Effect::atomic(super::core::AtomicOrder::SeqCst)
-                    }
-                    PrimitiveOpKind::Atomic { .. } => {
-                        Effect::atomic(super::core::AtomicOrder::SeqCst)
-                    }
-                    PrimitiveOpKind::MemoryFill { .. }
-                    | PrimitiveOpKind::MemoryCopy { .. }
-                    | PrimitiveOpKind::MemoryInit { .. }
-                    | PrimitiveOpKind::MemoryGrow { .. } => Effect {
-                        reads_memory: true,
-                        writes_memory: true,
-                        may_trap: true,
-                        atomic: None,
-                        may_call: false,
-                    },
-                    _ => Effect::PURE,
-                }
-            }
+            Self::Value { op, .. } => Effect::for_primitive(op),
             Self::Call(..) => Effect::CALL,
             Self::Adapter => Effect::PURE,
         }
@@ -545,7 +490,6 @@ impl SsaProgram {
             .copied()
             .unwrap_or(super::core::Type::I32)
     }
-
 
     /// Append a constant to the const pool and return its operand. No dedup.
     pub(crate) fn intern_const(&mut self, bits: u64) -> SsaOperand {

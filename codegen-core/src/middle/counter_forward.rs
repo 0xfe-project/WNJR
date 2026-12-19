@@ -40,8 +40,8 @@
 //! edge bindings) at the stored value, which dominates them from the same
 //! block.
 
-use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
+use crate::middle::wasm_adapter::WasmSsaProgram;
 use tracked_alloc::collections::BTreeMap;
 
 use crate::middle::{
@@ -166,7 +166,19 @@ fn const_store_range(kind: &PrimitiveOpKind) -> Option<(u32, u64)> {
 }
 
 fn ranges_disjoint(a_start: u64, a_width: u64, b_start: u64, b_width: u64) -> bool {
-    a_start + a_width <= b_start || b_start + b_width <= a_start
+    use crate::middle::ssa_ir::core::WasmAccess;
+    WasmAccess {
+        offset: a_start,
+        width: a_width,
+        limit: b_start,
+    }
+    .in_bounds()
+        || WasmAccess {
+            offset: b_start,
+            width: b_width,
+            limit: a_start,
+        }
+        .in_bounds()
 }
 
 /// Per-block value facts the matcher needs: which local a value was read
