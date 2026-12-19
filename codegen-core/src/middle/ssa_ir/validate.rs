@@ -13,6 +13,23 @@ use super::ir::{
     SsaBinding, SsaBlock, SsaEdge, SsaInstView, SsaOp, SsaScalarResultLoc, SsaTerminator, SsaValue,
 };
 
+fn located(error: WasmError, _block: usize, where_: &str) -> WasmError {
+    let message = match where_ {
+        "edge" | "then edge" | "else edge" => match error.message {
+            "SSA-IR edge binding count does not match target params" => {
+                "SSA-IR block edge binding count does not match target params"
+            }
+            "SSA-IR edge binding type does not match target param type" => {
+                "SSA-IR block edge binding type does not match target param type"
+            }
+            _ => "SSA-IR block edge validation failed",
+        },
+        "instruction" => "SSA-IR block instruction validation failed",
+        _ => "SSA-IR block validation failed",
+    };
+    WasmError::internal(message)
+}
+
 pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
     if program.blocks.is_empty() {
         if program.entry.as_usize() != 0 {
@@ -70,19 +87,21 @@ pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
     validate_value_dominance(program)?;
 
     for (index, block) in program.blocks.iter().enumerate() {
-        validate_block_id(block, index)?;
-        validate_params(&block.params)?;
-        validate_linear_op_uses(program, block)?;
+        validate_block_id(block, index).map_err(|e| located(e, index, "block"))?;
+        validate_params(&block.params).map_err(|e| located(e, index, "params"))?;
+        validate_linear_op_uses(program, block).map_err(|e| located(e, index, "instruction"))?;
 
         match &block.terminator {
-            SsaTerminator::Goto(edge) => validate_edge(program, edge)?,
+            SsaTerminator::Goto(edge) => {
+                validate_edge(program, edge).map_err(|e| located(e, index, "edge"))?
+            }
             SsaTerminator::Branch {
                 then_edge,
                 else_edge,
                 ..
             } => {
-                validate_edge(program, then_edge)?;
-                validate_edge(program, else_edge)?;
+                validate_edge(program, then_edge).map_err(|e| located(e, index, "then edge"))?;
+                validate_edge(program, else_edge).map_err(|e| located(e, index, "else edge"))?;
             }
             SsaTerminator::BrTable { entries, .. } => {
                 for edge in entries {

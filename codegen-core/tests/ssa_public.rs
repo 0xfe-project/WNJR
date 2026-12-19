@@ -42,3 +42,20 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
     let program = b.finish().unwrap();
     validate_program(&program).unwrap();
 }
+
+#[test]
+fn verifier_rejects_edge_arity_with_block_edge_context() {
+    let mut b = SsaBuilder::new();
+    let (entry, _) = b.create_block(&[]);
+    let (_target, params) = b.create_block(&[SsaType::I32]);
+    b.switch_to(entry).unwrap();
+    b.set_terminator(SsaTerminator::Goto(SsaBuilder::edge(
+        codegen_core::middle::ssa_ir::SsaTarget(1),
+        &[],
+        &params,
+    )))
+    .unwrap();
+    let error = b.finish().unwrap_err();
+    assert!(error.to_string().contains("block"));
+    assert!(error.to_string().contains("edge"));
+}
