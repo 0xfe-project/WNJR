@@ -1,10 +1,11 @@
 //! Wasm-specific stack, frame, and cache representation.
-pub(crate) mod frame;
+#[doc(hidden)]
+pub mod frame;
 pub(crate) mod stack_op;
 pub(crate) mod state;
-pub(crate) use state::{WasmSsaProgram, WasmStackState};
 pub(crate) use frame::{CellId, CellInfo, EntryCacheRequirement, FrameSlot, FrameSpan};
 pub(crate) use stack_op::{decode_stack, StackOp};
+pub(crate) use state::{WasmSsaProgram, WasmStackState};
 
 /// Convert a Wasm frontend type at the lowering boundary into shared SSA type.
 pub(crate) fn from_wasm(ty: crate::value_type::ValueType) -> crate::middle::ssa_ir::core::Type {

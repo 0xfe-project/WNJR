@@ -5,7 +5,8 @@
 //! - call scratch sits after locals
 //! - deep stack / call payloads live in operand slots after call scratch
 
-pub(crate) use crate::middle::wasm_adapter::frame::{FrameSlot, FrameSpan};
+#[doc(hidden)]
+pub use crate::middle::wasm_adapter::frame::{FrameSlot, FrameSpan};
 
 /// Canonical frame layout for one function.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

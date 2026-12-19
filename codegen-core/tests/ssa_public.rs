@@ -1,7 +1,9 @@
+use codegen_core::middle::frame::{FrameSlot, FrameSpan};
+use codegen_core::middle::ssa_ir::SsaOperand;
 use codegen_core::middle::ssa_ir::{
-    validate_program, SsaBinding, SsaBuilder, SsaEdge, SsaTerminator, SsaType,
+    validate_program, SsaBinding, SsaBuilder, SsaCallArgs, SsaCallOp, SsaCallOperandLoc, SsaEdge,
+    SsaInst, SsaTerminator, SsaType,
 };
-use codegen_core::middle::ssa_ir::{SsaInst, SsaOperand};
 use codegen_core::sir::primitive_op::PrimitiveOpKind;
 
 #[test]
@@ -72,4 +74,52 @@ fn verifier_rejects_edge_arity_with_block_edge_context() {
     let error = b.finish().unwrap_err();
     assert!(error.to_string().contains("block"));
     assert!(error.to_string().contains("edge"));
+}
+
+#[test]
+fn public_builder_accepts_direct_indirect_and_ref_call_shapes() {
+    let mut b = SsaBuilder::new();
+    let (entry, _) = b.create_block(&[]);
+    b.switch_to(entry).unwrap();
+    let args = SsaCallArgs {
+        frame_base: FrameSlot(0),
+        total_params: 0,
+        param_types: vec![],
+        stack_prefix_count: 0,
+        live_suffix: vec![],
+    };
+    let direct = b
+        .add_call(SsaCallOp::CallDirect {
+            callee: 0,
+            args: args.clone(),
+            results: FrameSpan::new(FrameSlot(0), 0),
+            result_types: vec![],
+        })
+        .unwrap();
+    b.append_inst(SsaInst::call(direct)).unwrap();
+    let indirect = b
+        .add_call(SsaCallOp::CallIndirect {
+            type_idx: 0,
+            table_idx: 0,
+            index: SsaCallOperandLoc::Stack { slot: FrameSlot(0) },
+            index64: false,
+            args: args.clone(),
+            results: FrameSpan::new(FrameSlot(0), 0),
+            result_types: vec![],
+        })
+        .unwrap();
+    b.append_inst(SsaInst::call(indirect)).unwrap();
+    let call_ref = b
+        .add_call(SsaCallOp::CallRef {
+            type_idx: 0,
+            callee_ref: SsaCallOperandLoc::Stack { slot: FrameSlot(0) },
+            args,
+            results: FrameSpan::new(FrameSlot(0), 0),
+            result_types: vec![],
+        })
+        .unwrap();
+    b.append_inst(SsaInst::call(call_ref)).unwrap();
+    b.set_terminator(SsaTerminator::Return { results: None })
+        .unwrap();
+    validate_program(&b.finish().unwrap()).unwrap();
 }
