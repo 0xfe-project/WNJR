@@ -146,3 +146,20 @@ fn public_builder_accepts_wasm_bounded_memory_load_shape() {
         .unwrap();
     validate_program(&b.finish().unwrap()).unwrap();
 }
+
+#[test]
+fn verifier_rejects_edge_type_mismatch() {
+    let mut b = SsaBuilder::new();
+    let (entry, values) = b.create_block(&[SsaType::I64]);
+    let (target, params) = b.create_block(&[SsaType::I32]);
+    b.switch_to(entry).unwrap();
+    b.set_terminator(SsaTerminator::Goto(SsaBuilder::edge(
+        target, &values, &params,
+    )))
+    .unwrap();
+    b.switch_to(target).unwrap();
+    b.set_terminator(SsaTerminator::Return { results: None })
+        .unwrap();
+    let err = b.finish().unwrap_err().to_string();
+    assert!(err.contains("edge"));
+}
