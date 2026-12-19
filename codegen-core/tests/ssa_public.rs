@@ -1,8 +1,7 @@
 use codegen_core::middle::frame::{FrameSlot, FrameSpan};
-use codegen_core::middle::ssa_ir::SsaOperand;
 use codegen_core::middle::ssa_ir::{
     validate_program, SsaBinding, SsaBuilder, SsaCallArgs, SsaCallOp, SsaCallOperandLoc, SsaEdge,
-    SsaInst, SsaTerminator, SsaType,
+    SsaInst, SsaOperand, SsaTerminator, SsaType,
 };
 use codegen_core::sir::primitive_op::PrimitiveOpKind;
 
@@ -119,6 +118,30 @@ fn public_builder_accepts_direct_indirect_and_ref_call_shapes() {
         })
         .unwrap();
     b.append_inst(SsaInst::call(call_ref)).unwrap();
+    b.set_terminator(SsaTerminator::Return { results: None })
+        .unwrap();
+    validate_program(&b.finish().unwrap()).unwrap();
+}
+
+#[test]
+fn public_builder_accepts_wasm_bounded_memory_load_shape() {
+    let mut b = SsaBuilder::new();
+    let (entry, params) = b.create_block(&[SsaType::I32]);
+    b.switch_to(entry).unwrap();
+    let loaded = b.value(SsaType::I32);
+    let op = b
+        .add_primitive(PrimitiveOpKind::I32Load {
+            offset: 4,
+            memidx: 0,
+        })
+        .unwrap();
+    b.append_inst(SsaInst::primitive(
+        op,
+        loaded,
+        [SsaOperand::value(params[0]), SsaOperand::NONE],
+        0,
+    ))
+    .unwrap();
     b.set_terminator(SsaTerminator::Return { results: None })
         .unwrap();
     validate_program(&b.finish().unwrap()).unwrap();

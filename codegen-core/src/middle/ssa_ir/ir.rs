@@ -87,8 +87,8 @@ impl SsaOperand {
     const CONST_TAG: u32 = 0x8000_0000;
     const INDEX_MASK: u32 = 0x7FFF_FFFF;
 
-    /// Sentinel for "no operand" (unused arg slot).
-    pub(crate) const NONE: Self = Self(u32::MAX);
+    /// Sentinel for an unused operand slot.
+    pub const NONE: Self = Self(u32::MAX);
 
     #[inline]
     pub fn value(v: SsaValue) -> Self {
