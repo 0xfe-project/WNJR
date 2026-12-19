@@ -84,8 +84,6 @@ pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
         }
     }
 
-    validate_value_dominance(program)?;
-
     for (index, block) in program.blocks.iter().enumerate() {
         validate_block_id(block, index).map_err(|e| located(e, index, "block"))?;
         validate_params(&block.params).map_err(|e| located(e, index, "params"))?;
@@ -151,6 +149,7 @@ pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
         }
     }
 
+    validate_value_dominance(program)?;
     if !program.value_types.is_empty() {
         validate_value_type_coverage(program)?;
         validate_cached_cell_slot_types(program)?;
@@ -192,37 +191,47 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
             _ => {}
         }
     }
-    let all = collections::vec![true; n];
-    let mut dom = collections::vec![all; n];
-    dom[program.entry.as_usize()] = {
-        let mut x = collections::vec![false; n];
-        x[program.entry.as_usize()] = true;
-        x
-    };
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for b in 0..n {
-            if b == program.entry.as_usize() {
-                continue;
-            }
-            let mut next = collections::vec![true; n];
-            if preds[b].is_empty() {
-                next.fill(false);
-            } else {
-                for &p in &preds[b] {
-                    for i in 0..n {
-                        next[i] &= dom[p][i];
-                    }
-                }
-            }
-            next[b] = true;
-            if next != dom[b] {
-                dom[b] = next;
-                changed = true;
+    let entry = program.entry.as_usize();
+    let mut reachable = collections::vec![false; n];
+    let mut successors = collections::vec![collections::Vec::<usize>::new(); n];
+    for (to, incoming) in preds.iter().enumerate() {
+        for &from in incoming {
+            successors[from].push(to);
+        }
+    }
+    let mut work = collections::vec![entry];
+    reachable[entry] = true;
+    while let Some(from) = work.pop() {
+        for &to in &successors[from] {
+            if !reachable[to] {
+                reachable[to] = true;
+                work.push(to);
             }
         }
     }
+    drop(successors);
+    let mut visited = collections::vec![false; n];
+    let mut dominates = |definition: usize, use_block: usize| {
+        if !reachable[use_block] || !reachable[definition] {
+            return false;
+        }
+        visited.fill(false);
+        work.clear();
+        visited[use_block] = true;
+        work.push(use_block);
+        while let Some(current) = work.pop() {
+            if current == entry {
+                return false;
+            }
+            for &previous in &preds[current] {
+                if previous != definition && reachable[previous] && !visited[previous] {
+                    visited[previous] = true;
+                    work.push(previous);
+                }
+            }
+        }
+        true
+    };
     let mut defs = collections::vec![None; program.value_types.len()];
     for (b, block) in program.blocks.iter().enumerate() {
         for &v in &block.params {
@@ -245,7 +254,7 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
             }
         }
     }
-    let check = |v: SsaValue, b: usize, i: usize| -> Result<(), WasmError> {
+    let mut check = |v: SsaValue, b: usize, i: usize| -> Result<(), WasmError> {
         let Some(Some((db, di))) = defs.get(v.0 as usize) else {
             return Err(WasmError::internal("SSA-IR use has no definition"));
         };
@@ -255,7 +264,7 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
                     "SSA-IR value is used before its definition",
                 ));
             }
-        } else if !dom[b][*db] {
+        } else if !dominates(*db, b) {
             return Err(WasmError::internal(
                 "SSA-IR value is used outside its dominator region",
             ));
@@ -336,17 +345,6 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
                     }
                 }
                 SsaInstView::Call(call) => {
-                    let check_loc = |loc: &super::ir::SsaCallOperandLoc| -> Result<(), WasmError> {
-                        if let super::ir::SsaCallOperandLoc::Live { value, ty, .. } = loc {
-                            check(*value, b, i)?;
-                            if program.value_types.get(value.0 as usize) != Some(ty) {
-                                return Err(WasmError::internal(
-                                    "SSA-IR call operand type mismatch",
-                                ));
-                            }
-                        }
-                        Ok(())
-                    };
                     let args = match call {
                         super::ir::SsaCallOp::CallDirect { args, .. }
                         | super::ir::SsaCallOp::CallIndirect { args, .. }
@@ -389,6 +387,18 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
                             return Err(WasmError::internal("SSA-IR call argument type mismatch"));
                         }
                     }
+                    let mut check_loc =
+                        |loc: &super::ir::SsaCallOperandLoc| -> Result<(), WasmError> {
+                            if let super::ir::SsaCallOperandLoc::Live { value, ty, .. } = loc {
+                                check(*value, b, i)?;
+                                if program.value_types.get(value.0 as usize) != Some(ty) {
+                                    return Err(WasmError::internal(
+                                        "SSA-IR call operand type mismatch",
+                                    ));
+                                }
+                            }
+                            Ok(())
+                        };
                     match call {
                         super::ir::SsaCallOp::CallIndirect { index, .. } => check_loc(index)?,
                         super::ir::SsaCallOp::CallRef { callee_ref, .. } => check_loc(callee_ref)?,
