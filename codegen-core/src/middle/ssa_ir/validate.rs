@@ -12,7 +12,7 @@ use super::ir::{
 };
 
 pub fn validate_program(program: &Program) -> Result<(), WasmError> {
-    validate_with_adapter(program, |_| {
+    validate_impl(program, true, |_| {
         Err(WasmError::invalid(
             "SSA block instruction requires an adapter",
         ))
@@ -21,6 +21,14 @@ pub fn validate_program(program: &Program) -> Result<(), WasmError> {
 
 pub(crate) fn validate_with_adapter(
     program: &Program,
+    adapter_input: impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
+) -> Result<(), WasmError> {
+    validate_impl(program, false, adapter_input)
+}
+
+fn validate_impl(
+    program: &Program,
+    strict: bool,
     adapter_input: impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
 ) -> Result<(), WasmError> {
     for (block_index, block) in program.blocks.iter().enumerate() {
@@ -182,8 +190,8 @@ pub(crate) fn validate_with_adapter(
         }
     }
 
-    validate_value_dominance(program, &adapter_input)?;
-    if !program.value_types.is_empty() {
+    if strict || !program.value_types.is_empty() {
+        validate_value_dominance(program, &adapter_input)?;
         validate_value_type_coverage(program)?;
     }
 
@@ -194,9 +202,6 @@ fn validate_value_dominance(
     program: &Program,
     adapter_input: &impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
 ) -> Result<(), WasmError> {
-    if program.value_types.is_empty() {
-        return Ok(());
-    }
     let n = program.blocks.len();
     if n == 0 {
         return Ok(());
