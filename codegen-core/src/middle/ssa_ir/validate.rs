@@ -391,11 +391,28 @@ fn validate_value_dominance(
                             | super::ir::SsaCallOp::CallIndirect { args, .. }
                             | super::ir::SsaCallOp::CallRef { args, .. } => args,
                         };
-                        let result_types = match call {
-                            super::ir::SsaCallOp::CallDirect { result_types, .. }
-                            | super::ir::SsaCallOp::CallIndirect { result_types, .. }
-                            | super::ir::SsaCallOp::CallRef { result_types, .. } => result_types,
+                        let (results, result_types) = match call {
+                            super::ir::SsaCallOp::CallDirect {
+                                results,
+                                result_types,
+                                ..
+                            }
+                            | super::ir::SsaCallOp::CallIndirect {
+                                results,
+                                result_types,
+                                ..
+                            }
+                            | super::ir::SsaCallOp::CallRef {
+                                results,
+                                result_types,
+                                ..
+                            } => (results, result_types),
                         };
+                        if usize::from(results.count) != result_types.len() {
+                            return Err(WasmError::invalid(
+                                "SSA call result span does not match signature",
+                            ));
+                        }
                         let total = usize::from(args.total_params);
                         let prefix = usize::from(args.stack_prefix_count);
                         if args.param_types.len() != total
