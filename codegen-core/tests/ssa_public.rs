@@ -349,3 +349,86 @@ fn verifier_rejects_out_of_range_br_table_target() {
     let err = b.finish().unwrap_err().to_string();
     assert!(err.contains("block") || err.contains("edge"));
 }
+
+fn check_bad_call(kind: usize, issue: usize, expected: &str) {
+    let mut b = SsaBuilder::new();
+    let (_, params) = b.create_block(&[SsaType::I32]);
+    let result = b.value(if issue == 2 {
+        SsaType::F32
+    } else {
+        SsaType::I32
+    });
+    let args = SsaCallArgs {
+        frame_base: FrameSlot(0),
+        total_params: 1,
+        stack_prefix_count: 0,
+        param_types: vec![if issue == 1 {
+            SsaType::F32
+        } else {
+            SsaType::I32
+        }],
+        live_suffix: if issue == 0 {
+            vec![]
+        } else {
+            vec![codegen_core::middle::ssa_ir::SsaCallLiveArg {
+                param_index: 0,
+                value: params[0],
+                ty: SsaType::I32,
+                frame_slot: FrameSlot(0),
+            }]
+        },
+    };
+    let results = FrameSpan::new(FrameSlot(0), 1);
+    let result_types = vec![SsaType::I32];
+    let slot = SsaCallOperandLoc::Stack { slot: FrameSlot(1) };
+    let call = match kind {
+        0 => SsaCallOp::CallDirect {
+            callee: 0,
+            args,
+            results,
+            result_types,
+        },
+        1 => SsaCallOp::CallIndirect {
+            type_idx: 0,
+            table_idx: 0,
+            index: slot,
+            index64: false,
+            args,
+            results,
+            result_types,
+        },
+        _ => SsaCallOp::CallRef {
+            type_idx: 0,
+            callee_ref: slot,
+            args,
+            results,
+            result_types,
+        },
+    };
+    let id = b.add_call(call).unwrap();
+    b.append_inst(SsaInst::call_result(id, result)).unwrap();
+    b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
+    let error = b.finish().unwrap_err().to_string();
+    assert!(error.contains(expected), "{error}");
+}
+
+#[test]
+fn verifier_rejects_call_argument_counts() {
+    for kind in 0..3 {
+        check_bad_call(kind, 0, "block instruction call argument count");
+    }
+}
+
+#[test]
+fn verifier_rejects_call_argument_types() {
+    for kind in 0..3 {
+        check_bad_call(kind, 1, "block instruction call argument signature");
+    }
+}
+
+#[test]
+fn verifier_rejects_call_result_types() {
+    for kind in 0..3 {
+        check_bad_call(kind, 2, "block instruction call result type");
+    }
+}

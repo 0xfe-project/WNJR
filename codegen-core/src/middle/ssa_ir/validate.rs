@@ -298,7 +298,38 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
                         | super::ir::SsaCallOp::CallIndirect { args, .. }
                         | super::ir::SsaCallOp::CallRef { args, .. } => args,
                     };
-                    for arg in &args.live_suffix {
+                    let result_types = match call {
+                        super::ir::SsaCallOp::CallDirect { result_types, .. }
+                        | super::ir::SsaCallOp::CallIndirect { result_types, .. }
+                        | super::ir::SsaCallOp::CallRef { result_types, .. } => result_types,
+                    };
+                    let total = usize::from(args.total_params);
+                    let prefix = usize::from(args.stack_prefix_count);
+                    if args.param_types.len() != total || prefix + args.live_suffix.len() != total {
+                        return Err(WasmError::invalid(
+                            "SSA block instruction call argument count mismatch",
+                        ));
+                    }
+                    let result = block.ops[i].result;
+                    if result.is_some()
+                        && (result_types.len() != 1
+                            || !program
+                                .value_types
+                                .get(result.0 as usize)
+                                .is_some_and(|ty| result_types[0].is_compatible_with(ty)))
+                    {
+                        return Err(WasmError::invalid(
+                            "SSA block instruction call result type mismatch",
+                        ));
+                    }
+                    for (index, arg) in (prefix..).zip(&args.live_suffix) {
+                        if usize::from(arg.param_index) != index
+                            || !arg.ty.is_compatible_with(&args.param_types[index])
+                        {
+                            return Err(WasmError::invalid(
+                                "SSA block instruction call argument signature mismatch",
+                            ));
+                        }
                         check(arg.value, b, i)?;
                         if program.value_types.get(arg.value.0 as usize) != Some(&arg.ty) {
                             return Err(WasmError::internal("SSA-IR call argument type mismatch"));
