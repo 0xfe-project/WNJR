@@ -432,3 +432,62 @@ fn verifier_rejects_call_result_types() {
         check_bad_call(kind, 2, "block instruction call result type");
     }
 }
+
+fn reject_bad_primitive(
+    kind: PrimitiveOpKind,
+    input: SsaType,
+    output: SsaType,
+    binary: bool,
+    expected: &str,
+) {
+    let mut b = SsaBuilder::new();
+    let (_, params) = b.create_block(&[input]);
+    let op = b.add_primitive(kind).unwrap();
+    let result = b.value(output);
+    let input = SsaOperand::value(params[0]);
+    let rhs = if binary { input } else { SsaOperand::NONE };
+    b.append_inst(SsaInst::primitive(op, result, [input, rhs], 0))
+        .unwrap();
+    b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
+    let error = b.finish().unwrap_err().to_string();
+    assert!(error.contains(expected), "{error}");
+}
+
+#[test]
+fn verifier_rejects_integer_instruction_operand_type() {
+    reject_bad_primitive(
+        PrimitiveOpKind::I32Add,
+        SsaType::F32,
+        SsaType::I32,
+        true,
+        "block instruction integer operand",
+    );
+}
+
+#[test]
+fn verifier_rejects_integer_instruction_result_type() {
+    reject_bad_primitive(
+        PrimitiveOpKind::I32Add,
+        SsaType::I32,
+        SsaType::F32,
+        true,
+        "block instruction integer result",
+    );
+}
+
+#[test]
+fn verifier_rejects_native_pointer_as_wasm_address() {
+    reject_bad_primitive(
+        PrimitiveOpKind::I32Load {
+            offset: 0,
+            memidx: 0,
+        },
+        SsaType::Ptr {
+            address_space: codegen_core::middle::ssa_ir::core::AddressSpace::Native,
+            bits: 64,
+        },
+        SsaType::I32,
+        false,
+        "block instruction Wasm memory address",
+    );
+}

@@ -265,7 +265,46 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
     for (b, block) in program.blocks.iter().enumerate() {
         for (i, _) in block.ops.iter().enumerate() {
             match block.view(i, program) {
-                SsaInstView::Value { args, .. } => {
+                SsaInstView::Value { op, result, args } => {
+                    use crate::sir::primitive_op::PrimitiveOpKind as P;
+                    match op {
+                        P::I32Add | P::I32Sub | P::I32Mul | P::I64Add | P::I64Sub | P::I64Mul => {
+                            let ty = if matches!(op, P::I32Add | P::I32Sub | P::I32Mul) {
+                                Type::I32
+                            } else {
+                                Type::I64
+                            };
+                            if program.value_types.get(result.0 as usize) != Some(&ty) {
+                                return Err(WasmError::invalid(
+                                    "SSA block instruction integer result type mismatch",
+                                ));
+                            }
+                            if args.iter().any(|arg| {
+                                arg.as_value().is_some_and(|value| {
+                                    program.value_types.get(value.0 as usize) != Some(&ty)
+                                })
+                            }) {
+                                return Err(WasmError::invalid(
+                                    "SSA block instruction integer operand type mismatch",
+                                ));
+                            }
+                        }
+                        P::I32Load { .. } | P::I32Store { .. } => {
+                            // The Wasm address is an integer offset; native pointers are not offsets.
+                            if let Some(address) = args.iter().next().and_then(|arg| arg.as_value())
+                            {
+                                if !matches!(
+                                    program.value_types.get(address.0 as usize),
+                                    Some(Type::I32 | Type::I64)
+                                ) {
+                                    return Err(WasmError::invalid(
+                                        "SSA block instruction Wasm memory address type mismatch",
+                                    ));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
                     for a in args.iter() {
                         if let Some(v) = a.as_value() {
                             check(v, b, i)?;
