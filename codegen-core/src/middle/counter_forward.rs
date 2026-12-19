@@ -462,7 +462,11 @@ fn window_admissible(
             continue;
         };
         let kind = &program.primitive_pool[pool_idx as usize];
-        if !primitive_writes_memory(kind) {
+        let effect = crate::middle::ssa_ir::core::Effect::for_primitive(kind);
+        if effect.atomic.is_some() || effect.may_call {
+            return None;
+        }
+        if !effect.writes_memory && !primitive_writes_memory(kind) {
             continue;
         }
         // Constant-addressed store from the same root: admissible iff the
