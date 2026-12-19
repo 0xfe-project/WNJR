@@ -285,7 +285,4 @@ mod tests {
         }
         .in_bounds());
     }
-
-    #[test]
-    fn float_semantics_are_explicit() {}
 }

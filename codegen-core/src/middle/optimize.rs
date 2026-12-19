@@ -1343,6 +1343,39 @@ mod tests {
     }
 
     #[test]
+    fn folds_float_min_with_nan_and_negative_zero() {
+        use crate::middle::ssa_ir::{SsaBuilder, SsaScalarResultLoc, SsaType};
+        for (lhs, rhs, expected) in [
+            (0u32, 0x8000_0000, 0x8000_0000),
+            (0x7fc0_0031, 1.0f32.to_bits(), 0x7fc0_0000),
+        ] {
+            let mut b = SsaBuilder::new();
+            b.create_block(&[]);
+            b.set_result_types(collections::vec![SsaType::F32]);
+            let lhs = b.constant(lhs.into());
+            let rhs = b.constant(rhs.into());
+            let op = b.add_primitive(PrimitiveOpKind::F32Min).unwrap();
+            let result = b.value(SsaType::F32);
+            b.append_inst(SsaInst::primitive(op, result, [lhs, rhs], 0))
+                .unwrap();
+            b.set_terminator(SsaTerminator::ReturnScalar {
+                result: SsaScalarResultLoc::Live {
+                    value: result,
+                    ty: SsaType::F32,
+                    slot: FrameSlot(0),
+                },
+                results: FrameSpan::new(FrameSlot(0), 1),
+            })
+            .unwrap();
+            let mut program = b.finish().unwrap();
+            super::optimize_program(&mut program, crate::OptimizationLevel::O2);
+            assert!(
+                matches!(program.primitive_pool[program.blocks[0].ops[0].op.as_primitive_idx().unwrap() as usize], PrimitiveOpKind::F32Const { value } if value == expected)
+            );
+        }
+    }
+
+    #[test]
     fn folds_only_known_branches_at_enabled_levels() {
         for (enabled, bits, expected) in [
             (false, Some(1), None),
