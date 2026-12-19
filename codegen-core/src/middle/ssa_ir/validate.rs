@@ -103,13 +103,46 @@ pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
                 validate_edge(program, else_edge).map_err(|e| located(e, index, "else edge"))?;
             }
             SsaTerminator::BrTable { entries, .. } => {
+                if entries.is_empty() {
+                    return Err(WasmError::invalid("SSA block br_table has no default edge"));
+                }
                 for edge in entries {
-                    validate_edge(program, edge)?;
+                    validate_edge(program, edge).map_err(|e| located(e, index, "edge"))?;
                 }
             }
-            SsaTerminator::Return { .. }
-            | SsaTerminator::ReturnScalar { .. }
-            | SsaTerminator::TailCallDirect { .. }
+            SsaTerminator::Return { results } => {
+                // Legacy prepared functions can carry only a frame result span.
+                if !program.result_types.is_empty()
+                    && results.map_or(0, |span| usize::from(span.count))
+                        != program.result_types.len()
+                {
+                    return Err(WasmError::invalid("SSA block return result count mismatch"));
+                }
+            }
+            SsaTerminator::ReturnScalar { result, results } => {
+                let ty = match result {
+                    SsaScalarResultLoc::Live { value, ty, .. } => {
+                        if !program
+                            .value_types
+                            .get(value.0 as usize)
+                            .is_some_and(|actual| actual.is_compatible_with(ty))
+                        {
+                            return Err(WasmError::invalid(
+                                "SSA block return operand type mismatch",
+                            ));
+                        }
+                        ty
+                    }
+                    SsaScalarResultLoc::Stack { ty, .. } => ty,
+                };
+                if results.count != 1
+                    || program.result_types.len() != 1
+                    || !ty.is_compatible_with(&program.result_types[0])
+                {
+                    return Err(WasmError::invalid("SSA block return result type mismatch"));
+                }
+            }
+            SsaTerminator::TailCallDirect { .. }
             | SsaTerminator::TailCallIndirect { .. }
             | SsaTerminator::TailCallRef { .. }
             | SsaTerminator::TrapUnreachable

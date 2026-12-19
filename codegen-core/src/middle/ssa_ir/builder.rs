@@ -228,7 +228,18 @@ impl SsaBuilder {
     /// Validate and finish the program.
     pub fn finish(mut self) -> Result<super::ir::SsaProgram, crate::error::WasmError> {
         if self.unterminated.iter().any(|&missing| missing) {
-            return Err(WasmError::invalid("SSA builder block is missing its terminator"));
+            return Err(WasmError::invalid(
+                "SSA builder block is missing its terminator",
+            ));
+        }
+        for block in &self.program.blocks {
+            if let super::ir::SsaTerminator::Return { results } = block.terminator {
+                if results.map_or(0, |span| usize::from(span.count))
+                    != self.program.result_types.len()
+                {
+                    return Err(WasmError::invalid("SSA block return result count mismatch"));
+                }
+            }
         }
         self.program.primitive_pool = self.primitive_pool;
         self.program.call_ops = self.call_ops;

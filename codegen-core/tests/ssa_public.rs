@@ -235,6 +235,40 @@ fn public_builder_accepts_wasm_bounded_memory_load_shape() {
 }
 
 #[test]
+fn verifier_rejects_wrong_scalar_return_type() {
+    let mut b = SsaBuilder::new();
+    let (_, params) = b.create_block(&[SsaType::I32]);
+    b.set_result_types(vec![SsaType::F32]);
+    b.set_terminator(SsaTerminator::ReturnScalar {
+        result: codegen_core::middle::ssa_ir::SsaScalarResultLoc::Live {
+            value: params[0],
+            ty: SsaType::I32,
+            slot: FrameSlot(0),
+        },
+        results: FrameSpan::new(FrameSlot(0), 1),
+    })
+    .unwrap();
+    let error = b.finish().unwrap_err().to_string();
+    assert!(error.contains("block return result type"), "{error}");
+}
+
+#[test]
+fn verifier_rejects_empty_br_table() {
+    let mut b = SsaBuilder::new();
+    let (_, params) = b.create_block(&[SsaType::I32]);
+    b.set_terminator(SsaTerminator::BrTable {
+        index: params[0],
+        entries: vec![],
+    })
+    .unwrap();
+    let error = b.finish().unwrap_err().to_string();
+    assert!(
+        error.contains("block br_table has no default edge"),
+        "{error}"
+    );
+}
+
+#[test]
 fn builder_rejects_missing_block_terminator() {
     let mut b = SsaBuilder::new();
     b.create_block(&[]);
