@@ -6,7 +6,7 @@ use crate::collections;
 use crate::value_type::RefType;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Type {
+pub enum Type {
     I1,
     I8,
     I16,
@@ -23,14 +23,14 @@ pub(crate) enum Type {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum AddressSpace {
+pub enum AddressSpace {
     Generic,
     Native,
     WasmMemory(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum AtomicOrder {
+pub enum AtomicOrder {
     Relaxed,
     Acquire,
     Release,
@@ -40,7 +40,7 @@ pub(crate) enum AtomicOrder {
 
 /// Explicit memory/call behavior consumed by legality checks in later passes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct Effect {
+pub struct Effect {
     pub reads_memory: bool,
     pub writes_memory: bool,
     pub may_trap: bool,
@@ -228,10 +228,7 @@ mod tests {
 
     #[test]
     fn native_and_bounded_wasm_pointers_share_one_type() {
-        assert_eq!(
-            Type::I32,
-            Type::I32
-        );
+        assert_eq!(Type::I32, Type::I32);
         assert_ne!(
             Type::Ptr {
                 address_space: AddressSpace::Native,

@@ -1,8 +1,13 @@
 //! SSA-IR contract definitions.
 
-pub(crate) mod core;
-pub(crate) mod builder;
+pub mod builder;
+pub mod core;
 
-pub(crate) mod ir;
-pub(crate) mod target;
-pub(crate) mod validate;
+pub mod ir;
+pub mod target;
+pub mod validate;
+
+pub use builder::SsaBuilder;
+pub use core::Type as SsaType;
+pub use ir::{SsaBlock, SsaEdge, SsaInst, SsaProgram, SsaTerminator, SsaValue};
+pub use validate::validate_program;

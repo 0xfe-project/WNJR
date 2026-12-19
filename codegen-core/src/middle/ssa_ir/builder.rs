@@ -1,11 +1,11 @@
 //! Frontend-neutral SSA construction pool.
 
-use core::hash::{Hash, Hasher};
+use super::ir::SsaCallOp;
+use super::ir::SsaOp;
 use crate::collections;
 use crate::error::WasmError;
 use crate::sir::primitive_op::PrimitiveOpKind;
-use super::ir::SsaOp;
-use super::ir::SsaCallOp;
+use core::hash::{Hash, Hasher};
 
 /// Scratch accumulator for the program-level pools during rewrite.
 ///
@@ -14,8 +14,11 @@ use super::ir::SsaCallOp;
 /// goes. This builder holds those pools and is flushed into the final
 /// `SsaProgram`. The `const_pool` is not maintained here because no rewrite
 /// pass emits `SsaOperand::Const` — that happens later in `optimize`.
-#[derive(Debug, Default)]
-pub(crate) struct SsaBuilder {
+#[derive(Debug)]
+pub struct SsaBuilder {
+    program: super::ir::SsaProgram,
+    current_block: Option<usize>,
+    next_value: u32,
     pub(crate) primitive_pool: collections::Vec<PrimitiveOpKind>,
     /// Open-addressed lookup side table. The pool itself remains in insertion
     /// order because `SsaOp` encodes its indices directly.
@@ -80,7 +83,139 @@ fn primitive_hash(kind: &PrimitiveOpKind) -> u64 {
     hasher.finish()
 }
 
+impl Default for SsaBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SsaBuilder {
+    /// Create an empty frontend-neutral SSA program builder.
+    pub fn new() -> Self {
+        Self {
+            program: super::ir::SsaProgram::default(),
+            current_block: None,
+            next_value: 0,
+            primitive_pool: collections::Vec::new(),
+            primitive_index: collections::Vec::new(),
+            call_ops: collections::Vec::new(),
+        }
+    }
+
+    /// Set the function result types before constructing blocks.
+    pub fn set_result_types(&mut self, types: collections::Vec<super::core::Type>) {
+        self.program.result_types = types;
+    }
+
+    /// Allocate a fresh typed SSA value id.
+    pub fn value(&mut self, ty: super::core::Type) -> super::ir::SsaValue {
+        let value = super::ir::SsaValue(self.next_value);
+        self.next_value = self
+            .next_value
+            .checked_add(1)
+            .expect("SSA value id overflow");
+        self.program.value_types.push(ty);
+        self.program.value_sink_cell.push(None);
+        value
+    }
+
+    /// Create a basic block with typed block parameters and make it current.
+    pub fn create_block(
+        &mut self,
+        params: &[super::core::Type],
+    ) -> (
+        super::target::SsaTarget,
+        collections::Vec<super::ir::SsaValue>,
+    ) {
+        let id = super::target::SsaTarget(self.program.blocks.len() as u32);
+        let values = params
+            .iter()
+            .copied()
+            .map(|ty| self.value(ty))
+            .collect::<collections::Vec<_>>();
+        self.program.blocks.push(super::ir::SsaBlock {
+            id,
+            params: values.clone(),
+            ops: collections::Vec::new(),
+            extra_args: collections::Vec::new(),
+            terminator: super::ir::SsaTerminator::TrapUnreachable,
+        });
+        self.program
+            .block_entry_cached_cells
+            .push(collections::Vec::new());
+        self.program
+            .block_entry_cache_requirements
+            .push(collections::Vec::new());
+        if self.current_block.is_none() {
+            self.program.entry = id;
+        }
+        self.current_block = Some(id.as_usize());
+        (id, values)
+    }
+
+    /// Select a block for subsequent instruction insertion.
+    pub fn switch_to(
+        &mut self,
+        block: super::target::SsaTarget,
+    ) -> Result<(), crate::error::WasmError> {
+        if block.as_usize() >= self.program.blocks.len() {
+            return Err(crate::error::WasmError::invalid(
+                "SSA builder block target out of range",
+            ));
+        }
+        self.current_block = Some(block.as_usize());
+        Ok(())
+    }
+
+    /// Append an instruction to the current block.
+    pub fn append_inst(&mut self, inst: super::ir::SsaInst) -> Result<(), crate::error::WasmError> {
+        let block = self
+            .current_block
+            .ok_or_else(|| crate::error::WasmError::invalid("SSA builder has no current block"))?;
+        self.program.blocks[block].ops.push(inst);
+        Ok(())
+    }
+
+    /// Add a call operation and return its instruction-pool index.
+    pub fn add_call(&mut self, call: super::ir::SsaCallOp) -> Result<u32, crate::error::WasmError> {
+        self.push_call_op(call)
+    }
+
+    /// Set the current block's terminator.
+    pub fn set_terminator(
+        &mut self,
+        terminator: super::ir::SsaTerminator,
+    ) -> Result<(), crate::error::WasmError> {
+        let block = self
+            .current_block
+            .ok_or_else(|| crate::error::WasmError::invalid("SSA builder has no current block"))?;
+        self.program.blocks[block].terminator = terminator;
+        Ok(())
+    }
+
+    /// Build an edge by mapping successor parameters to predecessor values.
+    pub fn edge(
+        target: super::target::SsaTarget,
+        values: &[super::ir::SsaValue],
+        params: &[super::ir::SsaValue],
+    ) -> super::ir::SsaEdge {
+        super::ir::SsaEdge {
+            target,
+            bindings: values
+                .iter()
+                .zip(params)
+                .map(|(&value, &param)| super::ir::SsaBinding { param, value })
+                .collect(),
+        }
+    }
+
+    /// Validate and finish the program.
+    pub fn finish(mut self) -> Result<super::ir::SsaProgram, crate::error::WasmError> {
+        self.program.primitive_pool = self.primitive_pool;
+        self.program.call_ops = self.call_ops;
+        super::validate::validate_program(&self.program)?;
+        Ok(self.program)
+    }
     pub(crate) fn intern_primitive(&mut self, kind: &PrimitiveOpKind) -> Result<u32, WasmError> {
         let hash = primitive_hash(kind);
         if let Some(pool_idx) = self.find_primitive(kind, hash) {
@@ -130,7 +265,7 @@ impl SsaBuilder {
         self.primitive_index = new_index;
     }
 
-    pub(crate) fn push_call_op(&mut self, call: SsaCallOp) -> Result<u32, WasmError> {
+    pub fn push_call_op(&mut self, call: SsaCallOp) -> Result<u32, WasmError> {
         if self.call_ops.len() > u16::MAX as usize {
             return Err(WasmError::internal(
                 "SSA-IR call_ops overflow: function has more calls than fit in SsaInst.meta (u16)",

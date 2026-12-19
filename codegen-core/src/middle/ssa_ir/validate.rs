@@ -13,7 +13,7 @@ use super::ir::{
     SsaBinding, SsaBlock, SsaEdge, SsaInstView, SsaOp, SsaScalarResultLoc, SsaTerminator, SsaValue,
 };
 
-pub(crate) fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
+pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
     if program.blocks.is_empty() {
         if program.entry.as_usize() != 0 {
             return Err(WasmError::internal(

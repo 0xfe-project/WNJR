@@ -43,7 +43,7 @@ use crate::sir::primitive_op::{self, PrimitiveOpKind};
 
 /// One SSA value in prepared SSA-IR. `SsaValue::NONE` is a sentinel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) struct SsaValue(pub u32);
+pub struct SsaValue(pub u32);
 
 impl SsaValue {
     /// Sentinel for "no value" (used for missing results or unused fields).
@@ -72,11 +72,11 @@ impl SsaValue {
 /// [`SsaOperand::decode`] / [`SsaOperand::as_value`] to read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(transparent)]
-pub(crate) struct SsaOperand(u32);
+pub struct SsaOperand(u32);
 
 /// Decoded view of [`SsaOperand`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DecodedOperand {
+pub enum DecodedOperand {
     None,
     Value(SsaValue),
     /// Index into `SsaProgram.const_pool`.
@@ -91,14 +91,14 @@ impl SsaOperand {
     pub(crate) const NONE: Self = Self(u32::MAX);
 
     #[inline]
-    pub(crate) fn value(v: SsaValue) -> Self {
+    pub fn value(v: SsaValue) -> Self {
         debug_assert!(v.0 < Self::CONST_TAG, "SsaValue out of range for operand");
         debug_assert!(!v.is_none(), "cannot pack NONE SsaValue as operand");
         Self(v.0)
     }
 
     #[inline]
-    pub(crate) fn const_idx(idx: u32) -> Self {
+    pub fn const_idx(idx: u32) -> Self {
         debug_assert!(
             idx < Self::CONST_TAG,
             "const pool index out of range for operand"
@@ -146,13 +146,13 @@ impl SsaOperand {
 /// `PRIMITIVE_BASE`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(transparent)]
-pub(crate) struct SsaOp(u16);
+pub struct SsaOp(u16);
 
 impl SsaOp {
-    pub(crate) const fn adapter(code: u16) -> Self {
+    pub const fn adapter(code: u16) -> Self {
         Self(code)
     }
-    pub(crate) const CALL: Self = Self(9);
+    pub const CALL: Self = Self(9);
 
     /// First opcode value used for primitive pool indices.
     pub(crate) const PRIMITIVE_BASE: u16 = 10;
@@ -169,7 +169,7 @@ impl SsaOp {
     /// `ProgramBuilder` / `SsaProgram::intern_primitive` returns an error
     /// rather than overflowing.
     #[inline]
-    pub(crate) fn primitive(pool_idx: u32) -> Self {
+    pub fn primitive(pool_idx: u32) -> Self {
         let code = Self::PRIMITIVE_BASE as u32 + pool_idx;
         debug_assert!(code <= u16::MAX as u32, "primitive op pool overflow");
         Self(code as u16)
@@ -198,7 +198,7 @@ impl SsaOp {
 ///
 /// Flat 16-byte layout. See the module doc for the opcode encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SsaInst {
+pub struct SsaInst {
     pub op: SsaOp,
     /// Secondary scalar: slot index for Fill/Spill/Local*, call-op index for
     /// Call index for `Call`, start index into `extra_args` for primitive ops
@@ -215,7 +215,7 @@ impl SsaInst {
     /// `call_idx <= u16::MAX` (the `meta` slot is u16); `ProgramBuilder` /
     /// `SsaProgram::push_call_op` returns an error before reaching this.
     #[inline]
-    pub(crate) fn call(call_idx: u32) -> Self {
+    pub fn call(call_idx: u32) -> Self {
         debug_assert!(
             call_idx <= u16::MAX as u32,
             "call_ops index exceeds SsaInst.meta (u16) capacity"
@@ -230,7 +230,7 @@ impl SsaInst {
 
     /// Build a Call instruction that defines one live scalar result.
     #[inline]
-    pub(crate) fn call_result(call_idx: u32, result: SsaValue) -> Self {
+    pub fn call_result(call_idx: u32, result: SsaValue) -> Self {
         debug_assert!(
             call_idx <= u16::MAX as u32,
             "call_ops index exceeds SsaInst.meta (u16) capacity"
@@ -249,7 +249,7 @@ impl SsaInst {
     /// two must already have been pushed into the enclosing
     /// `SsaBlock.extra_args`, and `extra_args_idx` must point at their start.
     #[inline]
-    pub(crate) fn primitive(
+    pub fn primitive(
         pool_idx: u32,
         result: SsaValue,
         args: [SsaOperand; 2],
@@ -294,7 +294,7 @@ nothing reads them."
     )
 )]
 
-pub(crate) enum SsaInstView<'a> {
+pub enum SsaInstView<'a> {
     Adapter,
     Call(&'a SsaCallOp),
     Value {
@@ -491,7 +491,7 @@ fn decode_view<'a>(inst: SsaInst, program: &'a SsaProgram, block: &'a SsaBlock) 
 /// minted per instance and must be resolved at run time, so nothing here is
 /// baked into generated code.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SsaCatch {
+pub struct SsaCatch {
     /// `None` for the `catch_all` / `catch_all_ref` forms.
     pub tag_idx: Option<u32>,
     /// Payload values the handler block expects, in front of its own params.
@@ -508,13 +508,13 @@ pub(crate) struct SsaCatch {
 
 /// One `try_table` region, as an SSA block sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SsaTryScope {
+pub struct SsaTryScope {
     pub catches: collections::Vec<SsaCatch>,
 }
 
 /// Full prepared SSA-IR program for one function.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SsaProgram {
+pub struct SsaProgram {
     pub entry: SsaTarget,
     pub blocks: collections::Vec<SsaBlock>,
     pub cell_types: collections::Vec<Type>,
@@ -771,7 +771,7 @@ mod entry_cache_requirement_tests {
 
 /// One SSA-IR basic block.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SsaBlock<I = SsaInst> {
+pub struct SsaBlock<I = SsaInst> {
     pub id: SsaTarget,
     pub params: collections::Vec<SsaValue>,
     pub ops: collections::Vec<I>,
@@ -802,14 +802,14 @@ impl SsaBlock {
 
 /// One explicit mapping from a predecessor live-out value to a successor block parameter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SsaBinding {
+pub struct SsaBinding {
     pub param: SsaValue,
     pub value: SsaValue,
 }
 
 /// One control-flow edge with explicit live-in bindings for the successor.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SsaEdge {
+pub struct SsaEdge {
     pub target: SsaTarget,
     pub bindings: collections::Vec<SsaBinding>,
 }
@@ -820,7 +820,7 @@ pub(crate) struct SsaEdge {
 /// shape that already exists at the call boundary: an older frame-published
 /// prefix plus a bounded live SSA suffix.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SsaCallArgs {
+pub struct SsaCallArgs {
     /// Caller-frame slot corresponding to callee local 0.
     pub frame_base: FrameSlot,
     /// Total formal parameter count consumed by this call.
@@ -845,7 +845,7 @@ impl SsaCallArgs {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SsaCallLiveArg {
+pub struct SsaCallLiveArg {
     pub param_index: u16,
     pub value: SsaValue,
     pub ty: Type,
@@ -853,7 +853,7 @@ pub(crate) struct SsaCallLiveArg {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SsaCallOperandLoc {
+pub enum SsaCallOperandLoc {
     Stack {
         slot: FrameSlot,
     },
@@ -871,7 +871,7 @@ pub(crate) enum SsaCallOperandLoc {
 /// return lane or publish it back to the canonical return frame slot when the
 /// backend keeps frame-based returns.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SsaScalarResultLoc {
+pub enum SsaScalarResultLoc {
     Stack {
         slot: FrameSlot,
         ty: Type,
@@ -885,7 +885,7 @@ pub(crate) enum SsaScalarResultLoc {
 
 /// Prepared call operations.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SsaCallOp {
+pub enum SsaCallOp {
     CallDirect {
         callee: u32,
         args: SsaCallArgs,
@@ -913,7 +913,7 @@ pub(crate) enum SsaCallOp {
 
 /// Explicit CFG terminator.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SsaTerminator {
+pub enum SsaTerminator {
     Goto(SsaEdge),
     Branch {
         cond: SsaValue,
