@@ -1,24 +1,18 @@
 //! Structural validation for prepared SSA-IR.
 
-#[cfg(any(debug_assertions, test))]
 use crate::collections;
 
-#[cfg(any(debug_assertions, test))]
 use tracked_alloc::collections::BTreeMap;
 
-#[cfg(any(debug_assertions, test))]
 use super::core::Type;
 use crate::error::WasmError;
-#[cfg(any(debug_assertions, test))]
 use crate::middle::frame::FrameSlot;
 
 use super::ir::SsaProgram;
-#[cfg(any(debug_assertions, test))]
 use super::ir::{
     SsaBinding, SsaBlock, SsaEdge, SsaInstView, SsaOp, SsaScalarResultLoc, SsaTerminator, SsaValue,
 };
 
-#[cfg(any(debug_assertions, test))]
 pub(crate) fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
     if program.blocks.is_empty() {
         if program.entry.as_usize() != 0 {
@@ -73,6 +67,8 @@ pub(crate) fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
         }
     }
 
+    validate_value_dominance(program)?;
+
     for (index, block) in program.blocks.iter().enumerate() {
         validate_block_id(block, index)?;
         validate_params(&block.params)?;
@@ -112,7 +108,60 @@ pub(crate) fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
+fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
+    if program.value_types.is_empty() { return Ok(()); }
+    let n = program.blocks.len();
+    if n == 0 { return Ok(()); }
+    let mut preds = collections::vec![collections::Vec::<usize>::new(); n];
+    for block in &program.blocks {
+        let mut add = |edge: &SsaEdge| { if edge.target.as_usize() < n { preds[edge.target.as_usize()].push(block.id.as_usize()); } };
+        match &block.terminator {
+            SsaTerminator::Goto(e) => add(e),
+            SsaTerminator::Branch { then_edge, else_edge, .. } => { add(then_edge); add(else_edge); },
+            SsaTerminator::BrTable { entries, .. } => for e in entries { add(e); },
+            _ => {}
+        }
+    }
+    let all = collections::vec![true; n];
+    let mut dom = collections::vec![all; n];
+    dom[program.entry.as_usize()] = { let mut x = collections::vec![false; n]; x[program.entry.as_usize()] = true; x };
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for b in 0..n { if b == program.entry.as_usize() { continue; }
+            let mut next = collections::vec![true; n];
+            if preds[b].is_empty() { next.fill(false); } else { for &p in &preds[b] { for i in 0..n { next[i] &= dom[p][i]; } } }
+            next[b] = true;
+            if next != dom[b] { dom[b] = next; changed = true; }
+        }
+    }
+    let mut defs = collections::vec![None; program.value_types.len()];
+    for (b, block) in program.blocks.iter().enumerate() {
+        for &v in &block.params { if let Some(d) = defs.get_mut(v.0 as usize) { if d.is_some() { return Err(WasmError::internal("SSA-IR value has multiple definitions")); } *d = Some((b, usize::MAX)); } }
+        for (i, inst) in block.ops.iter().enumerate() { if inst.result.is_some() { let v=inst.result; if let Some(d)=defs.get_mut(v.0 as usize) { if d.is_some() { return Err(WasmError::internal("SSA-IR value has multiple definitions")); } *d=Some((b,i)); } } }
+    }
+    let check = |v: SsaValue, b: usize, i: usize| -> Result<(), WasmError> {
+        let Some(Some((db, di))) = defs.get(v.0 as usize) else { return Err(WasmError::internal("SSA-IR use has no definition")); };
+        if *db == b { if *di != usize::MAX && *di >= i { return Err(WasmError::internal("SSA-IR value is used before its definition")); } } else if !dom[b][*db] { return Err(WasmError::internal("SSA-IR value is used outside its dominator region")); }
+        Ok(())
+    };
+    for (b, block) in program.blocks.iter().enumerate() {
+        for (i, _) in block.ops.iter().enumerate() {
+            match block.view(i, program) {
+                SsaInstView::Value { args, .. } => for a in args.iter() { if let Some(v)=a.as_value() { check(v,b,i)?; } },
+                SsaInstView::Adapter => { let inst=block.ops[i]; if let Some(crate::middle::wasm_adapter::stack_op::StackOp::Spill {src,..}) = crate::middle::wasm_adapter::stack_op::decode_stack(inst) { check(src,b,i)?; } },
+                SsaInstView::Call(_) => {}
+            }
+        }
+        match &block.terminator {
+            SsaTerminator::Branch { cond, .. } | SsaTerminator::BrTable { index: cond, .. } => check(*cond,b,block.ops.len())?,
+            SsaTerminator::ReturnScalar { result: SsaScalarResultLoc::Live { value, .. }, .. } => check(*value,b,block.ops.len())?,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn validate_value_type_coverage(program: &SsaProgram) -> Result<(), WasmError> {
     let type_count = program.value_types.len();
     let check = |value: SsaValue| -> Result<(), WasmError> {
@@ -204,7 +253,6 @@ fn validate_value_type_coverage(program: &SsaProgram) -> Result<(), WasmError> {
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_scalar_result_value(
     result: &SsaScalarResultLoc,
     check: &dyn Fn(SsaValue) -> Result<(), WasmError>,
@@ -215,7 +263,6 @@ fn validate_scalar_result_value(
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_edge_values(
     edge: &SsaEdge,
     check: &dyn Fn(SsaValue) -> Result<(), WasmError>,
@@ -227,7 +274,6 @@ fn validate_edge_values(
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError> {
     let mut cached_slot_types = BTreeMap::<FrameSlot, Type>::new();
     for block in &program.blocks {
@@ -293,7 +339,6 @@ fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_cached_slot_value_type(
     program: &SsaProgram,
     cached_slot_types: &BTreeMap<FrameSlot, Type>,
@@ -319,7 +364,6 @@ fn validate_cached_slot_value_type(
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_linear_op_uses(program: &SsaProgram, block: &SsaBlock) -> Result<(), WasmError> {
     let mut uses = BTreeMap::<SsaValue, u32>::new();
     for op_idx in 0..block.ops.len() {
@@ -357,7 +401,6 @@ fn validate_linear_op_uses(program: &SsaProgram, block: &SsaBlock) -> Result<(),
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn cached_slot_value_type_matches(role: &str, value_ty: Type, cached_ty: Type) -> bool {
     if matches!((value_ty, cached_ty), (Type::Ref(_), Type::Ref(_))) {
         return true;
@@ -369,13 +412,6 @@ fn cached_slot_value_type_matches(role: &str, value_ty: Type, cached_ty: Type) -
     }
 }
 
-#[cfg(not(any(debug_assertions, test)))]
-#[inline]
-pub(crate) fn validate_program(_program: &SsaProgram) -> Result<(), WasmError> {
-    Ok(())
-}
-
-#[cfg(any(debug_assertions, test))]
 fn validate_block_id(block: &SsaBlock, index: usize) -> Result<(), WasmError> {
     if block.id.as_usize() != index {
         return Err(WasmError::internal("SSA-IR block has mismatched id"));
@@ -383,7 +419,6 @@ fn validate_block_id(block: &SsaBlock, index: usize) -> Result<(), WasmError> {
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_params(params: &[SsaValue]) -> Result<(), WasmError> {
     for (index, value) in params.iter().enumerate() {
         if params[..index].contains(value) {
@@ -393,7 +428,6 @@ fn validate_params(params: &[SsaValue]) -> Result<(), WasmError> {
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_edge(program: &SsaProgram, edge: &SsaEdge) -> Result<(), WasmError> {
     let Some(target) = program.blocks.get(edge.target.as_usize()) else {
         return Err(WasmError::internal(
@@ -429,7 +463,6 @@ fn validate_edge(program: &SsaProgram, edge: &SsaEdge) -> Result<(), WasmError> 
     Ok(())
 }
 
-#[cfg(any(debug_assertions, test))]
 fn validate_binding(
     program: &SsaProgram,
     binding: &SsaBinding,
