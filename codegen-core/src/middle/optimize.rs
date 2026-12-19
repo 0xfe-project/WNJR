@@ -26,12 +26,62 @@ use crate::{
 };
 
 pub(crate) fn optimize_program(program: &mut SsaProgram, level: crate::OptimizationLevel) {
+    let externally_used = cross_block_uses(program);
     for block_idx in 0..program.blocks.len() {
-        fold_constants_into_operands(program, block_idx, level.folds_constant_branches());
+        fold_constants(
+            program,
+            block_idx,
+            level.folds_constant_branches(),
+            &externally_used,
+        );
         if level != crate::OptimizationLevel::O0 {
             local_cse(program, block_idx);
         }
     }
+}
+
+/// Record uses whose defining instruction is in a different block. Edge arguments
+/// count as uses in their predecessor; the successor defines its own parameters.
+fn cross_block_uses(program: &SsaProgram) -> collections::Vec<bool> {
+    let mut result = collections::vec![false; program.value_types.len()];
+    let mut owner = collections::vec![None; result.len()];
+    for (index, block) in program.blocks.iter().enumerate() {
+        for inst in &block.ops {
+            if let Some(slot) = owner.get_mut(inst.result.0 as usize) {
+                *slot = Some(index);
+            }
+        }
+    }
+    for (index, block) in program.blocks.iter().enumerate() {
+        let mut mark = |value: SsaValue| {
+            let id = value.0 as usize;
+            if owner
+                .get(id)
+                .is_some_and(|def| def.is_some() && *def != Some(index))
+            {
+                result[id] = true;
+            }
+        };
+        for inst in &block.ops {
+            for arg in inst.args {
+                if let Some(value) = arg.as_value() {
+                    mark(value);
+                }
+            }
+            if inst.op == SsaOp::CALL {
+                if let Some(call) = program.call_ops.get(inst.meta as usize) {
+                    visit_call_uses(call, &mut mark);
+                }
+            }
+        }
+        for arg in &block.extra_args {
+            if let Some(value) = arg.as_value() {
+                mark(value);
+            }
+        }
+        visit_term_uses(&block.terminator, &mut mark);
+    }
+    result
 }
 
 /// Block-local value numbering for pure, non-trapping primitive expressions.
@@ -213,7 +263,18 @@ fn is_cse_safe(kind: &PrimitiveOpKind) -> bool {
 /// This is intentionally block-local. Once cleanup has merged trivial CFG
 /// structure, the profitable constant chains we care about are visible within
 /// one prepared SSA block.
+#[cfg(test)]
 fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize, fold_branches: bool) {
+    let externally_used = cross_block_uses(program);
+    fold_constants(program, block_idx, fold_branches, &externally_used);
+}
+
+fn fold_constants(
+    program: &mut SsaProgram,
+    block_idx: usize,
+    fold_branches: bool,
+    externally_used: &[bool],
+) {
     // Detach the mutable block pieces so we can freely borrow the rest of the
     // program (const_pool, primitive_pool) while rewriting them.
     let mut ops = core::mem::take(&mut program.blocks[block_idx].ops);
@@ -450,6 +511,13 @@ fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize, fold
                 | PrimitiveOpKind::F32Const { .. }
                 | PrimitiveOpKind::F64Const { .. }
         ) {
+            return true;
+        }
+        if externally_used
+            .get(inst.result.0 as usize)
+            .copied()
+            .unwrap_or(false)
+        {
             return true;
         }
         // Keep the producer if the value is still consumed anywhere.
@@ -1223,9 +1291,10 @@ fn mark_value_use(value: SsaValue, base: SsaValue, used: &mut [bool]) {
 }
 
 fn mark_terminator_uses(term: &SsaTerminator, base: SsaValue, used: &mut [bool]) {
-    let mut mark = |value: SsaValue| {
-        mark_value_use(value, base, used);
-    };
+    visit_term_uses(term, &mut |value| mark_value_use(value, base, used));
+}
+
+fn visit_term_uses(term: &SsaTerminator, mark: &mut impl FnMut(SsaValue)) {
     match term {
         SsaTerminator::Goto(edge) => {
             for binding in &edge.bindings {
@@ -1258,55 +1327,54 @@ fn mark_terminator_uses(term: &SsaTerminator, base: SsaValue, used: &mut [bool])
         | SsaTerminator::EhThrow { .. }
         | SsaTerminator::EhThrowRef { .. } => {}
         SsaTerminator::ReturnScalar { result, .. } => {
-            mark_scalar_result_uses(result, base, used);
+            if let SsaScalarResultLoc::Live { value, .. } = result {
+                mark(*value);
+            }
         }
         SsaTerminator::TailCallDirect { args, .. } => {
-            mark_call_args_uses(args, base, used);
+            visit_args(args, mark);
         }
         SsaTerminator::TailCallIndirect { index, args, .. } => {
-            mark_call_operand_uses(index, base, used);
-            mark_call_args_uses(args, base, used);
+            visit_loc(index, mark);
+            visit_args(args, mark);
         }
         SsaTerminator::TailCallRef {
             callee_ref, args, ..
         } => {
-            mark_call_operand_uses(callee_ref, base, used);
-            mark_call_args_uses(args, base, used);
+            visit_loc(callee_ref, mark);
+            visit_args(args, mark);
         }
     }
 }
 
 fn mark_call_op_uses(call: &SsaCallOp, base: SsaValue, used: &mut [bool]) {
+    visit_call_uses(call, &mut |value| mark_value_use(value, base, used));
+}
+
+fn visit_call_uses(call: &SsaCallOp, mark: &mut impl FnMut(SsaValue)) {
     match call {
-        SsaCallOp::CallDirect { args, .. } => mark_call_args_uses(args, base, used),
+        SsaCallOp::CallDirect { args, .. } => visit_args(args, mark),
         SsaCallOp::CallIndirect { index, args, .. } => {
-            mark_call_operand_uses(index, base, used);
-            mark_call_args_uses(args, base, used);
+            visit_loc(index, mark);
+            visit_args(args, mark);
         }
         SsaCallOp::CallRef {
             callee_ref, args, ..
         } => {
-            mark_call_operand_uses(callee_ref, base, used);
-            mark_call_args_uses(args, base, used);
+            visit_loc(callee_ref, mark);
+            visit_args(args, mark);
         }
     }
 }
 
-fn mark_call_args_uses(args: &SsaCallArgs, base: SsaValue, used: &mut [bool]) {
+fn visit_args(args: &SsaCallArgs, mark: &mut impl FnMut(SsaValue)) {
     for arg in &args.live_suffix {
-        mark_value_use(arg.value, base, used);
+        mark(arg.value);
     }
 }
-
-fn mark_call_operand_uses(loc: &SsaCallOperandLoc, base: SsaValue, used: &mut [bool]) {
+fn visit_loc(loc: &SsaCallOperandLoc, mark: &mut impl FnMut(SsaValue)) {
     if let SsaCallOperandLoc::Live { value, .. } = loc {
-        mark_value_use(*value, base, used);
-    }
-}
-
-fn mark_scalar_result_uses(loc: &SsaScalarResultLoc, base: SsaValue, used: &mut [bool]) {
-    if let SsaScalarResultLoc::Live { value, .. } = loc {
-        mark_value_use(*value, base, used);
+        mark(*value);
     }
 }
 
@@ -1339,6 +1407,40 @@ mod tests {
             call_ops: collections::Vec::new(),
             try_scopes: Default::default(),
             block_try_scope: Default::default(),
+        }
+    }
+
+    #[test]
+    fn folding_preserves_constant_used_by_a_dominated_block() {
+        use crate::middle::ssa_ir::{SsaBuilder, SsaScalarResultLoc, SsaType};
+        for level in [crate::OptimizationLevel::O0, crate::OptimizationLevel::O2] {
+            let mut b = SsaBuilder::new();
+            let (entry, _) = b.create_block(&[]);
+            let (next, _) = b.create_block(&[]);
+            b.set_result_types(collections::vec![SsaType::I32]);
+            b.switch_to(entry).unwrap();
+            let value = b.value(SsaType::I32);
+            let kind = b
+                .add_primitive(PrimitiveOpKind::I32Const { value: 42 })
+                .unwrap();
+            b.append_inst(SsaInst::primitive(kind, value, [SsaOperand::NONE; 2], 0))
+                .unwrap();
+            b.set_terminator(SsaTerminator::Goto(SsaBuilder::edge(next, &[], &[])))
+                .unwrap();
+            b.switch_to(next).unwrap();
+            b.set_terminator(SsaTerminator::ReturnScalar {
+                result: SsaScalarResultLoc::Live {
+                    value,
+                    ty: SsaType::I32,
+                    slot: FrameSlot(0),
+                },
+                results: FrameSpan::new(FrameSlot(0), 1),
+            })
+            .unwrap();
+            let mut program = b.finish().unwrap();
+            super::optimize_program(&mut program, level);
+            crate::middle::ssa_ir::validate_program(&program).unwrap();
+            assert_eq!(program.blocks[0].ops.len(), 1);
         }
     }
 
