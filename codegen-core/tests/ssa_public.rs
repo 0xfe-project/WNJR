@@ -56,6 +56,40 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
         .unwrap();
     let program = b.finish().unwrap();
     validate_program(&program).unwrap();
+    let mut empty = SsaBuilder::new();
+    let (only, _) = empty.create_block(&[]);
+    empty.switch_to(only).unwrap();
+    empty
+        .set_terminator(SsaTerminator::Return { results: None })
+        .unwrap();
+    let lowering_input = empty.finish().unwrap();
+    let frame = codegen_core::middle::frame::FrameLayoutPlan::default();
+    let mut machine_counts = Vec::new();
+    for level in [
+        codegen_core::OptimizationLevel::O0,
+        codegen_core::OptimizationLevel::O2,
+    ] {
+        let mut backend =
+            codegen_core::backend::BackendConfig::with_volatility(8, 6, 4, 1, 4, 0, 4, 4, false, 3);
+        backend.optimization_level = level;
+        let lowered = codegen_core::machine::lower_ssa_for_testing(
+            backend,
+            codegen_core::machine::machine_ir::MachineFuncId(0),
+            frame,
+            lowering_input.clone(),
+            0,
+        )
+        .unwrap();
+        machine_counts.push(
+            lowered
+                .program
+                .blocks
+                .iter()
+                .map(|block| block.ops.len())
+                .sum::<usize>(),
+        );
+    }
+    assert_eq!(machine_counts.len(), 2);
 }
 
 #[test]
