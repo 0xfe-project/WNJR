@@ -109,53 +109,188 @@ pub(crate) fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
 }
 
 fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
-    if program.value_types.is_empty() { return Ok(()); }
+    if program.value_types.is_empty() {
+        return Ok(());
+    }
     let n = program.blocks.len();
-    if n == 0 { return Ok(()); }
+    if n == 0 {
+        return Ok(());
+    }
     let mut preds = collections::vec![collections::Vec::<usize>::new(); n];
     for block in &program.blocks {
-        let mut add = |edge: &SsaEdge| { if edge.target.as_usize() < n { preds[edge.target.as_usize()].push(block.id.as_usize()); } };
+        let mut add = |edge: &SsaEdge| {
+            if edge.target.as_usize() < n {
+                preds[edge.target.as_usize()].push(block.id.as_usize());
+            }
+        };
         match &block.terminator {
             SsaTerminator::Goto(e) => add(e),
-            SsaTerminator::Branch { then_edge, else_edge, .. } => { add(then_edge); add(else_edge); },
-            SsaTerminator::BrTable { entries, .. } => for e in entries { add(e); },
+            SsaTerminator::Branch {
+                then_edge,
+                else_edge,
+                ..
+            } => {
+                add(then_edge);
+                add(else_edge);
+            }
+            SsaTerminator::BrTable { entries, .. } => {
+                for e in entries {
+                    add(e);
+                }
+            }
             _ => {}
         }
     }
     let all = collections::vec![true; n];
     let mut dom = collections::vec![all; n];
-    dom[program.entry.as_usize()] = { let mut x = collections::vec![false; n]; x[program.entry.as_usize()] = true; x };
+    dom[program.entry.as_usize()] = {
+        let mut x = collections::vec![false; n];
+        x[program.entry.as_usize()] = true;
+        x
+    };
     let mut changed = true;
     while changed {
         changed = false;
-        for b in 0..n { if b == program.entry.as_usize() { continue; }
+        for b in 0..n {
+            if b == program.entry.as_usize() {
+                continue;
+            }
             let mut next = collections::vec![true; n];
-            if preds[b].is_empty() { next.fill(false); } else { for &p in &preds[b] { for i in 0..n { next[i] &= dom[p][i]; } } }
+            if preds[b].is_empty() {
+                next.fill(false);
+            } else {
+                for &p in &preds[b] {
+                    for i in 0..n {
+                        next[i] &= dom[p][i];
+                    }
+                }
+            }
             next[b] = true;
-            if next != dom[b] { dom[b] = next; changed = true; }
+            if next != dom[b] {
+                dom[b] = next;
+                changed = true;
+            }
         }
     }
     let mut defs = collections::vec![None; program.value_types.len()];
     for (b, block) in program.blocks.iter().enumerate() {
-        for &v in &block.params { if let Some(d) = defs.get_mut(v.0 as usize) { if d.is_some() { return Err(WasmError::internal("SSA-IR value has multiple definitions")); } *d = Some((b, usize::MAX)); } }
-        for (i, inst) in block.ops.iter().enumerate() { if inst.result.is_some() { let v=inst.result; if let Some(d)=defs.get_mut(v.0 as usize) { if d.is_some() { return Err(WasmError::internal("SSA-IR value has multiple definitions")); } *d=Some((b,i)); } } }
+        for &v in &block.params {
+            if let Some(d) = defs.get_mut(v.0 as usize) {
+                if d.is_some() {
+                    return Err(WasmError::internal("SSA-IR value has multiple definitions"));
+                }
+                *d = Some((b, usize::MAX));
+            }
+        }
+        for (i, inst) in block.ops.iter().enumerate() {
+            if inst.result.is_some() {
+                let v = inst.result;
+                if let Some(d) = defs.get_mut(v.0 as usize) {
+                    if d.is_some() {
+                        return Err(WasmError::internal("SSA-IR value has multiple definitions"));
+                    }
+                    *d = Some((b, i));
+                }
+            }
+        }
     }
     let check = |v: SsaValue, b: usize, i: usize| -> Result<(), WasmError> {
-        let Some(Some((db, di))) = defs.get(v.0 as usize) else { return Err(WasmError::internal("SSA-IR use has no definition")); };
-        if *db == b { if *di != usize::MAX && *di >= i { return Err(WasmError::internal("SSA-IR value is used before its definition")); } } else if !dom[b][*db] { return Err(WasmError::internal("SSA-IR value is used outside its dominator region")); }
+        let Some(Some((db, di))) = defs.get(v.0 as usize) else {
+            return Err(WasmError::internal("SSA-IR use has no definition"));
+        };
+        if *db == b {
+            if *di != usize::MAX && *di >= i {
+                return Err(WasmError::internal(
+                    "SSA-IR value is used before its definition",
+                ));
+            }
+        } else if !dom[b][*db] {
+            return Err(WasmError::internal(
+                "SSA-IR value is used outside its dominator region",
+            ));
+        }
         Ok(())
     };
     for (b, block) in program.blocks.iter().enumerate() {
         for (i, _) in block.ops.iter().enumerate() {
             match block.view(i, program) {
-                SsaInstView::Value { args, .. } => for a in args.iter() { if let Some(v)=a.as_value() { check(v,b,i)?; } },
-                SsaInstView::Adapter => { let inst=block.ops[i]; if let Some(crate::middle::wasm_adapter::stack_op::StackOp::Spill {src,..}) = crate::middle::wasm_adapter::stack_op::decode_stack(inst) { check(src,b,i)?; } },
-                SsaInstView::Call(_) => {}
+                SsaInstView::Value { args, .. } => {
+                    for a in args.iter() {
+                        if let Some(v) = a.as_value() {
+                            check(v, b, i)?;
+                        }
+                    }
+                }
+                SsaInstView::Adapter => {
+                    let inst = block.ops[i];
+                    if let Some(crate::middle::wasm_adapter::stack_op::StackOp::Spill {
+                        src, ..
+                    }) = crate::middle::wasm_adapter::stack_op::decode_stack(inst)
+                    {
+                        check(src, b, i)?;
+                    }
+                }
+                SsaInstView::Call(call) => {
+                    let check_loc = |loc: &super::ir::SsaCallOperandLoc| -> Result<(), WasmError> {
+                        if let super::ir::SsaCallOperandLoc::Live { value, ty, .. } = loc {
+                            check(*value, b, i)?;
+                            if program.value_types.get(value.0 as usize) != Some(ty) {
+                                return Err(WasmError::internal(
+                                    "SSA-IR call operand type mismatch",
+                                ));
+                            }
+                        }
+                        Ok(())
+                    };
+                    let args = match call {
+                        super::ir::SsaCallOp::CallDirect { args, .. }
+                        | super::ir::SsaCallOp::CallIndirect { args, .. }
+                        | super::ir::SsaCallOp::CallRef { args, .. } => args,
+                    };
+                    for arg in &args.live_suffix {
+                        check(arg.value, b, i)?;
+                        if program.value_types.get(arg.value.0 as usize) != Some(&arg.ty) {
+                            return Err(WasmError::internal("SSA-IR call argument type mismatch"));
+                        }
+                    }
+                    match call {
+                        super::ir::SsaCallOp::CallIndirect { index, .. } => check_loc(index)?,
+                        super::ir::SsaCallOp::CallRef { callee_ref, .. } => check_loc(callee_ref)?,
+                        _ => {}
+                    }
+                }
             }
         }
         match &block.terminator {
-            SsaTerminator::Branch { cond, .. } | SsaTerminator::BrTable { index: cond, .. } => check(*cond,b,block.ops.len())?,
-            SsaTerminator::ReturnScalar { result: SsaScalarResultLoc::Live { value, .. }, .. } => check(*value,b,block.ops.len())?,
+            SsaTerminator::Goto(edge) => {
+                for binding in &edge.bindings {
+                    check(binding.value, b, block.ops.len())?;
+                }
+            }
+            SsaTerminator::Branch {
+                cond,
+                then_edge,
+                else_edge,
+            } => {
+                check(*cond, b, block.ops.len())?;
+                for edge in [then_edge, else_edge] {
+                    for binding in &edge.bindings {
+                        check(binding.value, b, block.ops.len())?;
+                    }
+                }
+            }
+            SsaTerminator::BrTable { index, entries } => {
+                check(*index, b, block.ops.len())?;
+                for edge in entries {
+                    for binding in &edge.bindings {
+                        check(binding.value, b, block.ops.len())?;
+                    }
+                }
+            }
+            SsaTerminator::ReturnScalar {
+                result: SsaScalarResultLoc::Live { value, .. },
+                ..
+            } => check(*value, b, block.ops.len())?,
             _ => {}
         }
     }

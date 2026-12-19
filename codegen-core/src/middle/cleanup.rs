@@ -1528,7 +1528,7 @@ mod tests {
             blocks: collections::vec![
                 SsaBlock {
                     id: SsaTarget(0),
-                    params: collections::Vec::new(),
+                    params: collections::vec![SsaValue(0)],
                     ops: collections::Vec::new(),
                     extra_args: collections::Vec::new(),
                     terminator: SsaTerminator::Goto(SsaEdge {
