@@ -1,3 +1,4 @@
+use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 use tracked_alloc::collections::BTreeMap;
 
@@ -126,7 +127,7 @@ fn refilled<T: Clone>(
 
 pub(super) struct BlockLowerContext<'a> {
     regfile: &'a MachineRegFile,
-    program: &'a SsaProgram,
+    program: &'a WasmSsaProgram,
     block: &'a SsaBlock,
     current_abi: &'a MachineFunctionAbi,
     all_runtime: &'a [MachineFunctionAbi],
@@ -192,10 +193,10 @@ struct ExplicitCachedCellEntry {
 fn initial_param_slot_state(
     abi: &MachineFunctionAbi,
     regfile: &MachineRegFile,
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
 ) -> Result<collections::Vec<ParamSlotState>, WasmError> {
     let state_len = program
-        .cell_types
+        .stack.cell_types
         .len()
         .max(usize::from(abi.frame_prefix_slots));
     let mut states = collections::vec![ParamSlotState::FrameAuthoritative; state_len];
@@ -258,7 +259,7 @@ fn initial_param_slot_state(
 impl<'a> BlockLowerContext<'a> {
     pub(super) fn new(
         regfile: &'a MachineRegFile,
-        program: &'a SsaProgram,
+        program: &'a WasmSsaProgram,
         cached_cells: &'a [CachedCell],
         all_entry_cache_params: &'a [collections::Vec<EntryCacheParam>],
         block: &'a SsaBlock,
@@ -306,7 +307,7 @@ impl<'a> BlockLowerContext<'a> {
             refilled(
                 param_slot_state,
                 program
-                    .cell_types
+                    .stack.cell_types
                     .len()
                     .max(usize::from(current_abi.frame_prefix_slots)),
                 ParamSlotState::FrameAuthoritative,
@@ -470,7 +471,7 @@ impl<'a> BlockLowerContext<'a> {
     /// for a cell goes through this lookup, never through the cell id itself.
     pub(super) fn cell_home(&self, cell: CellId) -> Result<FrameSlot, WasmError> {
         self.program
-            .cell_homes
+            .stack.cell_homes
             .get(cell.0 as usize)
             .copied()
             .ok_or_else(|| WasmError::internal("cell has no frame home"))
@@ -709,7 +710,7 @@ impl<'a> BlockLowerContext<'a> {
         self.regfile
     }
 
-    pub(super) fn program(&self) -> &SsaProgram {
+    pub(super) fn program(&self) -> &WasmSsaProgram {
         self.program
     }
 
@@ -1545,7 +1546,7 @@ impl<'a> BlockLowerContext<'a> {
 }
 
 pub(super) fn explicit_cached_cells(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
 ) -> Result<collections::Vec<CachedCell>, WasmError> {
     let pref_map = explicit_cached_cell_pref_map(program);
     let mut explicit = BTreeMap::<CellId, ExplicitCachedCellEntry>::new();
@@ -1592,23 +1593,23 @@ pub(super) fn explicit_cached_cells(
 
 /// A cell's frame home out of the published table (free-function form for
 /// contexts without a `BlockLowerContext`).
-pub(super) fn cell_home_in(program: &SsaProgram, cell: CellId) -> Result<FrameSlot, WasmError> {
+pub(super) fn cell_home_in(program: &WasmSsaProgram, cell: CellId) -> Result<FrameSlot, WasmError> {
     program
-        .cell_homes
+        .stack.cell_homes
         .get(cell.0 as usize)
         .copied()
         .ok_or_else(|| WasmError::internal("cell has no frame home"))
 }
 
-fn explicit_cached_cell_pref_map(program: &SsaProgram) -> BTreeMap<CellId, CachePrefEntry> {
+fn explicit_cached_cell_pref_map(program: &WasmSsaProgram) -> BTreeMap<CellId, CachePrefEntry> {
     let mut map = BTreeMap::new();
-    for (slot_index, ty) in program.cell_types.iter().copied().enumerate() {
+    for (slot_index, ty) in program.stack.cell_types.iter().copied().enumerate() {
         map.insert(
             CellId(slot_index as u16),
             CachePrefEntry {
                 ty,
                 info: program
-                    .cell_info
+                    .stack.cell_info
                     .get(slot_index)
                     .copied()
                     .unwrap_or_default(),
@@ -1660,7 +1661,7 @@ fn record_explicit_cached_cell(
         });
 }
 
-fn value_type(program: &SsaProgram, value: SsaValue) -> crate::middle::ssa_ir::core::Type {
+fn value_type(program: &WasmSsaProgram, value: SsaValue) -> crate::middle::ssa_ir::core::Type {
     program
         .value_types
         .get(value.0 as usize)

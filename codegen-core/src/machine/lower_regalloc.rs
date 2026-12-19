@@ -1,5 +1,6 @@
 //! Register allocation and register-file layout for SSA-IR -> MachineIR lowering.
 
+use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use crate::collections;
 
 use crate::{
@@ -1553,29 +1554,34 @@ mod tests {
     fn make_test_context(
         value_types: collections::Vec<crate::middle::ssa_ir::core::Type>,
     ) -> BlockLowerContext<'static> {
-        let program = Box::leak(Box::new(SsaProgram {
-            cell_homes: (0..4u16).map(crate::middle::frame::FrameSlot).collect(),
-            entry: SsaTarget(0),
-            blocks: collections::vec![SsaBlock {
-                id: SsaTarget(0),
-                params: collections::vec![],
-                ops: collections::vec![],
-                extra_args: collections::Vec::new(),
-                terminator: SsaTerminator::Return { results: None },
-            }],
-            cell_types: collections::Vec::new(),
-            result_types: collections::Vec::new(),
-            cell_info: collections::Vec::new(),
-            block_entry_cached_cells: collections::vec![collections::vec![]],
-            block_entry_cache_requirements: collections::vec![collections::vec![]],
-            preferred_preserved: collections::Vec::new(),
-            value_types,
-            value_sink_cell: collections::vec![],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let program = Box::leak(Box::new(WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::vec![SsaBlock {
+                    id: SsaTarget(0),
+                    params: collections::vec![],
+                    ops: collections::vec![],
+                    extra_args: collections::Vec::new(),
+                    terminator: SsaTerminator::Return { results: None },
+                }],
+                result_types: collections::Vec::new(),
+                value_types,
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: (0..4u16).map(crate::middle::frame::FrameSlot).collect(),
+                cell_types: collections::Vec::new(),
+                cell_info: collections::Vec::new(),
+                block_entry_cached_cells: collections::vec![collections::vec![]],
+                block_entry_cache_requirements: collections::vec![collections::vec![]],
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![],
+                ..Default::default()
+            },
         }));
         let regfile = Box::leak(Box::new(
             MachineRegFile::new(BackendConfig::new(4, 5, 0, 8)).expect("regfile"),

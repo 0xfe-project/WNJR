@@ -35,7 +35,7 @@ fn prepare_accepts_v128_locals() {
     .expect("v128 locals should prepare cleanly when SIMD is enabled");
 
     assert_eq!(
-        prepared.ssa.cell_types,
+        prepared.ssa.stack.cell_types,
         collections::vec![crate::middle::ssa_ir::core::Type::V128]
     );
 }

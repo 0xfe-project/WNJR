@@ -1,3 +1,4 @@
+use crate::middle::wasm_adapter::WasmSsaProgram;
 // ---------------------------------------------------------------------------
 // Lowering: prepared SSA-IR → MachineIR
 // ---------------------------------------------------------------------------
@@ -28,7 +29,6 @@ use crate::{
                 SsaProgram, SsaTerminator, SsaValue,
             },
             target::SsaTarget,
-            validate::validate_program,
         },
     },
     runtime_abi::TableDispatchMode,
@@ -61,7 +61,7 @@ use super::{
 struct BorrowedLowerFunctionInput<'a> {
     pub id: MachineFuncId,
     pub frame: FrameLayoutPlan,
-    pub ssa: &'a SsaProgram,
+    pub ssa: &'a WasmSsaProgram,
     /// Declared result count from the function type signature.
     /// Used as fallback when all return paths are unreachable.
     pub result_count: u16,
@@ -73,7 +73,7 @@ struct BorrowedLowerFunctionInput<'a> {
 pub(crate) struct LowerFunctionInput {
     pub id: MachineFuncId,
     pub frame: FrameLayoutPlan,
-    pub ssa: SsaProgram,
+    pub ssa: WasmSsaProgram,
     pub result_count: u16,
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn lower_module_with_table_dispatch_modes(
     let mut const_pool = ConstPoolBuilder::new();
     for function in &input.functions {
         let borrowed = function.borrowed();
-        validate_program(borrowed.ssa)?;
+        borrowed.ssa.validate()?;
         is_local_func[borrowed.id.0 as usize] = true;
         function_abis[borrowed.id.0 as usize] = lower_function_runtime(borrowed, input.backend)?;
     }
@@ -194,7 +194,7 @@ pub(crate) fn lower_single_function_with_table_dispatch_modes(
     let max_regfile = MachineRegFile::new(backend)?;
     let abi = {
         let borrowed = function.borrowed();
-        validate_program(borrowed.ssa)?;
+        borrowed.ssa.validate()?;
         let abi = lower_function_runtime(borrowed, backend)?;
         let runtime_slot = runtime
             .get_mut(borrowed.id.0 as usize)
@@ -246,13 +246,13 @@ fn lower_function_runtime(
     // is the interned zero vector, so one store makes that load valid.
     let init_locals = input
         .ssa
-        .cell_info
+        .stack.cell_info
         .iter()
         .enumerate()
         .filter(|&(i, info)| {
             !info.is_param
                 && (info.reads_before_write
-                    || input.ssa.cell_types.get(i)
+                    || input.ssa.stack.cell_types.get(i)
                         == Some(&crate::middle::ssa_ir::core::Type::V128))
         })
         .map(|(i, _)| i as u16)
@@ -271,18 +271,18 @@ fn lower_function_runtime(
 }
 
 fn derive_param_locs(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     config: BackendConfig,
 ) -> collections::Vec<MachineParamLoc> {
-    let types = if !program.cell_info.is_empty() {
+    let types = if !program.stack.cell_info.is_empty() {
         program
-            .cell_info
+            .stack.cell_info
             .iter()
             .take_while(|info| info.is_param)
             .enumerate()
             .map(|(i, _)| {
                 program
-                    .cell_types
+                    .stack.cell_types
                     .get(i)
                     .copied()
                     .unwrap_or(crate::middle::ssa_ir::core::Type::I64)
@@ -432,10 +432,10 @@ fn lower_function(
         gp_reg_width,
         is_local_func,
         table_dispatch_modes,
-        &input.ssa.preferred_preserved,
+        &input.ssa.stack.preferred_preserved,
     )?;
     let call_preserved_cache_candidates =
-        preferred_preserved_for_cached(&explicit_cache, &input.ssa.preferred_preserved);
+        preferred_preserved_for_cached(&explicit_cache, &input.ssa.stack.preferred_preserved);
     let has_direct_self_tail_call = input.ssa.blocks.iter().any(|block| {
         matches!(
             block.terminator,
@@ -1147,19 +1147,19 @@ fn derive_self_tail_entry_params(
     Some(params)
 }
 
-fn release_cache_planning_only_ssa_storage(ssa: &mut SsaProgram) {
-    drop(core::mem::take(&mut ssa.cell_types));
-    drop(core::mem::take(&mut ssa.cell_info));
-    drop(core::mem::take(&mut ssa.block_entry_cached_cells));
+fn release_cache_planning_only_ssa_storage(ssa: &mut WasmSsaProgram) {
+    drop(core::mem::take(&mut ssa.stack.cell_types));
+    drop(core::mem::take(&mut ssa.stack.cell_info));
+    drop(core::mem::take(&mut ssa.stack.block_entry_cached_cells));
 }
 
-fn release_prepared_ssa_storage(ssa: &mut SsaProgram) {
+fn release_prepared_ssa_storage(ssa: &mut WasmSsaProgram) {
     drop(core::mem::take(&mut ssa.blocks));
-    drop(core::mem::take(&mut ssa.cell_types));
-    drop(core::mem::take(&mut ssa.cell_info));
-    drop(core::mem::take(&mut ssa.block_entry_cached_cells));
+    drop(core::mem::take(&mut ssa.stack.cell_types));
+    drop(core::mem::take(&mut ssa.stack.cell_info));
+    drop(core::mem::take(&mut ssa.stack.block_entry_cached_cells));
     drop(core::mem::take(&mut ssa.value_types));
-    drop(core::mem::take(&mut ssa.value_sink_cell));
+    drop(core::mem::take(&mut ssa.stack.value_sink_cell));
     drop(core::mem::take(&mut ssa.const_pool));
     drop(core::mem::take(&mut ssa.primitive_pool));
     drop(core::mem::take(&mut ssa.call_ops));
@@ -1202,7 +1202,7 @@ pub(super) fn slot_offset_bytes(slot: FrameSlot) -> Result<i32, WasmError> {
     Ok(bytes)
 }
 
-fn derive_return_results(program: &SsaProgram) -> Result<Option<MachineFrameRegion>, WasmError> {
+fn derive_return_results(program: &WasmSsaProgram) -> Result<Option<MachineFrameRegion>, WasmError> {
     let mut derived: Option<Option<MachineFrameRegion>> = None;
     for block in &program.blocks {
         let results = match &block.terminator {
@@ -2753,7 +2753,7 @@ fn attach_edge_args(
 pub(super) fn target_param_regs(
     regs: &mut collections::Vec<ValueRegs>,
     params: &[SsaValue],
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     regfile: &MachineRegFile,
     gp_reg_width: u8,
 ) -> Result<(), WasmError> {
@@ -2793,7 +2793,7 @@ pub(super) fn target_param_regs(
     Ok(())
 }
 
-fn program_value_storage_type(program: &SsaProgram, value: SsaValue) -> MachineStorageType {
+fn program_value_storage_type(program: &WasmSsaProgram, value: SsaValue) -> MachineStorageType {
     match program.value_types.get(value.0 as usize).copied() {
         Some(crate::middle::ssa_ir::core::Type::F32) => MachineStorageType::Fp32,
         Some(crate::middle::ssa_ir::core::Type::F64) => MachineStorageType::Fp64,
@@ -4710,7 +4710,7 @@ fn indexed_const_addr(
 //
 
 fn compute_block_entry_cache_dirty(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     cached_cells: &[CachedCell],
     abi: &MachineFunctionAbi,
     entry_cache_params: &[collections::Vec<EntryCacheParam>],
@@ -4791,7 +4791,7 @@ fn compute_block_entry_cache_dirty(
             if successor == entry_index {
                 continue;
             }
-            let Some(entry_slots) = program.block_entry_cached_cells.get(successor) else {
+            let Some(entry_slots) = program.stack.block_entry_cached_cells.get(successor) else {
                 continue;
             };
             if entry_slots.is_empty() {
@@ -4836,7 +4836,7 @@ fn register_param_slots(param_locs: &[MachineParamLoc]) -> collections::Vec<Cell
     slots
 }
 
-fn compute_ssa_predecessors(program: &SsaProgram) -> collections::Vec<collections::Vec<usize>> {
+fn compute_ssa_predecessors(program: &WasmSsaProgram) -> collections::Vec<collections::Vec<usize>> {
     let mut predecessors = collections::vec![collections::Vec::new(); program.blocks.len()];
     for block in &program.blocks {
         let from = block.id.as_usize();
@@ -4884,7 +4884,7 @@ fn compute_ssa_predecessors(program: &SsaProgram) -> collections::Vec<collection
 }
 
 fn simulate_block_cache_exit_state(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block: &SsaBlock,
     entry_dirty: &[bool],
     slot_to_index: &[u32],
@@ -4895,7 +4895,7 @@ fn simulate_block_cache_exit_state(
     let mut resident = collections::vec![false; entry_dirty.len()];
     let mut dirty = collections::vec![false; entry_dirty.len()];
 
-    if let Some(entry_slots) = program.block_entry_cached_cells.get(block.id.as_usize()) {
+    if let Some(entry_slots) = program.stack.block_entry_cached_cells.get(block.id.as_usize()) {
         for &slot in entry_slots {
             if let Some(cached_index) = cached_cell_index(slot_to_index, slot) {
                 resident[cached_index] = true;
@@ -4984,7 +4984,7 @@ fn cached_cell_index(slot_to_index: &[u32], cell: CellId) -> Option<usize> {
 /// (a lane kept assigned across the call so the post-call reload lands in the
 /// same lane), not value survival — measured worth 1.3k instructions on
 /// sqlite, so the two classifications diverge on purpose.
-fn is_direct_local_ssa_call(program: &SsaProgram, is_local_func: &[bool], call_index: u16) -> bool {
+fn is_direct_local_ssa_call(program: &WasmSsaProgram, is_local_func: &[bool], call_index: u16) -> bool {
     match program.call_ops.get(call_index as usize) {
         Some(SsaCallOp::CallDirect { callee, .. }) => is_local_func
             .get(*callee as usize)

@@ -1,3 +1,4 @@
+use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 
 use core::cmp::Reverse;
@@ -65,7 +66,7 @@ struct ParamPrefixUsage {
 
 pub(super) fn compute_block_entry_cache_params(
     regfile: &MachineRegFile,
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     cached_cells: &[CachedCell],
     gp_reg_width: u8,
     is_local_func: &[bool],
@@ -81,7 +82,7 @@ pub(super) fn compute_block_entry_cache_params(
         .map(|cached| cached.cell.0 as usize + 1)
         .max()
         .unwrap_or(0)
-        .max(program.cell_types.len());
+        .max(program.stack.cell_types.len());
     let mut cell_to_cached_index = collections::vec![CACHED_INDEX_UNASSIGNED; cell_index_len];
     for (index, cached) in cached_cells.iter().enumerate() {
         let compact = CachedIndex::try_from(index).map_err(|_| {
@@ -248,12 +249,12 @@ pub(super) fn compute_block_entry_cache_params(
     let mut layouts = collections::vec![collections::Vec::new(); program.blocks.len()];
     for block_index in 0..program.blocks.len() {
         let entry_slots = program
-            .block_entry_cached_cells
+            .stack.block_entry_cached_cells
             .get(block_index)
             .map(|s| s.as_slice())
             .unwrap_or(&[]);
         let entry_requirements = program
-            .block_entry_cache_requirements
+            .stack.block_entry_cache_requirements
             .get(block_index)
             .map(|r| r.as_slice())
             .unwrap_or(&[]);
@@ -306,7 +307,7 @@ pub(super) fn compute_block_entry_cache_params(
 }
 
 fn compute_param_prefix_usage(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     gp_reg_width: u8,
 ) -> collections::Vec<ParamPrefixUsage> {
     program
@@ -357,7 +358,7 @@ pub(super) fn preferred_preserved_for_cached(
 /// the boundary. Narrowing this to direct-only was measured at +1,314
 /// instructions on sqlite.
 pub(super) fn is_local_jit_call(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     is_local_func: &[bool],
     table_dispatch_modes: &[TableDispatchMode],
     call_index: u16,
@@ -375,7 +376,7 @@ pub(super) fn is_local_jit_call(
     }
 }
 
-fn compute_predecessors(program: &SsaProgram) -> BlockLists {
+fn compute_predecessors(program: &WasmSsaProgram) -> BlockLists {
     let block_count = program.blocks.len();
     let mut edges = collections::Vec::with_capacity(block_count * 2);
     for (block_index, block) in program.blocks.iter().enumerate() {
@@ -388,7 +389,7 @@ fn compute_predecessors(program: &SsaProgram) -> BlockLists {
     BlockLists::from_pairs(block_count, &edges)
 }
 
-fn compute_reverse_postorder(program: &SsaProgram) -> collections::Vec<usize> {
+fn compute_reverse_postorder(program: &WasmSsaProgram) -> collections::Vec<usize> {
     let mut seen = collections::vec![false; program.blocks.len()];
     let mut order = collections::Vec::with_capacity(program.blocks.len());
     let mut stack = collections::vec![(program.entry.as_usize(), false)];
@@ -504,7 +505,7 @@ impl BankCells {
 }
 
 fn compute_block_bank_slots(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     cell_to_cached_index: &[CachedIndex],
     cell_meta: &[CellLayoutMeta],
 ) -> BankCells {
@@ -512,7 +513,7 @@ fn compute_block_bank_slots(
     let mut fp = collections::Vec::new();
     for block_index in 0..program.blocks.len() {
         let cells = program
-            .block_entry_cached_cells
+            .stack.block_entry_cached_cells
             .get(block_index)
             .map(|cells| cells.as_slice())
             .unwrap_or(&[]);
@@ -536,7 +537,7 @@ fn assign_bank_layouts_from_root(
     block_index: usize,
     bank: LayoutBank,
     lane_count: usize,
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     cell_to_cached_index: &[CachedIndex],
     idom_children: &BlockLists,
     bank_cells: &BankCells,
@@ -608,7 +609,7 @@ fn assign_bank_layouts_from_root(
 }
 
 fn improve_gp_layouts_for_incoming_edges(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     predecessors: &BlockLists,
     cell_to_cached_index: &[CachedIndex],
     bank_cells: &BankCells,
@@ -764,17 +765,17 @@ fn improve_gp_layouts_for_incoming_edges(
 }
 
 fn entry_cache_needs_value(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block_index: usize,
     cell_to_cached_index: &[CachedIndex],
     cell_count: usize,
 ) -> collections::Vec<bool> {
     let mut needs = collections::vec![false; cell_count];
-    let Some(entry_slots) = program.block_entry_cached_cells.get(block_index) else {
+    let Some(entry_slots) = program.stack.block_entry_cached_cells.get(block_index) else {
         return needs;
     };
     let entry_requirements = program
-        .block_entry_cache_requirements
+        .stack.block_entry_cache_requirements
         .get(block_index)
         .map(|r| r.as_slice())
         .unwrap_or(&[]);
@@ -940,7 +941,7 @@ fn simulate_block_exit_layout(
     bank: LayoutBank,
     lane_count: usize,
     prefix_occupied: usize,
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     is_local_func: &[bool],
     table_dispatch_modes: &[TableDispatchMode],
     call_preserve_preferences: &[bool],
@@ -1652,7 +1653,7 @@ mod tests {
     use super::*;
     use crate::middle::ssa_ir::ir::SsaEdge;
 
-    fn long_linear_program(block_count: usize) -> SsaProgram {
+    fn long_linear_program(block_count: usize) -> WasmSsaProgram {
         let blocks = (0..block_count)
             .map(|index| {
                 let terminator = if index + 1 < block_count {
@@ -1673,10 +1674,9 @@ mod tests {
             })
             .collect();
 
-        SsaProgram {
-            entry: SsaTarget(0),
-            blocks,
-            ..SsaProgram::default()
+        WasmSsaProgram {
+            program: SsaProgram { entry: SsaTarget(0), blocks, ..Default::default() },
+            stack: Default::default(),
         }
     }
 

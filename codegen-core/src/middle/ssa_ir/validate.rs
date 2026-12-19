@@ -46,44 +46,6 @@ pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
         ));
     }
 
-    if program.cell_types.len() != program.cell_info.len() {
-        return Err(WasmError::internal(
-            "SSA-IR local slot facts contain types but info entries",
-        ));
-    }
-
-    if !program.block_entry_cached_cells.is_empty()
-        && program.blocks.len() != program.block_entry_cached_cells.len()
-    {
-        return Err(WasmError::internal(
-            "SSA-IR has blocks but block-entry cache rows",
-        ));
-    }
-
-    if !program.block_entry_cache_requirements.is_empty()
-        && program.blocks.len() != program.block_entry_cache_requirements.len()
-    {
-        return Err(WasmError::internal(
-            "SSA-IR block-entry cache-requirement row vector desynced from blocks",
-        ));
-    }
-
-    // The lane row is parallel 1:1 with the cached-slot row per block; the machine
-    // reader indexes them together, so a length divergence is a hard error.
-    if program.block_entry_cached_cells.len() == program.block_entry_cache_requirements.len() {
-        for (slots, lanes) in program
-            .block_entry_cached_cells
-            .iter()
-            .zip(program.block_entry_cache_requirements.iter())
-        {
-            if slots.len() != lanes.len() {
-                return Err(WasmError::internal(
-                    "SSA-IR block-entry cache-requirement row length diverged from its cached-slot row",
-                ));
-            }
-        }
-    }
-
     for (index, block) in program.blocks.iter().enumerate() {
         validate_block_id(block, index).map_err(|e| located(e, index, "block"))?;
         validate_params(&block.params).map_err(|e| located(e, index, "params"))?;

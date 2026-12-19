@@ -124,7 +124,6 @@ impl SsaBuilder {
             .checked_add(1)
             .expect("SSA value id overflow");
         self.program.value_types.push(ty);
-        self.program.value_sink_cell.push(None);
         value
     }
 
@@ -149,12 +148,6 @@ impl SsaBuilder {
             extra_args: collections::Vec::new(),
             terminator: super::ir::SsaTerminator::TrapUnreachable,
         });
-        self.program
-            .block_entry_cached_cells
-            .push(collections::Vec::new());
-        self.program
-            .block_entry_cache_requirements
-            .push(collections::Vec::new());
         if self.current_block.is_none() {
             self.program.entry = id;
         }

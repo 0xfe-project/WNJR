@@ -141,7 +141,7 @@ fn entry_block_does_not_preload_local_used_only_after_call_barrier() {
     assert!(
         prepared
             .ssa
-            .block_entry_cached_cells
+            .stack.block_entry_cached_cells
             .first()
             .map(|slots| !slots.contains(&slot0))
             .unwrap_or(true),

@@ -518,31 +518,8 @@ pub struct SsaTryScope {
 pub struct SsaProgram {
     pub entry: SsaTarget,
     pub blocks: collections::Vec<SsaBlock>,
-    pub cell_types: collections::Vec<Type>,
     pub result_types: collections::Vec<Type>,
-    pub cell_info: collections::Vec<CellInfo>,
-    pub block_entry_cached_cells: collections::Vec<collections::Vec<CellId>>,
-    /// Per-block entry-cache requirement, parallel 1:1 to
-    /// [`Self::block_entry_cached_cells`] (same outer index, same inner length and
-    /// order): each entry slot's `Ensure` (value must be materialized) vs
-    /// `Reserve` (write-first lane). Derived once by the middle (pass D) so the
-    /// machine reads it here instead of re-scanning ops. The machine owns the
-    /// physical lane layout; the plan owns only this context-free requirement.
-    /// This outer vector is intentionally empty during rewrite and structural
-    /// cleanup; once derived from final SSA it is maintained positionally
-    /// alongside `block_entry_cached_cells`.
-    pub block_entry_cache_requirements: collections::Vec<collections::Vec<EntryCacheRequirement>>,
-    /// Whole-function preserved-cache preference, per cell (indexed by
-    /// `CellId.0`): `true` when the residency solver nominated the cell for
-    /// the preserved class (pass D). The machine's restored lane layout reads
-    /// this instead of recomputing it.
-    pub preferred_preserved: collections::Vec<bool>,
-    /// Each cell's frame home, indexed by `CellId.0`. Cells mirror their home
-    /// slot; frame addressing goes through this table, never through the cell
-    /// id itself.
-    pub cell_homes: collections::Vec<SlotIndex>,
     pub value_types: collections::Vec<Type>,
-    pub value_sink_cell: collections::Vec<Option<CellId>>,
     /// Backing store for `SsaOperand::Const` — each entry is a 64-bit value.
     pub const_pool: collections::Vec<u64>,
     /// Deduplicated primitive op vocabulary; `SsaOp` carries a pool index.
@@ -571,13 +548,6 @@ impl SsaProgram {
             .unwrap_or(super::core::Type::I32)
     }
 
-    #[inline]
-    pub(crate) fn value_sink(&self, value: SsaValue) -> Option<CellId> {
-        self.value_sink_cell
-            .get(value.0 as usize)
-            .copied()
-            .flatten()
-    }
 
     /// Append a constant to the const pool and return its operand. No dedup.
     pub(crate) fn intern_const(&mut self, bits: u64) -> SsaOperand {

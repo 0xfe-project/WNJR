@@ -290,7 +290,7 @@ impl<'a> BlockLowerContext<'a> {
             return Ok(());
         }
         let result = results[0];
-        let Some(sink_slot) = self.program().value_sink(result) else {
+        let Some(sink_slot) = self.program().stack.value_sink(result) else {
             return Ok(());
         };
         let Some(cached_index) = self.cached_cell_index(sink_slot) else {

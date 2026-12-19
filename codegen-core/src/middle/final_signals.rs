@@ -15,6 +15,7 @@
 //! derived here is now the residency solver's own nomination, published from
 //! the plan — see `joint_plan::region_solver::nominate_preserved`.)
 
+use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 use crate::middle::wasm_adapter::cache_requirements::entry_cache_requirements;
 
@@ -24,9 +25,9 @@ use crate::middle::ssa_ir::ir::{
 
 /// (A) Per-block, per-entry-slot requirement (`Ensure` | `Reserve`) from the
 /// original `entry_cache_requirement` scan over each FINAL block's emitted ops.
-/// Parallel 1:1 with `program.block_entry_cached_cells`.
+/// Parallel 1:1 with `program.stack.block_entry_cached_cells`.
 pub(super) fn derive_entry_cache_requirements(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
 ) -> collections::Vec<collections::Vec<EntryCacheRequirement>> {
     program
         .blocks
@@ -34,7 +35,7 @@ pub(super) fn derive_entry_cache_requirements(
         .enumerate()
         .map(|(block_index, block)| {
             let entry_slots = program
-                .block_entry_cached_cells
+                .stack.block_entry_cached_cells
                 .get(block_index)
                 .map(|slots| slots.as_slice())
                 .unwrap_or(&[]);

@@ -13,6 +13,7 @@
 //! - No `CellGetCache` or `CellGetSlot` of the same slot exists between
 //!   the producer and the set (i.e., the old cached value is not read)
 
+use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 
 use crate::middle::{
@@ -21,8 +22,8 @@ use crate::middle::{
 };
 
 /// Run the sink planner over all blocks in the program.
-/// Populates `program.value_sink_cell` with sink annotations.
-pub(super) fn plan_sinks(program: &mut SsaProgram) {
+/// Populates `program.stack.value_sink_cell` with sink annotations.
+pub(super) fn plan_sinks(program: &mut WasmSsaProgram) {
     let value_count = program.value_types.len();
     if value_count == 0 {
         return;
@@ -33,7 +34,7 @@ pub(super) fn plan_sinks(program: &mut SsaProgram) {
         plan_block_sinks(block, &mut sinks);
     }
 
-    program.value_sink_cell = sinks;
+    program.stack.value_sink_cell = sinks;
 }
 
 /// Analyze one block for sink opportunities.
@@ -189,45 +190,50 @@ mod tests {
     use crate::sir::primitive_op::PrimitiveOpKind;
 
     use super::plan_sinks;
+    use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
     use crate::middle::frame::FrameSlot;
 
-    fn make_program(ops: collections::Vec<SsaInst>, value_count: usize) -> SsaProgram {
-        SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 2],
-            result_types: collections::Vec::new(),
-            cell_info: collections::vec![
-                CellInfo {
-                    is_param: true,
-                    reads_before_write: true,
-                };
-                2
-            ],
-            blocks: collections::vec![SsaBlock {
-                id: SsaTarget(0),
-                params: collections::vec![],
-                ops,
-                extra_args: collections::Vec::new(),
-                terminator: SsaTerminator::Return { results: None },
-            }],
-            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; value_count],
-            value_sink_cell: collections::vec![None; value_count],
-            block_entry_cached_cells: collections::vec![],
-            block_entry_cache_requirements: collections::vec![],
-            preferred_preserved: collections::Vec::new(),
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+    fn make_program(ops: collections::Vec<SsaInst>, value_count: usize) -> WasmSsaProgram {
+        WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                result_types: collections::Vec::new(),
+                blocks: collections::vec![SsaBlock {
+                    id: SsaTarget(0),
+                    params: collections::vec![],
+                    ops,
+                    extra_args: collections::Vec::new(),
+                    terminator: SsaTerminator::Return { results: None },
+                }],
+                value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; value_count],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 2],
+                cell_info: collections::vec![
+                    CellInfo {
+                        is_param: true,
+                        reads_before_write: true,
+                    };
+                    2
+                ],
+                value_sink_cell: collections::vec![None; value_count],
+                block_entry_cached_cells: collections::vec![],
+                block_entry_cache_requirements: collections::vec![],
+                preferred_preserved: collections::Vec::new(),
+            },
         }
     }
 
     /// Build a primitive Value instruction from raw parts, interning the op
     /// kind into the program's primitive pool.
     fn prim_inst(
-        program: &mut SsaProgram,
+        program: &mut WasmSsaProgram,
         kind: PrimitiveOpKind,
         result: SsaValue,
         args: [SsaOperand; 2],
@@ -250,7 +256,7 @@ mod tests {
         program.blocks[0].ops = collections::vec![i32_const, set_cache];
 
         plan_sinks(&mut program);
-        assert_eq!(program.value_sink_cell[0], Some(CellId(0)));
+        assert_eq!(program.stack.value_sink_cell[0], Some(CellId(0)));
     }
 
     #[test]
@@ -277,7 +283,7 @@ mod tests {
         program.blocks[0].ops = collections::vec![call, set_cache];
 
         plan_sinks(&mut program);
-        assert_eq!(program.value_sink_cell[0], Some(CellId(0)));
+        assert_eq!(program.stack.value_sink_cell[0], Some(CellId(0)));
     }
 
     #[test]
@@ -297,7 +303,7 @@ mod tests {
         program.blocks[0].ops = collections::vec![i32_const, get_cache, set_cache];
 
         plan_sinks(&mut program);
-        assert_eq!(program.value_sink_cell[0], None);
+        assert_eq!(program.stack.value_sink_cell[0], None);
     }
 
     #[test]
@@ -317,7 +323,7 @@ mod tests {
         program.blocks[0].ops = collections::vec![old_value, replacement, spill_old, set_cache];
 
         plan_sinks(&mut program);
-        assert_eq!(program.value_sink_cell[1], None);
+        assert_eq!(program.stack.value_sink_cell[1], None);
     }
 
     #[test]
@@ -350,7 +356,7 @@ mod tests {
         program.blocks[0].ops = collections::vec![i32_const, call, set_cache];
 
         plan_sinks(&mut program);
-        assert_eq!(program.value_sink_cell[0], None);
+        assert_eq!(program.stack.value_sink_cell[0], None);
     }
 
     #[test]
@@ -370,7 +376,7 @@ mod tests {
         program.blocks[0].ops = collections::vec![i32_const, get_cache, set_cache];
 
         plan_sinks(&mut program);
-        assert_eq!(program.value_sink_cell[0], Some(CellId(0)));
+        assert_eq!(program.stack.value_sink_cell[0], Some(CellId(0)));
     }
 
     #[test]
@@ -393,10 +399,10 @@ mod tests {
 
         plan_sinks(&mut program);
         // v0 is a CellGetCache, not a single-result Value — not sinkable.
-        assert_eq!(program.value_sink_cell[0], None);
+        assert_eq!(program.stack.value_sink_cell[0], None);
         // v1 is the add result — sinkable into fp[0]. The CellGetCache of
         // fp[0] before the producer reads the OLD value of fp[0], but it's
         // before the producer, not between producer and set.
-        assert_eq!(program.value_sink_cell[1], Some(CellId(0)));
+        assert_eq!(program.stack.value_sink_cell[1], Some(CellId(0)));
     }
 }

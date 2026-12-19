@@ -40,6 +40,7 @@
 //! edge bindings) at the stored value, which dominates them from the same
 //! block.
 
+use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 use tracked_alloc::collections::BTreeMap;
 
@@ -49,7 +50,7 @@ use crate::middle::{
 };
 use crate::sir::primitive_op::PrimitiveOpKind;
 
-pub(crate) fn forward_bounded_counters(program: &mut SsaProgram) {
+pub(crate) fn forward_bounded_counters(program: &mut WasmSsaProgram) {
     let mut rewrites: collections::Vec<Rewrite> = collections::Vec::new();
     for block_index in 0..program.blocks.len() {
         collect_block_rewrites(program, block_index, &mut rewrites);
@@ -217,7 +218,7 @@ impl ValueFacts {
 }
 
 fn collect_block_rewrites(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block_index: usize,
     rewrites: &mut collections::Vec<Rewrite>,
 ) {
@@ -428,7 +429,7 @@ fn primitive_writes_memory(kind: &PrimitiveOpKind) -> bool {
 /// `None` when the window is inadmissible.
 #[allow(clippy::too_many_arguments)]
 fn window_admissible(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block: &crate::middle::ssa_ir::ir::SsaBlock,
     block_index: usize,
     facts: &ValueFacts,
@@ -521,7 +522,7 @@ struct LoadGuard {
 /// `set C <- loaded; get C -> v; I32Ne(v, #B) -> cond; branch cond`.
 /// (Constant folding has already inlined `#B` into the Ne operand.)
 fn load_guard(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block: &crate::middle::ssa_ir::ir::SsaBlock,
     load_index: usize,
 ) -> Option<LoadGuard> {
@@ -584,7 +585,7 @@ fn load_guard(
     }
 }
 
-fn const_operand(program: &SsaProgram, operand: SsaOperand) -> Option<u64> {
+fn const_operand(program: &WasmSsaProgram, operand: SsaOperand) -> Option<u64> {
     match operand.decode() {
         DecodedOperand::Const(index) => program.const_pool.get(index as usize).copied(),
         _ => None,
@@ -596,7 +597,7 @@ fn const_operand(program: &SsaProgram, operand: SsaOperand) -> Option<u64> {
 /// reaches the block — a `root + const` def (in-block defs before
 /// `before_op` take precedence over entry-reaching defs).
 fn local_root_delta(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     slot: CellId,
     root: CellId,
     block_index: usize,
@@ -660,7 +661,7 @@ fn local_root_delta(
 /// terminator, whose `== bound` successor re-assigns `counter` to a constant
 /// `< bound` before any `local.get counter`).
 fn counter_protocol_holds(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     root: CellId,
     offset: u32,
     counter: CellId,
@@ -710,7 +711,7 @@ fn counter_protocol_holds(
 /// Resolve `src` at `op_index` to a constant defined earlier in the block
 /// (either an inline const operand or an `I32Const` producer).
 fn same_block_const(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block: &crate::middle::ssa_ir::ir::SsaBlock,
     op_index: usize,
     src: SsaOperand,
@@ -735,7 +736,7 @@ fn same_block_const(
 
 #[allow(clippy::too_many_arguments)]
 fn guarded_memloc_load_assignment(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     site_block: usize,
     site_op: usize,
     root: CellId,
@@ -819,7 +820,7 @@ fn guarded_memloc_load_assignment(
 /// block, and must not escape into calls, extra args, or the terminator.
 /// Returns the set's op index.
 fn single_local_set_use(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block: &crate::middle::ssa_ir::ir::SsaBlock,
     load_index: usize,
     loaded: SsaValue,
@@ -870,7 +871,7 @@ fn single_local_set_use(
 /// guarantees the fact was not invalidated when the store opened the window;
 /// re-check the window range explicitly).
 fn increment_recipe(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     block: &crate::middle::ssa_ir::ir::SsaBlock,
     facts: &ValueFacts,
     store_index: usize,
@@ -976,7 +977,7 @@ struct SlotDefs {
 /// Compute reaching definitions of `slot` (classified per site). Returns
 /// `None` when the slot has more than 63 def sites (bitmask limit) — callers
 /// bail conservatively.
-fn slot_reaching_defs(program: &SsaProgram, slot: CellId) -> Option<SlotDefs> {
+fn slot_reaching_defs(program: &WasmSsaProgram, slot: CellId) -> Option<SlotDefs> {
     let mut sites: collections::Vec<(usize, usize, DefFact)> = collections::Vec::new();
     // Implicit zero-init reaches the entry.
     sites.push((usize::MAX, 0, DefFact::Const(0)));
@@ -1067,19 +1068,19 @@ fn slot_reaching_defs(program: &SsaProgram, slot: CellId) -> Option<SlotDefs> {
     Some(SlotDefs { sites, reach_in })
 }
 
-fn apply_rewrite(program: &mut SsaProgram, rewrite: &Rewrite) {
+fn apply_rewrite(program: &mut WasmSsaProgram, rewrite: &Rewrite) {
     // Allocate two fresh values: the re-read of the increment slot and the
     // recomputed sum. The counter is i32 by construction.
     let get_value = SsaValue(program.value_types.len() as u32);
     program
         .value_types
         .push(crate::middle::ssa_ir::core::Type::I32);
-    program.value_sink_cell.push(None);
+    program.stack.value_sink_cell.push(None);
     let add_value = SsaValue(program.value_types.len() as u32);
     program
         .value_types
         .push(crate::middle::ssa_ir::core::Type::I32);
-    program.value_sink_cell.push(None);
+    program.stack.value_sink_cell.push(None);
 
     let block = &mut program.blocks[rewrite.block];
     // Replace the load with the fresh get, insert the Add after it, and

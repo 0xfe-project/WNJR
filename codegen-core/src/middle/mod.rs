@@ -44,7 +44,7 @@ use crate::{backend::BackendConfig, error::WasmError, sir::semantic_ir::Semantic
 use self::{
     frame::{plan_frame_layout, FrameLayoutPlan},
     joint_plan::JointPlanner,
-    ssa_ir::{ir::SsaProgram, target::SsaTarget, validate::validate_program},
+    ssa_ir::{ir::SsaProgram, target::SsaTarget},
     wasm_adapter::{WasmSsaProgram, WasmStackState},
 };
 
@@ -95,13 +95,7 @@ pub(crate) fn prepare_function(
     if semantic.ops.is_empty() {
         return Ok(PreparedFunction {
             frame,
-            ssa: {
-                let program = empty_program(&semantic, frame);
-                WasmSsaProgram {
-                    stack: WasmStackState::from_program(&program),
-                    program,
-                }
-            },
+            ssa: empty_program(&semantic, frame),
         });
     }
 
@@ -151,79 +145,80 @@ pub(crate) fn prepare_function(
     // row cannot see. The preserved-class bit is different: it is the solver's
     // own nomination (the residency was priced with it and the plan's call
     // survival obeys it), so it is published from the plan, not re-derived.
-    ssa.block_entry_cache_requirements = final_signals::derive_entry_cache_requirements(&ssa);
-    ssa.preferred_preserved = preferred_preserved;
+    ssa.stack.block_entry_cache_requirements = final_signals::derive_entry_cache_requirements(&ssa);
+    ssa.stack.preferred_preserved = preferred_preserved;
 
     shrink_prepared_ssa_storage(&mut ssa);
 
     let ssa_validate_phase = phase_span_with_function("ssa_validate", input.function_index);
-    validate_program(&ssa)?;
+    ssa.validate()?;
     drop(ssa_validate_phase);
 
     Ok(PreparedFunction {
         frame,
-        ssa: WasmSsaProgram {
-            stack: WasmStackState::from_program(&ssa),
-            program: ssa,
-        },
+        ssa,
     })
 }
 
-fn shrink_prepared_ssa_storage(ssa: &mut SsaProgram) {
+fn shrink_prepared_ssa_storage(ssa: &mut WasmSsaProgram) {
     ssa.blocks.shrink_to_fit();
     for block in &mut ssa.blocks {
         block.params.shrink_to_fit();
         block.ops.shrink_to_fit();
         block.extra_args.shrink_to_fit();
     }
-    ssa.cell_types.shrink_to_fit();
+    ssa.stack.cell_types.shrink_to_fit();
     ssa.result_types.shrink_to_fit();
-    ssa.cell_info.shrink_to_fit();
-    ssa.block_entry_cached_cells.shrink_to_fit();
-    for slots in &mut ssa.block_entry_cached_cells {
+    ssa.stack.cell_info.shrink_to_fit();
+    ssa.stack.block_entry_cached_cells.shrink_to_fit();
+    for slots in &mut ssa.stack.block_entry_cached_cells {
         slots.shrink_to_fit();
     }
-    ssa.block_entry_cache_requirements.shrink_to_fit();
-    for reqs in &mut ssa.block_entry_cache_requirements {
+    ssa.stack.block_entry_cache_requirements.shrink_to_fit();
+    for reqs in &mut ssa.stack.block_entry_cache_requirements {
         reqs.shrink_to_fit();
     }
     ssa.value_types.shrink_to_fit();
-    ssa.value_sink_cell.shrink_to_fit();
+    ssa.stack.value_sink_cell.shrink_to_fit();
     ssa.const_pool.shrink_to_fit();
     ssa.primitive_pool.shrink_to_fit();
     ssa.call_ops.shrink_to_fit();
 }
 
-fn empty_program(semantic: &SemanticProgram, frame: FrameLayoutPlan) -> SsaProgram {
-    SsaProgram {
-        entry: SsaTarget(0),
-        blocks: collections::Vec::new(),
-        cell_types: semantic
-            .local_types
-            .iter()
-            .copied()
-            .map(crate::middle::wasm_adapter::from_wasm)
-            .collect(),
-        result_types: semantic
-            .result_types
-            .iter()
-            .copied()
-            .map(crate::middle::wasm_adapter::from_wasm)
-            .collect(),
-        cell_info: collections::vec![Default::default(); semantic.local_count as usize],
-        block_entry_cached_cells: collections::Vec::new(),
-        block_entry_cache_requirements: collections::Vec::new(),
-        preferred_preserved: collections::Vec::new(),
-        cell_homes: (0..semantic.local_count)
-            .map(|i| frame.local_slot(i))
-            .collect(),
-        value_types: collections::Vec::new(),
-        value_sink_cell: collections::Vec::new(),
-        const_pool: collections::Vec::new(),
-        primitive_pool: collections::Vec::new(),
-        call_ops: collections::Vec::new(),
-        try_scopes: collections::Vec::new(),
-        block_try_scope: collections::Vec::new(),
+fn empty_program(semantic: &SemanticProgram, frame: FrameLayoutPlan) -> WasmSsaProgram {
+    WasmSsaProgram {
+        program: SsaProgram {
+            entry: SsaTarget(0),
+            blocks: collections::Vec::new(),
+            result_types: semantic
+                .result_types
+                .iter()
+                .copied()
+                .map(crate::middle::wasm_adapter::from_wasm)
+                .collect(),
+            value_types: collections::Vec::new(),
+            const_pool: collections::Vec::new(),
+            primitive_pool: collections::Vec::new(),
+            call_ops: collections::Vec::new(),
+            try_scopes: collections::Vec::new(),
+            block_try_scope: collections::Vec::new(),
+        },
+        stack: WasmStackState {
+            cell_types: semantic
+                .local_types
+                .iter()
+                .copied()
+                .map(crate::middle::wasm_adapter::from_wasm)
+                .collect(),
+            cell_info: collections::vec![Default::default(); semantic.local_count as usize],
+            block_entry_cached_cells: collections::Vec::new(),
+            block_entry_cache_requirements: collections::Vec::new(),
+            preferred_preserved: collections::Vec::new(),
+            cell_homes: (0..semantic.local_count)
+                .map(|i| frame.local_slot(i))
+                .collect(),
+            value_sink_cell: collections::Vec::new(),
+        },
     }
 }
 

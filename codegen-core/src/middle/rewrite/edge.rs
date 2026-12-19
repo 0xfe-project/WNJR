@@ -3,6 +3,7 @@
 //! Stack and SSA edge shape are already handled by the semantic CFG plus block
 //! params. The only repair left here is cached-local set reconciliation.
 
+use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use crate::collections;
 use tracked_alloc::collections::BTreeMap;
 
@@ -46,7 +47,7 @@ pub(super) struct PlanRepairs<'a> {
 }
 
 pub(super) fn insert_boundary_repair_blocks(
-    program: &mut SsaProgram,
+    program: &mut WasmSsaProgram,
     exit_cached_slots: &[collections::Vec<CellId>],
     entry_requirement_spans: &[core::ops::Range<usize>],
     entry_requirement_arena: &[EntryCacheRequirement],
@@ -62,7 +63,7 @@ pub(super) fn insert_boundary_repair_blocks(
         original_len,
     );
     program.blocks.reserve_exact(repair_count);
-    program.block_entry_cached_cells.reserve_exact(repair_count);
+    program.stack.block_entry_cached_cells.reserve_exact(repair_count);
 
     // Scratch reused across blocks for edge enumeration; avoids allocating a
     // fresh Vec per block for the common 1- and 2-edge cases.
@@ -154,7 +155,7 @@ fn edge_slot_ordinal(slot: EdgeSlot) -> usize {
 /// supplied, semantic-to-semantic edges can read it; release rewrite derives
 /// every edge from the target's batched first-touch requirements.
 fn resolve_edge_repair(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     plan: PlanRepairs<'_>,
     semantic_count: usize,
     block_index: usize,
@@ -181,7 +182,7 @@ fn resolve_edge_repair(
     }
     let target_id = target.as_usize();
     let target_entry = program
-        .block_entry_cached_cells
+        .stack.block_entry_cached_cells
         .get(target_id)
         .map(|s| s.as_slice())
         .unwrap_or(&[]);
@@ -202,7 +203,7 @@ fn plan_edge_index(plan: PlanRepairs<'_>, block_index: usize, ordinal: usize) ->
 }
 
 fn count_boundary_repairs(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     exit_cached_slots: &[collections::Vec<CellId>],
     plan: PlanRepairs<'_>,
     semantic_count: usize,
@@ -241,13 +242,13 @@ fn count_boundary_repairs(
 }
 
 fn edge_repair_needed(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
     pred_exit: &[CellId],
     original_target: SsaTarget,
 ) -> bool {
     let target_id = original_target.as_usize();
     let target_entry = program
-        .block_entry_cached_cells
+        .stack.block_entry_cached_cells
         .get(target_id)
         .map(|s| s.as_slice())
         .unwrap_or(&[]);
@@ -273,7 +274,7 @@ fn edge_repair_needed(
 /// [`resolve_edge_repair`]; this half owns only block synthesis, the
 /// identity-forwarding param bindings, and the `RepairBlockKey` dedup.
 fn materialize_repair_block(
-    program: &mut SsaProgram,
+    program: &mut WasmSsaProgram,
     original_target: SsaTarget,
     pred_exit: &[CellId],
     repair: RepairActions,
@@ -319,7 +320,7 @@ fn materialize_repair_block(
         terminator: SsaTerminator::Goto(repair_edge),
     });
     program
-        .block_entry_cached_cells
+        .stack.block_entry_cached_cells
         .push(pred_exit.to_vec().into());
     let target_scope = program.block_try_scope.get(target_id).copied().flatten();
     program.block_try_scope.push(target_scope);
@@ -349,7 +350,7 @@ fn retarget_edge(terminator: &mut SsaTerminator, slot: EdgeSlot, repair_id: SsaT
 }
 
 fn maybe_repair_entry(
-    program: &mut SsaProgram,
+    program: &mut WasmSsaProgram,
     entry_requirement_spans: &[core::ops::Range<usize>],
     entry_requirement_arena: &[EntryCacheRequirement],
 ) {
@@ -359,7 +360,7 @@ fn maybe_repair_entry(
     let (repair, repair_params) = {
         let target_block = program.blocks.get(entry_id);
         let target_entry = program
-            .block_entry_cached_cells
+            .stack.block_entry_cached_cells
             .get(entry_id)
             .map(|s| s.as_slice())
             .unwrap_or(&[]);
@@ -394,7 +395,7 @@ fn maybe_repair_entry(
         terminator: SsaTerminator::Goto(repair_edge),
     });
     program
-        .block_entry_cached_cells
+        .stack.block_entry_cached_cells
         .push(collections::Vec::new());
     program.block_try_scope.push(None);
     program.entry = repair_id;
@@ -466,33 +467,38 @@ mod tests {
         let index = SsaValue(0);
         let cached = SsaValue(1);
 
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            blocks: collections::Vec::new(),
-            cell_types: collections::vec![
-                crate::middle::ssa_ir::core::Type::I32,
-                crate::middle::ssa_ir::core::Type::I32
-            ],
-            result_types: collections::Vec::new(),
-            cell_info: collections::vec![Default::default(), Default::default()],
-            block_entry_cached_cells: collections::vec![
-                collections::Vec::new(),
-                collections::vec![slot0]
-            ],
-            // Requirement rows are intentionally absent until final SSA.
-            block_entry_cache_requirements: collections::Vec::new(),
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![
-                crate::middle::ssa_ir::core::Type::I32,
-                crate::middle::ssa_ir::core::Type::I32
-            ],
-            value_sink_cell: collections::vec![None, None],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::Vec::new(),
+                result_types: collections::Vec::new(),
+                // Requirement rows are intentionally absent until final SSA.
+                value_types: collections::vec![
+                    crate::middle::ssa_ir::core::Type::I32,
+                    crate::middle::ssa_ir::core::Type::I32
+                ],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::vec![
+                    crate::middle::ssa_ir::core::Type::I32,
+                    crate::middle::ssa_ir::core::Type::I32
+                ],
+                cell_info: collections::vec![Default::default(), Default::default()],
+                block_entry_cached_cells: collections::vec![
+                    collections::Vec::new(),
+                    collections::vec![slot0]
+                ],
+                block_entry_cache_requirements: collections::Vec::new(),
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![None, None],
+                ..Default::default()
+            },
         };
         let pool_idx = program
             .intern_primitive(PrimitiveOpKind::I32Const { value: 0 })
@@ -560,7 +566,7 @@ mod tests {
         assert_eq!(repair_target, SsaTarget(2));
         let repair_block = &program.blocks[repair_target.as_usize()];
         assert_eq!(
-            program.block_entry_cached_cells[repair_target.as_usize()],
+            program.stack.block_entry_cached_cells[repair_target.as_usize()],
             collections::vec![slot1]
         );
         assert_eq!(

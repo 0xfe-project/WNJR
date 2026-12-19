@@ -6,6 +6,7 @@
 //! - `edge.rs` owns cached-local boundary repair block insertion
 //! - this file coordinates one block-at-a-time lowering using planner decisions
 
+use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use crate::collections;
 use crate::middle::wasm_adapter::cache_requirements::entry_cache_requirements;
 use core::hash::{Hash, Hasher};
@@ -197,7 +198,7 @@ pub(crate) fn rewrite_function(
     planner: JointPlanner,
     frame: FrameLayoutPlan,
     config: BackendConfig,
-) -> Result<SsaProgram, WasmError> {
+) -> Result<WasmSsaProgram, WasmError> {
     if semantic.ops.is_empty() {
         let cell_info = collect_local_slot_info(&semantic);
         let cell_types: collections::Vec<_> = core::mem::take(&mut semantic.local_types)
@@ -212,23 +213,28 @@ pub(crate) fn rewrite_function(
         let cell_homes = (0..cell_types.len() as u16)
             .map(|i| frame.local_slot(i))
             .collect();
-        return Ok(SsaProgram {
-            entry: SsaTarget(0),
-            blocks: collections::Vec::new(),
-            cell_types,
-            result_types,
-            cell_info,
-            block_entry_cached_cells: collections::Vec::new(),
-            block_entry_cache_requirements: collections::Vec::new(),
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::Vec::new(),
-            value_sink_cell: collections::Vec::new(),
-            cell_homes,
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: collections::Vec::new(),
-            block_try_scope: collections::Vec::new(),
+        return Ok(WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::Vec::new(),
+                result_types,
+                value_types: collections::Vec::new(),
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: collections::Vec::new(),
+                block_try_scope: collections::Vec::new(),
+            },
+            stack: WasmStackState {
+                cell_types,
+                cell_info,
+                block_entry_cached_cells: collections::Vec::new(),
+                block_entry_cache_requirements: collections::Vec::new(),
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::Vec::new(),
+                cell_homes,
+                ..Default::default()
+            },
         });
     }
 
@@ -381,32 +387,37 @@ pub(crate) fn rewrite_function(
     let cell_homes = (0..cell_types.len() as u16)
         .map(|i| frame.local_slot(i))
         .collect();
-    let mut program = SsaProgram {
-        entry: SsaTarget(cfg.entry.0),
-        cell_types,
-        result_types,
-        cell_info,
-        block_entry_cached_cells,
-        // Edge repair derives successor requirements directly from emitted ops.
-        // Publishing rows here would only create placeholders that cleanup has
-        // to reindex before `prepare_function` overwrites them from final SSA.
-        block_entry_cache_requirements: collections::Vec::new(),
-        // Finalized in `prepare_function` over the FINAL SSA (the literal 2c2e010
-        // cross-count dataflow); empty here.
-        preferred_preserved: collections::Vec::new(),
-        blocks,
-        value_types: values
-            .take_types()
-            .into_iter()
-            .map(super::super::wasm_adapter::from_wasm)
-            .collect(),
-        value_sink_cell: collections::Vec::new(),
-        cell_homes,
-        const_pool: collections::Vec::new(),
-        primitive_pool: builder.primitive_pool,
-        try_scopes,
-        block_try_scope,
-        call_ops: builder.call_ops,
+    let mut program = WasmSsaProgram {
+        program: SsaProgram {
+            entry: SsaTarget(cfg.entry.0),
+            result_types,
+            blocks,
+            value_types: values
+                .take_types()
+                .into_iter()
+                .map(super::super::wasm_adapter::from_wasm)
+                .collect(),
+            const_pool: collections::Vec::new(),
+            primitive_pool: builder.primitive_pool,
+            try_scopes,
+            block_try_scope,
+            call_ops: builder.call_ops,
+        },
+        stack: WasmStackState {
+            cell_types,
+            cell_info,
+            block_entry_cached_cells,
+            // Edge repair derives successor requirements directly from emitted ops.
+            // Publishing rows here would only create placeholders that cleanup has
+            // to reindex before `prepare_function` overwrites them from final SSA.
+            block_entry_cache_requirements: collections::Vec::new(),
+            // Finalized in `prepare_function` over the FINAL SSA (the literal 2c2e010
+            // cross-count dataflow); empty here.
+            preferred_preserved: collections::Vec::new(),
+            value_sink_cell: collections::Vec::new(),
+            cell_homes,
+            ..Default::default()
+        },
     };
 
     if let Some(entry_block) = program
@@ -444,10 +455,10 @@ pub(crate) fn rewrite_function(
     // intentionally absent until final SSA is available after cleanup.
     debug_assert_eq!(
         program.blocks.len(),
-        program.block_entry_cached_cells.len(),
+        program.stack.block_entry_cached_cells.len(),
         "block vector and entry-cache-row vector desynced after repair insertion",
     );
-    debug_assert!(program.block_entry_cache_requirements.is_empty());
+    debug_assert!(program.stack.block_entry_cache_requirements.is_empty());
     debug_assert!(
         program
             .blocks

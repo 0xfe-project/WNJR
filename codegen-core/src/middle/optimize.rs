@@ -1343,17 +1343,10 @@ mod tests {
 
     fn empty_program() -> SsaProgram {
         SsaProgram {
-            cell_homes: collections::Vec::new(),
             entry: SsaTarget(0),
             blocks: collections::Vec::new(),
-            cell_types: collections::Vec::new(),
             result_types: collections::Vec::new(),
-            cell_info: collections::Vec::new(),
-            block_entry_cached_cells: collections::Vec::new(),
-            block_entry_cache_requirements: collections::Vec::new(),
-            preferred_preserved: collections::Vec::new(),
             value_types: collections::Vec::new(),
-            value_sink_cell: collections::Vec::new(),
             const_pool: collections::Vec::new(),
             primitive_pool: collections::Vec::new(),
             call_ops: collections::Vec::new(),
@@ -1447,12 +1440,6 @@ mod tests {
             terminator: SsaTerminator::Return { results: None },
         };
         program.blocks.push(block);
-        program
-            .block_entry_cached_cells
-            .push(collections::Vec::new());
-        program
-            .block_entry_cache_requirements
-            .push(collections::Vec::new());
 
         fold_constants_into_operands(&mut program, 0, false);
 
@@ -1507,12 +1494,6 @@ mod tests {
             extra_args: collections::vec![SsaOperand::value(SsaValue(2))],
             terminator: SsaTerminator::Return { results: None },
         });
-        program
-            .block_entry_cached_cells
-            .push(collections::Vec::new());
-        program
-            .block_entry_cache_requirements
-            .push(collections::Vec::new());
 
         fold_constants_into_operands(&mut program, 0, false);
 
@@ -1559,12 +1540,6 @@ mod tests {
                 },
             },
         });
-        program
-            .block_entry_cached_cells
-            .push(collections::Vec::new());
-        program
-            .block_entry_cache_requirements
-            .push(collections::Vec::new());
 
         fold_constants_into_operands(&mut program, 0, false);
 
@@ -1622,12 +1597,6 @@ mod tests {
             extra_args: collections::Vec::new(),
             terminator: SsaTerminator::Return { results: None },
         });
-        program
-            .block_entry_cached_cells
-            .push(collections::Vec::new());
-        program
-            .block_entry_cache_requirements
-            .push(collections::Vec::new());
 
         fold_constants_into_operands(&mut program, 0, false);
 

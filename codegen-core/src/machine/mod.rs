@@ -66,7 +66,7 @@ pub fn lower_ssa_for_testing(
         LowerFunctionInput {
             id,
             frame,
-            ssa,
+            ssa: crate::middle::wasm_adapter::WasmSsaProgram { program: ssa, stack: Default::default() },
             result_count,
         },
         &mut runtime,

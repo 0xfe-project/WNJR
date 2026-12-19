@@ -13,6 +13,9 @@
 //! semantics exactly; they are not heuristic optimizations.
 
 use crate::collections;
+use crate::middle::wasm_adapter::WasmSsaProgram;
+#[cfg(test)]
+use crate::middle::wasm_adapter::WasmStackState;
 
 use super::ssa_ir::{
     ir::{
@@ -22,7 +25,7 @@ use super::ssa_ir::{
     target::SsaTarget,
 };
 
-pub(crate) fn cleanup_program(program: &mut SsaProgram) {
+pub(crate) fn cleanup_program(program: &mut WasmSsaProgram) {
     loop {
         thread_empty_goto_blocks(program);
         merge_goto_successors(program);
@@ -59,13 +62,13 @@ pub(crate) fn cleanup_program(program: &mut SsaProgram) {
 /// drops it. A read taken before `local.set` is a snapshot of the old value
 /// (`local.get x; local.set x ...; br_if` carries the old `x`), and reading
 /// the local again at the target would observe the new one.
-fn fold_block_params_sourced_from_cached_cells(program: &mut SsaProgram) -> bool {
+fn fold_block_params_sourced_from_cached_cells(program: &mut WasmSsaProgram) -> bool {
     // For each `cell.get_cache` result that still equals its local at the end
     // of its block: the local and the defining block.
     let mut cache_get_cell = collections::vec![None; program.value_types.len()];
     // `changed_in[cell] == block_index + 1` while scanning a block backward:
     // the cell changes later in that block.
-    let mut changed_in = collections::vec![0usize; program.cell_types.len()];
+    let mut changed_in = collections::vec![0usize; program.stack.cell_types.len()];
     let mut any_candidate = false;
     for (block_index, block) in program.blocks.iter().enumerate() {
         // Only values bound on this block's own edges can be folded.
@@ -175,9 +178,9 @@ fn fold_block_params_sourced_from_cached_cells(program: &mut SsaProgram) -> bool
             let Some(cell) = common_cells[param_index] else {
                 continue;
             };
-            if program.cell_types.get(cell.0 as usize).copied() != Some(param_ty)
+            if program.stack.cell_types.get(cell.0 as usize).copied() != Some(param_ty)
                 || !program
-                    .block_entry_cached_cells
+                    .stack.block_entry_cached_cells
                     .get(block_index)
                     .is_some_and(|cells| cells.contains(&cell))
             {
@@ -279,7 +282,7 @@ struct ValueSubstitution {
     to: SsaValue,
 }
 
-fn simplify_cache_only_runs(program: &mut SsaProgram) {
+fn simplify_cache_only_runs(program: &mut WasmSsaProgram) {
     for block in &mut program.blocks {
         let old_ops = core::mem::take(&mut block.ops);
         let mut new_ops = collections::Vec::with_capacity(old_ops.len());
@@ -379,7 +382,7 @@ fn cache_run_slot(inst: &SsaInst) -> Option<super::cell::CellId> {
     }
 }
 
-fn thread_empty_goto_blocks(program: &mut SsaProgram) -> bool {
+fn thread_empty_goto_blocks(program: &mut WasmSsaProgram) -> bool {
     // Only an empty block that jumps elsewhere can be threaded; most rounds
     // of the cleanup fixed point find none, so skip the incoming-edge lists.
     let threadable = program.blocks.iter().enumerate().any(|(index, block)| {
@@ -419,7 +422,7 @@ fn thread_empty_goto_blocks(program: &mut SsaProgram) -> bool {
                 continue;
             }
             if program
-                .block_entry_cached_cells
+                .stack.block_entry_cached_cells
                 .get(target.as_usize())
                 .map(|slots| !slots.is_empty())
                 .unwrap_or(false)
@@ -512,7 +515,7 @@ fn edge_location_block(location: EdgeLocation) -> usize {
     }
 }
 
-fn merge_goto_successors(program: &mut SsaProgram) -> bool {
+fn merge_goto_successors(program: &mut WasmSsaProgram) -> bool {
     let mut removed = collections::Vec::new();
     let predecessor_counts = predecessor_counts(program);
     for pred_index in 0..program.blocks.len() {
@@ -531,7 +534,7 @@ fn merge_goto_successors(program: &mut SsaProgram) -> bool {
 }
 
 fn merge_goto_successor(
-    program: &mut SsaProgram,
+    program: &mut WasmSsaProgram,
     pred_index: usize,
     predecessor_counts: &[usize],
 ) -> Option<usize> {
@@ -647,7 +650,7 @@ fn merge_goto_successor(
     Some(succ_index)
 }
 
-fn remove_unreachable_blocks(program: &mut SsaProgram) -> bool {
+fn remove_unreachable_blocks(program: &mut WasmSsaProgram) -> bool {
     if program.blocks.is_empty() {
         return false;
     }
@@ -695,7 +698,7 @@ fn remove_unreachable_blocks(program: &mut SsaProgram) -> bool {
 /// start -- and a handler that is also a fallthrough target shares its start
 /// with the very code that raised -- so a handler block is never eliminated or
 /// merged away.
-fn is_eh_handler(program: &SsaProgram, block_index: usize) -> bool {
+fn is_eh_handler(program: &WasmSsaProgram, block_index: usize) -> bool {
     program.try_scopes.iter().any(|scope| {
         scope
             .catches
@@ -704,7 +707,7 @@ fn is_eh_handler(program: &SsaProgram, block_index: usize) -> bool {
     })
 }
 
-fn predecessor_counts(program: &SsaProgram) -> collections::Vec<usize> {
+fn predecessor_counts(program: &WasmSsaProgram) -> collections::Vec<usize> {
     let mut counts = collections::vec![0usize; program.blocks.len()];
     for block in &program.blocks {
         visit_outgoing_edges(&block.terminator, |edge| {
@@ -717,7 +720,7 @@ fn predecessor_counts(program: &SsaProgram) -> collections::Vec<usize> {
 }
 
 fn all_incoming_edge_locations(
-    program: &SsaProgram,
+    program: &WasmSsaProgram,
 ) -> collections::Vec<collections::Vec<EdgeLocation>> {
     let mut incoming = collections::vec![collections::Vec::new(); program.blocks.len()];
     for (block_index, block) in program.blocks.iter().enumerate() {
@@ -971,7 +974,7 @@ fn substitute_operand(operand: SsaOperand, subst: &[ValueSubstitution]) -> SsaOp
     }
 }
 
-fn remove_blocks(program: &mut SsaProgram, removed: &[usize]) {
+fn remove_blocks(program: &mut WasmSsaProgram, removed: &[usize]) {
     if removed.is_empty() {
         return;
     }
@@ -1002,8 +1005,8 @@ fn remove_blocks(program: &mut SsaProgram, removed: &[usize]) {
     remap_try_metadata(program, &mapping, &removed_mask);
 
     let old_blocks = core::mem::take(&mut program.blocks);
-    let old_entries = core::mem::take(&mut program.block_entry_cached_cells);
-    let old_entry_reqs = core::mem::take(&mut program.block_entry_cache_requirements);
+    let old_entries = core::mem::take(&mut program.stack.block_entry_cached_cells);
+    let old_entry_reqs = core::mem::take(&mut program.stack.block_entry_cache_requirements);
     debug_assert_eq!(old_blocks.len(), old_entries.len());
     debug_assert!(old_entry_reqs.is_empty() || old_entry_reqs.len() == old_blocks.len());
     let kept_blocks = block_len.saturating_sub(removed.len());
@@ -1049,11 +1052,11 @@ fn remove_blocks(program: &mut SsaProgram, removed: &[usize]) {
     debug_assert!(removed_mask.get(program.entry.as_usize()).copied() != Some(true));
     program.entry = mapping[program.entry.as_usize()];
     program.blocks = new_blocks;
-    program.block_entry_cached_cells = new_entries;
-    program.block_entry_cache_requirements = new_entry_reqs;
+    program.stack.block_entry_cached_cells = new_entries;
+    program.stack.block_entry_cache_requirements = new_entry_reqs;
 }
 
-fn remove_one_block(program: &mut SsaProgram, removed_index: usize) {
+fn remove_one_block(program: &mut WasmSsaProgram, removed_index: usize) {
     debug_assert!(
         removed_index < program.blocks.len(),
         "removed block index out of range"
@@ -1061,9 +1064,9 @@ fn remove_one_block(program: &mut SsaProgram, removed_index: usize) {
     debug_assert_ne!(program.entry.as_usize(), removed_index);
 
     program.blocks.remove(removed_index);
-    program.block_entry_cached_cells.remove(removed_index);
-    if !program.block_entry_cache_requirements.is_empty() {
-        program.block_entry_cache_requirements.remove(removed_index);
+    program.stack.block_entry_cached_cells.remove(removed_index);
+    if !program.stack.block_entry_cache_requirements.is_empty() {
+        program.stack.block_entry_cache_requirements.remove(removed_index);
     }
 
     if program.entry.as_usize() > removed_index {
@@ -1099,7 +1102,7 @@ fn remove_one_block(program: &mut SsaProgram, removed_index: usize) {
 ///
 /// The scopes name handler blocks and `block_try_scope` is indexed by block id,
 /// so both go stale as soon as blocks are compacted.
-fn remap_try_metadata(program: &mut SsaProgram, mapping: &[SsaTarget], removed: &[bool]) {
+fn remap_try_metadata(program: &mut WasmSsaProgram, mapping: &[SsaTarget], removed: &[bool]) {
     for scope in &mut program.try_scopes {
         for clause in &mut scope.catches {
             clause.handler = mapping
@@ -1221,7 +1224,7 @@ fn find_binding_value(bindings: &[SsaBinding], param: SsaValue) -> Option<SsaVal
         .map(|binding| binding.value)
 }
 
-fn edge_at(program: &SsaProgram, location: EdgeLocation) -> &SsaEdge {
+fn edge_at(program: &WasmSsaProgram, location: EdgeLocation) -> &SsaEdge {
     match location {
         EdgeLocation::Goto { block } => match &program.blocks[block].terminator {
             SsaTerminator::Goto(edge) => edge,
@@ -1242,7 +1245,7 @@ fn edge_at(program: &SsaProgram, location: EdgeLocation) -> &SsaEdge {
     }
 }
 
-fn edge_at_mut(program: &mut SsaProgram, location: EdgeLocation) -> &mut SsaEdge {
+fn edge_at_mut(program: &mut WasmSsaProgram, location: EdgeLocation) -> &mut SsaEdge {
     match location {
         EdgeLocation::Goto { block } => match &mut program.blocks[block].terminator {
             SsaTerminator::Goto(edge) => edge,
@@ -1276,7 +1279,7 @@ mod tests {
     };
     use crate::sir::primitive_op::PrimitiveOpKind;
 
-    fn value_inst(program: &mut SsaProgram, result: u32) -> SsaInst {
+    fn value_inst(program: &mut WasmSsaProgram, result: u32) -> SsaInst {
         let pool_idx = program
             .intern_primitive(PrimitiveOpKind::I32Const { value: 1 })
             .unwrap();
@@ -1313,78 +1316,82 @@ mod tests {
     #[test]
     fn folds_loop_param_sourced_from_same_cached_cell_on_every_edge() {
         let param = SsaValue(10);
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            blocks: collections::vec![
-                SsaBlock {
-                    id: SsaTarget(0),
-                    params: collections::Vec::new(),
-                    ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
-                        CellId(0),
-                        SsaValue(0)
-                    )],
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(1),
-                        bindings: collections::vec![SsaBinding {
-                            param,
-                            value: SsaValue(0),
-                        }],
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(1),
-                    params: collections::vec![param],
-                    ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
-                        CellId(0),
-                        SsaValue(1)
-                    )],
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Branch {
-                        cond: param,
-                        then_edge: SsaEdge {
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::vec![
+                    SsaBlock {
+                        id: SsaTarget(0),
+                        params: collections::Vec::new(),
+                        ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                            CellId(0),
+                            SsaValue(0)
+                        )],
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
                             target: SsaTarget(1),
                             bindings: collections::vec![SsaBinding {
                                 param,
-                                value: SsaValue(1),
+                                value: SsaValue(0),
                             }],
-                        },
-                        else_edge: SsaEdge {
-                            target: SsaTarget(2),
-                            bindings: collections::Vec::new(),
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(1),
+                        params: collections::vec![param],
+                        ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                            CellId(0),
+                            SsaValue(1)
+                        )],
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Branch {
+                            cond: param,
+                            then_edge: SsaEdge {
+                                target: SsaTarget(1),
+                                bindings: collections::vec![SsaBinding {
+                                    param,
+                                    value: SsaValue(1),
+                                }],
+                            },
+                            else_edge: SsaEdge {
+                                target: SsaTarget(2),
+                                bindings: collections::Vec::new(),
+                            },
                         },
                     },
-                },
-                SsaBlock {
-                    id: SsaTarget(2),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Return { results: None },
-                },
-            ],
-            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
-            result_types: collections::Vec::new(),
-            cell_info: collections::vec![Default::default()],
-            block_entry_cached_cells: collections::vec![
-                collections::vec![CellId(0)],
-                collections::vec![CellId(0)],
-                collections::Vec::new(),
-            ],
-            block_entry_cache_requirements: collections::vec![
-                collections::vec![EntryCacheRequirement::Ensure],
-                collections::vec![EntryCacheRequirement::Ensure],
-                collections::Vec::new(),
-            ],
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 11],
-            value_sink_cell: collections::vec![None; 11],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+                    SsaBlock {
+                        id: SsaTarget(2),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Return { results: None },
+                    },
+                ],
+                result_types: collections::Vec::new(),
+                value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 11],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
+                cell_info: collections::vec![Default::default()],
+                block_entry_cached_cells: collections::vec![
+                    collections::vec![CellId(0)],
+                    collections::vec![CellId(0)],
+                    collections::Vec::new(),
+                ],
+                block_entry_cache_requirements: collections::vec![
+                    collections::vec![EntryCacheRequirement::Ensure],
+                    collections::vec![EntryCacheRequirement::Ensure],
+                    collections::Vec::new(),
+                ],
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![None; 11],
+            },
         };
 
         assert!(fold_block_params_sourced_from_cached_cells(&mut program));
@@ -1412,77 +1419,81 @@ mod tests {
     fn cached_cell_loop_program(
         loop_ops: collections::Vec<SsaInst>,
         back_value: SsaValue,
-    ) -> SsaProgram {
+    ) -> WasmSsaProgram {
         let param = SsaValue(10);
-        SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            blocks: collections::vec![
-                SsaBlock {
-                    id: SsaTarget(0),
-                    params: collections::Vec::new(),
-                    ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
-                        CellId(0),
-                        SsaValue(0)
-                    )],
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(1),
-                        bindings: collections::vec![SsaBinding {
-                            param,
-                            value: SsaValue(0),
-                        }],
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(1),
-                    params: collections::vec![param],
-                    ops: loop_ops,
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Branch {
-                        cond: param,
-                        then_edge: SsaEdge {
+        WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::vec![
+                    SsaBlock {
+                        id: SsaTarget(0),
+                        params: collections::Vec::new(),
+                        ops: collections::vec![crate::middle::wasm_adapter::stack_op::cell_get_cache(
+                            CellId(0),
+                            SsaValue(0)
+                        )],
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
                             target: SsaTarget(1),
                             bindings: collections::vec![SsaBinding {
                                 param,
-                                value: back_value,
+                                value: SsaValue(0),
                             }],
-                        },
-                        else_edge: SsaEdge {
-                            target: SsaTarget(2),
-                            bindings: collections::Vec::new(),
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(1),
+                        params: collections::vec![param],
+                        ops: loop_ops,
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Branch {
+                            cond: param,
+                            then_edge: SsaEdge {
+                                target: SsaTarget(1),
+                                bindings: collections::vec![SsaBinding {
+                                    param,
+                                    value: back_value,
+                                }],
+                            },
+                            else_edge: SsaEdge {
+                                target: SsaTarget(2),
+                                bindings: collections::Vec::new(),
+                            },
                         },
                     },
-                },
-                SsaBlock {
-                    id: SsaTarget(2),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Return { results: None },
-                },
-            ],
-            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
-            result_types: collections::Vec::new(),
-            cell_info: collections::vec![Default::default()],
-            block_entry_cached_cells: collections::vec![
-                collections::vec![CellId(0)],
-                collections::vec![CellId(0)],
-                collections::Vec::new(),
-            ],
-            block_entry_cache_requirements: collections::vec![
-                collections::vec![EntryCacheRequirement::Ensure],
-                collections::vec![EntryCacheRequirement::Ensure],
-                collections::Vec::new(),
-            ],
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 11],
-            value_sink_cell: collections::vec![None; 11],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+                    SsaBlock {
+                        id: SsaTarget(2),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Return { results: None },
+                    },
+                ],
+                result_types: collections::Vec::new(),
+                value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 11],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
+                cell_info: collections::vec![Default::default()],
+                block_entry_cached_cells: collections::vec![
+                    collections::vec![CellId(0)],
+                    collections::vec![CellId(0)],
+                    collections::Vec::new(),
+                ],
+                block_entry_cache_requirements: collections::vec![
+                    collections::vec![EntryCacheRequirement::Ensure],
+                    collections::vec![EntryCacheRequirement::Ensure],
+                    collections::Vec::new(),
+                ],
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![None; 11],
+            },
         }
     }
 
@@ -1522,75 +1533,79 @@ mod tests {
 
     #[test]
     fn threads_empty_goto_chain_and_composes_bindings() {
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            blocks: collections::vec![
-                SsaBlock {
-                    id: SsaTarget(0),
-                    params: collections::vec![SsaValue(0)],
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(1),
-                        bindings: collections::vec![SsaBinding {
-                            param: SsaValue(10),
-                            value: SsaValue(0),
-                        }],
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(1),
-                    params: collections::vec![SsaValue(10)],
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(2),
-                        bindings: collections::vec![SsaBinding {
-                            param: SsaValue(20),
-                            value: SsaValue(10),
-                        }],
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(2),
-                    params: collections::vec![SsaValue(20)],
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(3),
-                        bindings: collections::vec![SsaBinding {
-                            param: SsaValue(30),
-                            value: SsaValue(20),
-                        }],
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(3),
-                    params: collections::vec![SsaValue(30)],
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Return { results: None },
-                },
-            ],
-            cell_types: collections::Vec::new(),
-            result_types: collections::Vec::new(),
-            cell_info: collections::Vec::new(),
-            block_entry_cached_cells: collections::vec![
-                collections::Vec::new(),
-                collections::Vec::new(),
-                collections::Vec::new(),
-                collections::Vec::new()
-            ],
-            block_entry_cache_requirements: collections::vec![collections::Vec::new(); 4],
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 32],
-            value_sink_cell: collections::vec![None; 32],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::vec![
+                    SsaBlock {
+                        id: SsaTarget(0),
+                        params: collections::vec![SsaValue(0)],
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
+                            target: SsaTarget(1),
+                            bindings: collections::vec![SsaBinding {
+                                param: SsaValue(10),
+                                value: SsaValue(0),
+                            }],
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(1),
+                        params: collections::vec![SsaValue(10)],
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
+                            target: SsaTarget(2),
+                            bindings: collections::vec![SsaBinding {
+                                param: SsaValue(20),
+                                value: SsaValue(10),
+                            }],
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(2),
+                        params: collections::vec![SsaValue(20)],
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
+                            target: SsaTarget(3),
+                            bindings: collections::vec![SsaBinding {
+                                param: SsaValue(30),
+                                value: SsaValue(20),
+                            }],
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(3),
+                        params: collections::vec![SsaValue(30)],
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Return { results: None },
+                    },
+                ],
+                result_types: collections::Vec::new(),
+                value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 32],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::Vec::new(),
+                cell_info: collections::Vec::new(),
+                block_entry_cached_cells: collections::vec![
+                    collections::Vec::new(),
+                    collections::Vec::new(),
+                    collections::Vec::new(),
+                    collections::Vec::new()
+                ],
+                block_entry_cache_requirements: collections::vec![collections::Vec::new(); 4],
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![None; 32],
+            },
         };
 
         assert!(thread_empty_goto_blocks(&mut program));
@@ -1612,26 +1627,30 @@ mod tests {
 
     #[test]
     fn merges_goto_successor_with_param_substitution() {
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            blocks: collections::Vec::new(),
-            cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
-            result_types: collections::Vec::new(),
-            cell_info: collections::vec![Default::default()],
-            block_entry_cached_cells: collections::vec![
-                collections::Vec::new(),
-                collections::Vec::new()
-            ],
-            block_entry_cache_requirements: collections::vec![collections::Vec::new(); 2],
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 16],
-            value_sink_cell: collections::vec![None; 16],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::Vec::new(),
+                result_types: collections::Vec::new(),
+                value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 16],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::vec![crate::middle::ssa_ir::core::Type::I32],
+                cell_info: collections::vec![Default::default()],
+                block_entry_cached_cells: collections::vec![
+                    collections::Vec::new(),
+                    collections::Vec::new()
+                ],
+                block_entry_cache_requirements: collections::vec![collections::Vec::new(); 2],
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![None; 16],
+            },
         };
         let vi = value_inst(&mut program, 0);
         program.blocks = collections::vec![
@@ -1678,24 +1697,28 @@ mod tests {
 
     #[test]
     fn merges_entire_goto_chain_before_reindexing() {
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            blocks: collections::Vec::new(),
-            cell_types: collections::Vec::new(),
-            result_types: collections::Vec::new(),
-            cell_info: collections::Vec::new(),
-            block_entry_cached_cells: collections::vec![collections::Vec::new(); 3],
-            // Rewrite intentionally leaves this final-SSA side table absent.
-            block_entry_cache_requirements: collections::Vec::new(),
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 3],
-            value_sink_cell: collections::vec![None; 3],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::Vec::new(),
+                result_types: collections::Vec::new(),
+                value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 3],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::Vec::new(),
+                cell_info: collections::Vec::new(),
+                block_entry_cached_cells: collections::vec![collections::Vec::new(); 3],
+                // Rewrite intentionally leaves this final-SSA side table absent.
+                block_entry_cache_requirements: collections::Vec::new(),
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![None; 3],
+            },
         };
         let vi0 = value_inst(&mut program, 0);
         let vi1 = value_inst(&mut program, 1);
@@ -1742,83 +1765,91 @@ mod tests {
 
     #[test]
     fn remove_unreachable_blocks_prunes_dead_chain() {
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(0),
-            blocks: collections::vec![
-                SsaBlock {
-                    id: SsaTarget(0),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Return { results: None },
-                },
-                SsaBlock {
-                    id: SsaTarget(1),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(2),
-                        bindings: collections::Vec::new(),
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(2),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Return { results: None },
-                },
-            ],
-            cell_types: collections::Vec::new(),
-            result_types: collections::Vec::new(),
-            cell_info: collections::Vec::new(),
-            block_entry_cached_cells: collections::vec![
-                collections::Vec::new(),
-                collections::Vec::new(),
-                collections::Vec::new()
-            ],
-            // Rewrite intentionally leaves this final-SSA side table absent.
-            block_entry_cache_requirements: collections::Vec::new(),
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::Vec::new(),
-            value_sink_cell: collections::Vec::new(),
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(0),
+                blocks: collections::vec![
+                    SsaBlock {
+                        id: SsaTarget(0),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Return { results: None },
+                    },
+                    SsaBlock {
+                        id: SsaTarget(1),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
+                            target: SsaTarget(2),
+                            bindings: collections::Vec::new(),
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(2),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Return { results: None },
+                    },
+                ],
+                result_types: collections::Vec::new(),
+                value_types: collections::Vec::new(),
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::Vec::new(),
+                cell_info: collections::Vec::new(),
+                block_entry_cached_cells: collections::vec![
+                    collections::Vec::new(),
+                    collections::Vec::new(),
+                    collections::Vec::new()
+                ],
+                // Rewrite intentionally leaves this final-SSA side table absent.
+                block_entry_cache_requirements: collections::Vec::new(),
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::Vec::new(),
+            },
         };
 
         assert!(remove_unreachable_blocks(&mut program));
         assert_eq!(program.blocks.len(), 1);
         assert_eq!(program.entry, SsaTarget(0));
-        assert!(program.block_entry_cache_requirements.is_empty());
+        assert!(program.stack.block_entry_cache_requirements.is_empty());
     }
 
     #[test]
     fn does_not_merge_unreachable_predecessor_into_entry() {
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(1),
-            blocks: collections::Vec::new(),
-            cell_types: collections::Vec::new(),
-            result_types: collections::Vec::new(),
-            cell_info: collections::Vec::new(),
-            block_entry_cached_cells: collections::vec![
-                collections::Vec::new(),
-                collections::Vec::new()
-            ],
-            block_entry_cache_requirements: collections::vec![collections::Vec::new(); 2],
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 2],
-            value_sink_cell: collections::vec![None; 2],
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(1),
+                blocks: collections::Vec::new(),
+                result_types: collections::Vec::new(),
+                value_types: collections::vec![crate::middle::ssa_ir::core::Type::I32; 2],
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::Vec::new(),
+                cell_info: collections::Vec::new(),
+                block_entry_cached_cells: collections::vec![
+                    collections::Vec::new(),
+                    collections::Vec::new()
+                ],
+                block_entry_cache_requirements: collections::vec![collections::Vec::new(); 2],
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::vec![None; 2],
+            },
         };
         let vi0 = value_inst(&mut program, 0);
         let vi1 = value_inst(&mut program, 1);
@@ -1856,68 +1887,72 @@ mod tests {
 
     #[test]
     fn remove_single_block_reindexes_targets_and_entry() {
-        let mut program = SsaProgram {
-            cell_homes: collections::Vec::new(),
-            entry: SsaTarget(2),
-            blocks: collections::vec![
-                SsaBlock {
-                    id: SsaTarget(0),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(2),
-                        bindings: collections::Vec::new(),
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(1),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Return { results: None },
-                },
-                SsaBlock {
-                    id: SsaTarget(2),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Goto(SsaEdge {
-                        target: SsaTarget(3),
-                        bindings: collections::Vec::new(),
-                    }),
-                },
-                SsaBlock {
-                    id: SsaTarget(3),
-                    params: collections::Vec::new(),
-                    ops: collections::Vec::new(),
-                    extra_args: collections::Vec::new(),
-                    terminator: SsaTerminator::Return { results: None },
-                },
-            ],
-            cell_types: collections::Vec::new(),
-            result_types: collections::Vec::new(),
-            cell_info: collections::Vec::new(),
-            block_entry_cached_cells: collections::vec![
-                collections::vec![CellId(0)],
-                collections::vec![CellId(1)],
-                collections::vec![CellId(2)],
-                collections::vec![CellId(3)],
-            ],
-            block_entry_cache_requirements: collections::vec![
-                collections::vec![EntryCacheRequirement::Ensure],
-                collections::vec![EntryCacheRequirement::Ensure],
-                collections::vec![EntryCacheRequirement::Ensure],
-                collections::vec![EntryCacheRequirement::Ensure],
-            ],
-            preferred_preserved: collections::Vec::new(),
-            value_types: collections::Vec::new(),
-            value_sink_cell: collections::Vec::new(),
-            const_pool: collections::Vec::new(),
-            primitive_pool: collections::Vec::new(),
-            call_ops: collections::Vec::new(),
-            try_scopes: Default::default(),
-            block_try_scope: Default::default(),
+        let mut program = WasmSsaProgram {
+            program: SsaProgram {
+                entry: SsaTarget(2),
+                blocks: collections::vec![
+                    SsaBlock {
+                        id: SsaTarget(0),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
+                            target: SsaTarget(2),
+                            bindings: collections::Vec::new(),
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(1),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Return { results: None },
+                    },
+                    SsaBlock {
+                        id: SsaTarget(2),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Goto(SsaEdge {
+                            target: SsaTarget(3),
+                            bindings: collections::Vec::new(),
+                        }),
+                    },
+                    SsaBlock {
+                        id: SsaTarget(3),
+                        params: collections::Vec::new(),
+                        ops: collections::Vec::new(),
+                        extra_args: collections::Vec::new(),
+                        terminator: SsaTerminator::Return { results: None },
+                    },
+                ],
+                result_types: collections::Vec::new(),
+                value_types: collections::Vec::new(),
+                const_pool: collections::Vec::new(),
+                primitive_pool: collections::Vec::new(),
+                call_ops: collections::Vec::new(),
+                try_scopes: Default::default(),
+                block_try_scope: Default::default(),
+            },
+            stack: WasmStackState {
+                cell_homes: collections::Vec::new(),
+                cell_types: collections::Vec::new(),
+                cell_info: collections::Vec::new(),
+                block_entry_cached_cells: collections::vec![
+                    collections::vec![CellId(0)],
+                    collections::vec![CellId(1)],
+                    collections::vec![CellId(2)],
+                    collections::vec![CellId(3)],
+                ],
+                block_entry_cache_requirements: collections::vec![
+                    collections::vec![EntryCacheRequirement::Ensure],
+                    collections::vec![EntryCacheRequirement::Ensure],
+                    collections::vec![EntryCacheRequirement::Ensure],
+                    collections::vec![EntryCacheRequirement::Ensure],
+                ],
+                preferred_preserved: collections::Vec::new(),
+                value_sink_cell: collections::Vec::new(),
+            },
         };
 
         remove_blocks(&mut program, &[1]);
@@ -1947,7 +1982,7 @@ mod tests {
             SsaTarget(2)
         );
         assert_eq!(
-            program.block_entry_cached_cells,
+            program.stack.block_entry_cached_cells,
             collections::vec![
                 collections::vec![CellId(0)],
                 collections::vec![CellId(2)],

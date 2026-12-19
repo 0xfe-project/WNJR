@@ -106,10 +106,10 @@ fn hot_loop_body_keeps_hot_local_in_final_entry_with_at_most_one_cold_ensure() {
     let hot_loop_body_cfg = block_for_semantic_index(&pipeline.cfg, 8);
 
     assert!(
-        prepared.ssa.block_entry_cached_cells[hot_loop_body_cfg.as_usize()]
+        prepared.ssa.stack.block_entry_cached_cells[hot_loop_body_cfg.as_usize()]
             .contains(&slot0),
         "the hot loop body block should keep the carried local in its finalized entry boundary; entries={:?}",
-        prepared.ssa.block_entry_cached_cells[hot_loop_body_cfg.as_usize()]
+        prepared.ssa.stack.block_entry_cached_cells[hot_loop_body_cfg.as_usize()]
     );
     assert!(
         count_ensure_cache(&prepared.ssa, slot0) <= 1,
@@ -166,7 +166,7 @@ fn hot_loop_header_needs_repair_on_at_most_one_incoming_edge() {
     let repair_blocks = incoming_cache_repair_blocks(&prepared.ssa, hot_loop_body);
 
     assert!(
-        prepared.ssa.block_entry_cached_cells[hot_loop_body_cfg.as_usize()].contains(&slot0),
+        prepared.ssa.stack.block_entry_cached_cells[hot_loop_body_cfg.as_usize()].contains(&slot0),
         "the loop header should still admit the hot carried local into finalized entry"
     );
     assert!(
@@ -239,7 +239,7 @@ fn loop_dispatch_header_keeps_hot_pass_through_locals_across_backedge() {
     let header_block_ssa = loop_header_block(&prepared.ssa);
     let repair_blocks = incoming_cache_repair_blocks(&prepared.ssa, header_block_ssa);
 
-    let entry = &prepared.ssa.block_entry_cached_cells[header_block.as_usize()];
+    let entry = &prepared.ssa.stack.block_entry_cached_cells[header_block.as_usize()];
     assert!(
         entry.contains(&slot0) && entry.contains(&slot1) && entry.contains(&slot2),
         "a tiny dispatch header should keep the hot pass-through loop locals hot across the backedge; entry={entry:?}"
@@ -330,10 +330,10 @@ fn loop_interior_state_blocks_keep_hot_locals_for_later_dispatch_bodies() {
     // Positive property: the hot loop-carried data locals are admitted to the
     // loop-entry boundary in the first place.
     assert!(
-        prepared.ssa.block_entry_cached_cells[header].contains(&slot0)
-            && prepared.ssa.block_entry_cached_cells[header].contains(&slot1),
+        prepared.ssa.stack.block_entry_cached_cells[header].contains(&slot0)
+            && prepared.ssa.stack.block_entry_cached_cells[header].contains(&slot1),
         "hot loop-carried data locals should be cached at the loop-header entry; entries={:?}",
-        prepared.ssa.block_entry_cached_cells,
+        prepared.ssa.stack.block_entry_cached_cells,
     );
 
     // Whole-loop-body property (subsumes the old two-block checks): no block
@@ -349,7 +349,7 @@ fn loop_interior_state_blocks_keep_hot_locals_for_later_dispatch_bodies() {
             }),
             "no interior loop block should drop the hot loop-carried locals; block b{block_index}={block:?}"
         );
-        let entry = &prepared.ssa.block_entry_cached_cells[block_index];
+        let entry = &prepared.ssa.stack.block_entry_cached_cells[block_index];
         assert!(
             block.ops.iter().all(|inst| {
                 !(inst.op == crate::middle::wasm_adapter::stack_op::CELL_ENSURE_CACHE && entry.contains(&CellId(inst.meta)))
@@ -453,7 +453,7 @@ fn write_first_loop_header_uses_reserve_on_cold_entry_and_no_hot_backedge_repair
     let repair_blocks = incoming_cache_repair_blocks(&prepared.ssa, loop_body);
 
     assert!(
-        prepared.ssa.block_entry_cached_cells[loop_body].contains(&slot0),
+        prepared.ssa.stack.block_entry_cached_cells[loop_body].contains(&slot0),
         "a surviving write-first loop local should stay in the final loop-entry boundary as a reserved hot lane"
     );
     assert!(
@@ -473,7 +473,7 @@ fn write_first_loop_header_uses_reserve_on_cold_entry_and_no_hot_backedge_repair
             <= 1,
         "the write-first local itself should need repair on at most one incoming edge; loop_body={}, entries={:?}, repair_blocks={:?}",
         loop_body,
-        prepared.ssa.block_entry_cached_cells[loop_body].clone(),
+        prepared.ssa.stack.block_entry_cached_cells[loop_body].clone(),
         repair_blocks
     );
     assert!(
@@ -543,13 +543,13 @@ fn hot_loop_header_needs_no_cache_repair_when_all_incoming_edges_already_match()
     let repair_blocks = incoming_cache_repair_blocks(&prepared.ssa, loop_body);
 
     assert_eq!(
-        prepared.ssa.block_entry_cached_cells[loop_body_cfg.as_usize()].as_slice(),
+        prepared.ssa.stack.block_entry_cached_cells[loop_body_cfg.as_usize()].as_slice(),
         &[slot0]
     );
     assert!(
         repair_blocks.is_empty(),
         "matching preheader and backedge exits should not create any cache repair for the loop header; entries={:?}, repair_blocks={:?}",
-        prepared.ssa.block_entry_cached_cells,
+        prepared.ssa.stack.block_entry_cached_cells,
         repair_blocks
     );
 }
@@ -619,21 +619,21 @@ fn loop_header_trims_cold_carried_local_so_only_the_cold_edge_needs_repair() {
         .collect::<collections::Vec<_>>();
 
     assert!(
-        prepared.ssa.block_entry_cached_cells[loop_body_cfg.as_usize()].contains(&slot0),
+        prepared.ssa.stack.block_entry_cached_cells[loop_body_cfg.as_usize()].contains(&slot0),
         "the hot local should stay in the finalized loop-header entry"
     );
     assert!(
-        !prepared.ssa.block_entry_cached_cells[loop_body_cfg.as_usize()].contains(&slot1),
+        !prepared.ssa.stack.block_entry_cached_cells[loop_body_cfg.as_usize()].contains(&slot1),
         "the cold carried local should be trimmed from the finalized loop-header entry"
     );
     assert!(
         slot1_repairs.len() <= 1,
         "only the colder preheader edge should still mention the trimmed local in repair; entries={:?}, repair_blocks={:?}",
-        prepared.ssa.block_entry_cached_cells,
+        prepared.ssa.stack.block_entry_cached_cells,
         repair_blocks
     );
     if let Some(block) = slot1_repairs.first() {
-        let pred_exit = &prepared.ssa.block_entry_cached_cells[block.id.as_usize()];
+        let pred_exit = &prepared.ssa.stack.block_entry_cached_cells[block.id.as_usize()];
         assert!(
             pred_exit.contains(&slot1),
             "if a repair block still mentions the trimmed local, it should come from the predecessor that actually carried it"
