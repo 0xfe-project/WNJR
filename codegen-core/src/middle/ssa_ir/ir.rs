@@ -373,7 +373,8 @@ impl<'a> SsaInstView<'a> {
 /// Argument list view for a Value instruction: up to 2 inline slots plus any
 /// overflow args drawn from the enclosing block's `extra_args`.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SsaArgs<'a> {
+#[doc(hidden)]
+pub struct SsaArgs<'a> {
     inline: [SsaOperand; 2],
     extra: &'a [SsaOperand],
 }

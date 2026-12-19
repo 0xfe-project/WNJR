@@ -7,16 +7,19 @@
 /// through the cell's home slot.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(transparent)]
-pub(crate) struct CellId(pub u16);
+#[doc(hidden)]
+pub struct CellId(pub u16);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct CellInfo {
+#[doc(hidden)]
+pub struct CellInfo {
     pub is_param: bool,
     pub reads_before_write: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EntryCacheRequirement {
+#[doc(hidden)]
+pub enum EntryCacheRequirement {
     Ensure,
     Reserve,
 }
