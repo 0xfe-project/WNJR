@@ -258,3 +258,17 @@ impl From<jit_core::JitError> for WasmError {
         Self::internal(error.message())
     }
 }
+
+impl From<codegen_core::CodegenError> for WasmError {
+    fn from(error: codegen_core::CodegenError) -> Self {
+        use codegen_core::CodegenErrorKind as Kind;
+        match error.kind {
+            Kind::Malformed => Self::malformed(error.message),
+            Kind::Invalid => Self::invalid(error.message),
+            Kind::Unlinkable => Self::unlinkable(error.message),
+            Kind::Exhaustion => Self::exhaustion(error.message),
+            Kind::Trap => Self::trap(error.message),
+            Kind::Internal => Self::internal(error.message),
+        }
+    }
+}

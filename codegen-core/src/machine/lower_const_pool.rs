@@ -8,24 +8,24 @@ use crate::{
     runtime_abi::RuntimeCallMeta,
 };
 
-pub(crate) struct ConstPoolBuilder {
+pub struct ConstPoolBuilder {
     consts: collections::Vec<MachineConstData>,
     const_ids: BTreeMap<(u32, collections::Vec<u8>), MachineConstId>,
 }
 
 impl ConstPoolBuilder {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             consts: collections::Vec::new(),
             const_ids: BTreeMap::new(),
         }
     }
 
-    pub(crate) fn finish(self) -> collections::Vec<MachineConstData> {
+    pub fn finish(self) -> collections::Vec<MachineConstData> {
         self.consts
     }
 
-    pub(crate) fn records(&self) -> &[MachineConstData] {
+    pub fn records(&self) -> &[MachineConstData] {
         &self.consts
     }
 

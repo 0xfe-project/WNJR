@@ -3,19 +3,17 @@
 //! Stack and SSA edge shape are already handled by the semantic CFG plus block
 //! params. The only repair left here is cached-local set reconciliation.
 
-use crate::middle::wasm_adapter::{EntryCacheRequirement};
-use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use crate::collections;
+use crate::middle::ssa_ir::SsaValue;
+use crate::middle::wasm_adapter::EntryCacheRequirement;
+use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use tracked_alloc::collections::BTreeMap;
 
 use crate::middle::{
     cell::CellId,
     joint_plan::facts::{self, RepairActions, RepairActionsSpans, RowSpan, NO_REPAIR},
     ssa_ir::{
-        ir::{
-            SsaBinding, SsaBlock, SsaEdge, SsaInst, SsaProgram,
-            SsaTerminator,
-        },
+        ir::{SsaBinding, SsaBlock, SsaEdge, SsaInst, SsaProgram, SsaTerminator},
         target::SsaTarget,
     },
 };
@@ -64,7 +62,10 @@ pub(super) fn insert_boundary_repair_blocks(
         original_len,
     );
     program.blocks.reserve_exact(repair_count);
-    program.stack.block_entry_cached_cells.reserve_exact(repair_count);
+    program
+        .stack
+        .block_entry_cached_cells
+        .reserve_exact(repair_count);
 
     // Scratch reused across blocks for edge enumeration; avoids allocating a
     // fresh Vec per block for the common 1- and 2-edge cases.
@@ -102,7 +103,13 @@ pub(super) fn insert_boundary_repair_blocks(
                 repair,
                 &mut repair_blocks,
             ) {
-                retarget_edge(&mut program.blocks[block_index].terminator, slot, repair_id);
+                let params = program.blocks[repair_id.as_usize()].params.clone();
+                retarget_edge(
+                    &mut program.blocks[block_index].terminator,
+                    slot,
+                    repair_id,
+                    &params,
+                );
             }
         }
     }
@@ -183,7 +190,8 @@ fn resolve_edge_repair(
     }
     let target_id = target.as_usize();
     let target_entry = program
-        .stack.block_entry_cached_cells
+        .stack
+        .block_entry_cached_cells
         .get(target_id)
         .map(|s| s.as_slice())
         .unwrap_or(&[]);
@@ -249,7 +257,8 @@ fn edge_repair_needed(
 ) -> bool {
     let target_id = original_target.as_usize();
     let target_entry = program
-        .stack.block_entry_cached_cells
+        .stack
+        .block_entry_cached_cells
         .get(target_id)
         .map(|s| s.as_slice())
         .unwrap_or(&[]);
@@ -285,12 +294,6 @@ fn materialize_repair_block(
         return None;
     }
     let target_id = original_target.as_usize();
-    let repair_params = program
-        .blocks
-        .get(target_id)
-        .map(|b| b.params.clone())
-        .unwrap_or_default();
-
     let key = RepairBlockKey {
         target: original_target,
         pred_exit: pred_exit.to_vec().into(),
@@ -301,16 +304,16 @@ fn materialize_repair_block(
     }
 
     let repair_id = SsaTarget(program.blocks.len() as u32);
+    let target_params = program.blocks[target_id].params.clone();
+    let repair_params = fresh_repair_params(program, &target_params);
     let ops = build_repair_ops(&repair);
     let repair_edge = SsaEdge {
         target: original_target,
         bindings: repair_params
             .iter()
             .copied()
-            .map(|param| SsaBinding {
-                param,
-                value: param,
-            })
+            .zip(target_params)
+            .map(|(value, param)| SsaBinding { param, value })
             .collect(),
     };
     program.blocks.push(SsaBlock {
@@ -321,7 +324,8 @@ fn materialize_repair_block(
         terminator: SsaTerminator::Goto(repair_edge),
     });
     program
-        .stack.block_entry_cached_cells
+        .stack
+        .block_entry_cached_cells
         .push(pred_exit.to_vec().into());
     let target_scope = program.block_try_scope.get(target_id).copied().flatten();
     program.block_try_scope.push(target_scope);
@@ -329,24 +333,38 @@ fn materialize_repair_block(
     Some(repair_id)
 }
 
-fn retarget_edge(terminator: &mut SsaTerminator, slot: EdgeSlot, repair_id: SsaTarget) {
-    match (terminator, slot) {
-        (SsaTerminator::Goto(edge), EdgeSlot::Goto) => edge.target = repair_id,
-        (SsaTerminator::Branch { then_edge, .. }, EdgeSlot::BranchThen) => {
-            then_edge.target = repair_id
-        }
-        (SsaTerminator::Branch { else_edge, .. }, EdgeSlot::BranchElse) => {
-            else_edge.target = repair_id
-        }
-        (SsaTerminator::BrTable { entries, .. }, EdgeSlot::BrTable(idx)) => {
-            if let Some(edge) = entries.get_mut(idx) {
-                edge.target = repair_id;
-            }
-        }
-        _ => debug_assert!(
-            false,
-            "retarget_edge: terminator shape changed between enumeration and mutation"
-        ),
+fn fresh_repair_params(
+    program: &mut WasmSsaProgram,
+    params: &[SsaValue],
+) -> collections::Vec<SsaValue> {
+    params
+        .iter()
+        .map(|param| {
+            let ty = program.value_types[param.0 as usize];
+            let value = SsaValue(program.value_types.len() as u32);
+            program.value_types.push(ty);
+            value
+        })
+        .collect()
+}
+
+fn retarget_edge(
+    terminator: &mut SsaTerminator,
+    slot: EdgeSlot,
+    repair_id: SsaTarget,
+    params: &[SsaValue],
+) {
+    let edge = match (terminator, slot) {
+        (SsaTerminator::Goto(edge), EdgeSlot::Goto) => edge,
+        (SsaTerminator::Branch { then_edge, .. }, EdgeSlot::BranchThen) => then_edge,
+        (SsaTerminator::Branch { else_edge, .. }, EdgeSlot::BranchElse) => else_edge,
+        (SsaTerminator::BrTable { entries, .. }, EdgeSlot::BrTable(idx)) => &mut entries[idx],
+        _ => unreachable!("repair edge changed during enumeration"),
+    };
+    edge.target = repair_id;
+    debug_assert_eq!(edge.bindings.len(), params.len());
+    for (binding, &param) in edge.bindings.iter_mut().zip(params) {
+        binding.param = param;
     }
 }
 
@@ -358,10 +376,11 @@ fn maybe_repair_entry(
     let entry_target = program.entry;
     let entry_id = entry_target.as_usize();
 
-    let (repair, repair_params) = {
+    let (repair, target_params) = {
         let target_block = program.blocks.get(entry_id);
         let target_entry = program
-            .stack.block_entry_cached_cells
+            .stack
+            .block_entry_cached_cells
             .get(entry_id)
             .map(|s| s.as_slice())
             .unwrap_or(&[]);
@@ -376,16 +395,15 @@ fn maybe_repair_entry(
     };
 
     let repair_id = SsaTarget(program.blocks.len() as u32);
+    let repair_params = fresh_repair_params(program, &target_params);
     let ops = build_repair_ops(&repair);
     let repair_edge = SsaEdge {
         target: entry_target,
         bindings: repair_params
             .iter()
             .copied()
-            .map(|param| SsaBinding {
-                param,
-                value: param,
-            })
+            .zip(target_params)
+            .map(|(value, param)| SsaBinding { param, value })
             .collect(),
     };
     program.blocks.push(SsaBlock {
@@ -396,7 +414,8 @@ fn maybe_repair_entry(
         terminator: SsaTerminator::Goto(repair_edge),
     });
     program
-        .stack.block_entry_cached_cells
+        .stack
+        .block_entry_cached_cells
         .push(collections::Vec::new());
     program.block_try_scope.push(None);
     program.entry = repair_id;
@@ -455,10 +474,7 @@ pub(super) fn derive_edge_repair(
 mod tests {
     use super::*;
     use crate::middle::ssa_ir::core::Type;
-    use crate::middle::ssa_ir::{
-        ir::{SsaOp, SsaOperand, SsaValue},
-
-    };
+    use crate::middle::ssa_ir::ir::{SsaOp, SsaOperand, SsaValue};
     use crate::sir::primitive_op::PrimitiveOpKind;
 
     #[test]

@@ -6,6 +6,10 @@
 //! - `native_code.bin`: concatenated emitted native machine code bytes
 
 use crate::collections;
+use codegen_core::middle::wasm_adapter::{
+    stack_op::{decode_stack, StackOp},
+    EntryCacheRequirement, WasmSsaProgram as SsaProgram,
+};
 
 use core::fmt::Write as _;
 use tracked_alloc::{format, string::String};
@@ -24,8 +28,8 @@ use crate::{
         jit::middle::cell::CellId,
         jit::middle::frame::FrameSpan,
         jit::middle::ssa_ir::ir::{
-            DecodedOperand, EntryCacheRequirement, SsaBinding, SsaBlock, SsaCallOp, SsaInst,
-            SsaInstView, SsaOperand, SsaProgram, SsaTerminator,
+            DecodedOperand, SsaBinding, SsaBlock, SsaCallOp, SsaInst, SsaInstView, SsaOperand,
+            SsaTerminator,
         },
     },
 };
@@ -238,25 +242,27 @@ fn write_dump_impl(
 
 fn render_lir_program(out: &mut String, program: &SsaProgram) {
     let _ = writeln!(out, "  entry=b{}", program.entry.0);
-    let _ = writeln!(out, "  cells={}", program.cell_types.len());
+    let _ = writeln!(out, "  cells={}", program.stack.cell_types.len());
     // Emit local types so analysis tools can compute GP/FP pressure split.
-    if !program.cell_types.is_empty() {
+    if !program.stack.cell_types.is_empty() {
         let _ = write!(out, "  cell_types=[");
-        for (i, ty) in program.cell_types.iter().enumerate() {
+        for (i, ty) in program.stack.cell_types.iter().enumerate() {
             if i > 0 {
                 let _ = write!(out, ", ");
             }
-            let _ = write!(out, "{ty}");
+            let _ = write!(out, "{ty:?}");
         }
         let _ = writeln!(out, "]");
     }
     for block in &program.blocks {
         let cached = program
+            .stack
             .block_entry_cached_cells
             .get(block.id.0 as usize)
             .cloned()
             .unwrap_or_default();
         let cached_reqs = program
+            .stack
             .block_entry_cache_requirements
             .get(block.id.0 as usize)
             .cloned()
@@ -375,33 +381,36 @@ fn render_lir_inst(inst: &SsaInst, block: &SsaBlock, program: &SsaProgram) -> St
                 result_str,
             )
         }
-        SsaInstView::CellGetSlot { cell, dst } => {
-            format!("cell.get_slot v{} <- c{}", dst.0, cell.0)
-        }
-        SsaInstView::CellGetCache { cell, dst } => {
-            format!("cell.get_cache v{} <- c{}", dst.0, cell.0)
-        }
-        SsaInstView::Fill { slot, dst } => {
-            format!("fill v{} <- fp[{}]", dst.0, slot.0)
-        }
-        SsaInstView::CellSetSlot { cell, src } => {
-            format!("cell.set_slot c{} <- v{}", cell.0, src.0)
-        }
-        SsaInstView::CellSetCache { cell, src } => {
-            format!("cell.set_cache c{} <- v{}", cell.0, src.0)
-        }
-        SsaInstView::CellEnsureCache { cell } => {
-            format!("cell.ensure_cache c{}", cell.0)
-        }
-        SsaInstView::CellReserveCache { cell } => {
-            format!("cell.reserve_cache c{}", cell.0)
-        }
-        SsaInstView::CellDropCache { cell } => {
-            format!("cell.drop_cache c{}", cell.0)
-        }
-        SsaInstView::Spill { slot, src } => {
-            format!("spill fp[{}] <- v{}", slot.0, src.0)
-        }
+        SsaInstView::Adapter => match decode_stack(*inst) {
+            Some(StackOp::CellGetSlot { cell, dst }) => {
+                format!("cell.get_slot v{} <- c{}", dst.0, cell.0)
+            }
+            Some(StackOp::CellGetCache { cell, dst }) => {
+                format!("cell.get_cache v{} <- c{}", dst.0, cell.0)
+            }
+            Some(StackOp::Fill { slot, dst }) => {
+                format!("fill v{} <- fp[{}]", dst.0, slot.0)
+            }
+            Some(StackOp::CellSetSlot { cell, src }) => {
+                format!("cell.set_slot c{} <- v{}", cell.0, src.0)
+            }
+            Some(StackOp::CellSetCache { cell, src }) => {
+                format!("cell.set_cache c{} <- v{}", cell.0, src.0)
+            }
+            Some(StackOp::CellEnsureCache { cell }) => {
+                format!("cell.ensure_cache c{}", cell.0)
+            }
+            Some(StackOp::CellReserveCache { cell }) => {
+                format!("cell.reserve_cache c{}", cell.0)
+            }
+            Some(StackOp::CellDropCache { cell }) => {
+                format!("cell.drop_cache c{}", cell.0)
+            }
+            Some(StackOp::Spill { slot, src }) => {
+                format!("spill fp[{}] <- v{}", slot.0, src.0)
+            }
+            None => String::from("unknown adapter instruction"),
+        },
         SsaInstView::Call(bop) => {
             let rendered = render_call(bop);
             if inst.result.is_some() {
@@ -671,15 +680,12 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
         MachineInstKind::FloatConst { width, dst, bits } => {
             format!("{}.const r{} <- 0x{:x}", fw(width), dst.0, bits)
         }
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::V128Const { dst, bytes } => {
             format!("v128.const r{} <- {:02x?}", dst.0, bytes)
         }
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::V128FromRaw { dst, raw, .. } => {
             format!("v128.from_raw r{} <- {}", dst.0, mval(raw))
         }
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::V128ToRaw { dst, src } => {
             format!("v128.to_raw r{} <- {}", dst.0, mval(src))
         }
@@ -1000,7 +1006,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
                 mval(rhs)
             )
         }
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdUnary {
             opcode,
             dst_ty,
@@ -1012,7 +1017,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             dst.0,
             mval(src)
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdBinary {
             opcode,
             dst_ty,
@@ -1026,7 +1030,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             mval(lhs),
             mval(rhs)
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdTernary {
             opcode,
             dst_ty,
@@ -1042,7 +1045,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             mval(b),
             mval(c)
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdShift {
             opcode,
             dst,
@@ -1054,7 +1056,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             mval(vector),
             mval(shift)
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdExtractLane {
             opcode,
             lane,
@@ -1068,7 +1069,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             dst.0,
             mval(src)
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdReplaceLane {
             opcode,
             lane,
@@ -1082,7 +1082,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             mval(vector),
             mval(scalar)
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdShuffle {
             dst,
             lhs,
@@ -1095,11 +1094,9 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             mval(rhs),
             lanes
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdLoad { opcode, dst, addr } => {
             format!("simd.load[0x{opcode:x}] r{} <- [{}]", dst.0, maddr(addr))
         }
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdStore { opcode, addr, src } => {
             format!(
                 "simd.store[0x{opcode:x}] [{}] <- {}",
@@ -1107,7 +1104,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
                 mval(src)
             )
         }
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdLoadLane {
             opcode,
             lane,
@@ -1121,7 +1117,6 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
             maddr(addr),
             mval(vector)
         ),
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         MachineInstKind::SimdStoreLane {
             opcode,
             lane,

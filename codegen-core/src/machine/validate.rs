@@ -1,5 +1,5 @@
-use crate::error::WasmError;
 use crate::backend::BackendConfig;
+use crate::error::WasmError;
 
 #[cfg(any(debug_assertions, test))]
 use super::machine_ir::is_fp_reg;
@@ -23,7 +23,7 @@ use super::peephole::helpers;
 type ValidateResult = Result<(), WasmError>;
 
 impl MachineProgram {
-    pub(crate) fn validate_32bit_gp_target(
+    pub fn validate_32bit_gp_target(
         &self,
         max_gp_regs: u16,
         config: BackendConfig,
@@ -1275,7 +1275,7 @@ fn validate_frame_slot_offset(
 }
 
 impl MachineModule {
-    pub(crate) fn validate_32bit_gp_target(&self, max_gp_regs: u16) -> Result<(), WasmError> {
+    pub fn validate_32bit_gp_target(&self, max_gp_regs: u16) -> Result<(), WasmError> {
         for func in &self.functions {
             func.program
                 .validate_32bit_gp_target(max_gp_regs, self.config)

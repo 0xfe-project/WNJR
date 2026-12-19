@@ -1,7 +1,7 @@
 //! Register allocation and register-file layout for SSA-IR -> MachineIR lowering.
 
-use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use crate::collections;
+use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 
 use crate::{
     backend::BackendConfig,
@@ -1509,7 +1509,11 @@ pub(super) fn value_type_storage_type(ty: crate::middle::ssa_ir::core::Type) -> 
     match ty {
         crate::middle::ssa_ir::core::Type::F32 => MachineStorageType::Fp32,
         crate::middle::ssa_ir::core::Type::F64 => MachineStorageType::Fp64,
-        crate::middle::ssa_ir::core::Type::I64 | crate::middle::ssa_ir::core::Type::Ptr { address_space: crate::middle::ssa_ir::core::AddressSpace::WasmMemory(_), bits: 64 } => MachineStorageType::GpI64,
+        crate::middle::ssa_ir::core::Type::I64
+        | crate::middle::ssa_ir::core::Type::Ptr {
+            address_space: crate::middle::ssa_ir::core::AddressSpace::WasmMemory(_),
+            bits: 64,
+        } => MachineStorageType::GpI64,
         crate::middle::ssa_ir::core::Type::V128 => MachineStorageType::V128,
         _ => MachineStorageType::GpWord,
     }
@@ -1617,6 +1621,7 @@ mod tests {
             true,
             None,
             None,
+            0,
             false,
             false,
             Default::default(),

@@ -332,6 +332,15 @@ macro_rules! for_each_primitive_op {
     };
 }
 
+macro_rules! shared_field {
+    (ref_type, $value:expr) => {
+        super::shared::ref_type($value)
+    };
+    ($field:ident, $value:expr) => {
+        $value
+    };
+}
+
 macro_rules! define_primitive_ops {
     ($(
         $(#[$attr:meta])*
@@ -346,6 +355,13 @@ macro_rules! define_primitive_ops {
         #[derive(Clone, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
         pub(crate) enum PrimitiveOpKind {
             $( $(#[$attr])* $name $( { $($field : $ty),* } )?, )*
+        }
+
+        pub(super) fn into_shared(op: PrimitiveOpKind) -> codegen_core::sir::primitive_op::PrimitiveOpKind {
+            use codegen_core::sir::primitive_op::PrimitiveOpKind as Shared;
+            match op {
+                $( $(#[$attr])* PrimitiveOpKind::$name $( { $($field),* } )? => Shared::$name $( { $($field: shared_field!($field, $field)),* } )?, )*
+            }
         }
 
         /// Stack effect of every op with table-constant arity. The two ops

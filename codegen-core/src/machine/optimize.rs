@@ -8,8 +8,15 @@ use crate::{
 
 use super::call_abi::collect_preserved_clobbers;
 
-pub(crate) fn optimize_function(function: &mut MachineFunction, config: BackendConfig) {
+mod regional;
+
+pub fn optimize_function(function: &mut MachineFunction, config: BackendConfig) {
     peephole::optimize(&mut function.program, config);
+    if config.optimization_level != crate::OptimizationLevel::O0 && config.gp_unit_bytes == 8 {
+        for block in &mut function.program.blocks {
+            regional::rewrite(block, config);
+        }
+    }
     // Derive ABI metadata once from final MachineIR. Peepholes may add or
     // remove definitions, so a pre-optimization scan would be both stale and
     // redundant.
@@ -20,7 +27,7 @@ pub(crate) fn optimize_function(function: &mut MachineFunction, config: BackendC
 /// Run ISA-agnostic MachineIR optimization passes on every function in a
 /// module. This lives in the outer machine layer so `machine_ir/` remains a
 /// passive definition package for backend-facing data structures.
-pub(crate) fn optimize_module(module: &mut MachineModule) {
+pub fn optimize_module(module: &mut MachineModule) {
     let config = module.config;
     for func in &mut module.functions {
         optimize_function(func, config);

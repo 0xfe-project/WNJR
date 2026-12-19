@@ -1,6 +1,6 @@
-use crate::middle::wasm_adapter::{CellInfo};
-use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
+use crate::middle::wasm_adapter::CellInfo;
+use crate::middle::wasm_adapter::WasmSsaProgram;
 use tracked_alloc::collections::BTreeMap;
 
 use core::mem;
@@ -17,7 +17,7 @@ use crate::{
         frame::FrameSlot,
         ssa_ir::ir::{SsaBlock, SsaInstView, SsaProgram, SsaTerminator, SsaValue},
     },
-    runtime_abi::{native_runtime_abi_layout, NativeRuntimeAbiLayout},
+    runtime_abi::{native_runtime_abi_layout_with_globals_tail, NativeRuntimeAbiLayout},
     value_type::ValueType,
 };
 
@@ -174,6 +174,7 @@ pub(super) struct BlockLowerContext<'a> {
     /// parameter directly into a cache binding on the same register.
     nonlinear_dynamic_reg_owners: collections::Vec<u8>,
     param_slot_state: collections::Vec<ParamSlotState>,
+    globals_tail_offset: u32,
     guard_pages: bool,
     stack_guard_pages: bool,
 }
@@ -197,7 +198,8 @@ fn initial_param_slot_state(
     program: &WasmSsaProgram,
 ) -> Result<collections::Vec<ParamSlotState>, WasmError> {
     let state_len = program
-        .stack.cell_types
+        .stack
+        .cell_types
         .len()
         .max(usize::from(abi.frame_prefix_slots));
     let mut states = collections::vec![ParamSlotState::FrameAuthoritative; state_len];
@@ -271,6 +273,7 @@ impl<'a> BlockLowerContext<'a> {
         is_entry: bool,
         initial_cache_dirty: Option<&[bool]>,
         call_preserved_cache_candidates: Option<&'a [bool]>,
+        globals_tail_offset: u32,
         guard_pages: bool,
         stack_guard_pages: bool,
         scratch: BlockLowerScratch,
@@ -308,7 +311,8 @@ impl<'a> BlockLowerContext<'a> {
             refilled(
                 param_slot_state,
                 program
-                    .stack.cell_types
+                    .stack
+                    .cell_types
                     .len()
                     .max(usize::from(current_abi.frame_prefix_slots)),
                 ParamSlotState::FrameAuthoritative,
@@ -358,6 +362,7 @@ impl<'a> BlockLowerContext<'a> {
             ),
             nonlinear_dynamic_reg_owners,
             param_slot_state,
+            globals_tail_offset,
             guard_pages,
             stack_guard_pages,
         };
@@ -472,7 +477,8 @@ impl<'a> BlockLowerContext<'a> {
     /// for a cell goes through this lookup, never through the cell id itself.
     pub(super) fn cell_home(&self, cell: CellId) -> Result<FrameSlot, WasmError> {
         self.program
-            .stack.cell_homes
+            .stack
+            .cell_homes
             .get(cell.0 as usize)
             .copied()
             .ok_or_else(|| WasmError::internal("cell has no frame home"))
@@ -669,7 +675,7 @@ impl<'a> BlockLowerContext<'a> {
     }
 
     pub(super) fn runtime_abi_layout(&self) -> NativeRuntimeAbiLayout {
-        native_runtime_abi_layout(self.gp_reg_width)
+        native_runtime_abi_layout_with_globals_tail(self.gp_reg_width, self.globals_tail_offset)
     }
 
     pub(super) fn gp_word_mem_width(&self) -> MachineMemWidth {
@@ -1596,7 +1602,8 @@ pub(super) fn explicit_cached_cells(
 /// contexts without a `BlockLowerContext`).
 pub(super) fn cell_home_in(program: &WasmSsaProgram, cell: CellId) -> Result<FrameSlot, WasmError> {
     program
-        .stack.cell_homes
+        .stack
+        .cell_homes
         .get(cell.0 as usize)
         .copied()
         .ok_or_else(|| WasmError::internal("cell has no frame home"))
@@ -1610,7 +1617,8 @@ fn explicit_cached_cell_pref_map(program: &WasmSsaProgram) -> BTreeMap<CellId, C
             CachePrefEntry {
                 ty,
                 info: program
-                    .stack.cell_info
+                    .stack
+                    .cell_info
                     .get(slot_index)
                     .copied()
                     .unwrap_or_default(),

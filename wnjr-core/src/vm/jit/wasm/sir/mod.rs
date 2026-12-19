@@ -10,3 +10,4 @@
 pub(crate) mod common;
 pub(crate) mod primitive_op;
 pub(crate) mod semantic_ir;
+pub(crate) mod shared;

@@ -24,12 +24,12 @@ use super::primitive_op::PrimitiveOpKind;
 /// control stack. `tag_idx = None` marks a `catch_all[_ref]` wildcard;
 /// `forwards_exn = true` marks the `_ref` forms.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SemanticCatchClause {
-    pub(crate) tag_idx: Option<u32>,
-    pub(crate) payload_arity: u16,
-    pub(crate) forwards_exn: bool,
-    pub(crate) stack_drop: u32,
-    pub(crate) target: SemanticTarget,
+pub struct SemanticCatchClause {
+    pub tag_idx: Option<u32>,
+    pub payload_arity: u16,
+    pub forwards_exn: bool,
+    pub stack_drop: u32,
+    pub target: SemanticTarget,
 }
 
 /// One `try_table` region of a function body, recorded at decode time.
@@ -40,21 +40,21 @@ pub(crate) struct SemanticCatchClause {
 /// middle end, which must decide, per call site, which handler a throw raised
 /// across the call would resume at.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SemanticTryScope {
+pub struct SemanticTryScope {
     /// Semantic index of the `TryTable` op itself.
-    pub(crate) try_op: usize,
+    pub try_op: usize,
     /// First op index inside the body (the frame's entry target).
-    pub(crate) start: usize,
+    pub start: usize,
     /// One past the last op inside the body (the index of the `End`).
-    pub(crate) end: usize,
+    pub end: usize,
     /// Catch clauses, in source order.
-    pub(crate) catches: collections::Vec<SemanticCatchClause>,
+    pub catches: collections::Vec<SemanticCatchClause>,
 }
 
 /// One semantic Wasm operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SemanticOp {
-    pub(crate) kind: SemanticOpKind,
+pub struct SemanticOp {
+    pub kind: SemanticOpKind,
 }
 
 /// Semantic function-body op kind.
@@ -63,7 +63,7 @@ pub(crate) struct SemanticOp {
 /// calls, returns, structured control markers, and branch metadata. Ordinary
 /// non-structural ops are represented as `Primitive(PrimitiveOpKind)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SemanticOpKind {
+pub enum SemanticOpKind {
     Primitive(PrimitiveOpKind),
     LocalGet {
         idx: u16,
@@ -190,30 +190,30 @@ pub(crate) enum SemanticOpKind {
 
 /// Semantic program for one function body.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct SemanticProgram {
-    pub(crate) params: u16,
-    pub(crate) results: u16,
-    pub(crate) local_count: u16,
-    pub(crate) max_stack_height: u16,
-    pub(crate) ops: collections::Vec<SemanticOp>,
+pub struct SemanticProgram {
+    pub params: u16,
+    pub results: u16,
+    pub local_count: u16,
+    pub max_stack_height: u16,
+    pub ops: collections::Vec<SemanticOp>,
     /// Per-local value types (params ++ non-param locals).
     ///
     /// When non-empty, `local_types.len() == local_count`.
     /// When empty, downstream consumers should treat all values as untyped.
-    pub(crate) local_types: collections::Vec<ValueType>,
+    pub local_types: collections::Vec<ValueType>,
     /// Function result types in signature order.
     ///
     /// When non-empty, `result_types.len() == results`.
-    pub(crate) result_types: collections::Vec<ValueType>,
+    pub result_types: collections::Vec<ValueType>,
     /// Per-op result types for dynamic producers and structured control signatures.
     ///
     /// Maps semantic op index to result value types for ops that push
     /// results whose types are not deterministic from the opcode alone
     /// (calls, blocks with multi-value signatures, etc.).
-    pub(crate) op_result_types: BTreeMap<usize, collections::Vec<ValueType>>,
+    pub op_result_types: BTreeMap<usize, collections::Vec<ValueType>>,
     /// Every `try_table` region in the body, outermost first in program order.
     /// Empty for functions that contain no `try_table`.
-    pub(crate) try_scopes: collections::Vec<SemanticTryScope>,
+    pub try_scopes: collections::Vec<SemanticTryScope>,
 }
 
 #[cfg(any(debug_assertions, test))]
@@ -236,7 +236,7 @@ fn semantic_op_result_arity(kind: &SemanticOpKind) -> Option<usize> {
 }
 
 impl SemanticProgram {
-    pub(crate) fn requires_simd(&self) -> bool {
+    pub fn requires_simd(&self) -> bool {
         self.local_types
             .iter()
             .chain(self.result_types.iter())
@@ -251,12 +251,12 @@ impl SemanticProgram {
             })
     }
 
-    pub(crate) fn ensure_prepare_supported(&self) -> Result<(), WasmError> {
+    pub fn ensure_prepare_supported(&self) -> Result<(), WasmError> {
         Ok(())
     }
 
     #[cfg(any(debug_assertions, test))]
-    pub(crate) fn validate(&self) -> Result<(), WasmError> {
+    pub fn validate(&self) -> Result<(), WasmError> {
         let len = self.ops.len();
 
         for (_index, op) in self.ops.iter().enumerate() {
@@ -360,7 +360,7 @@ impl SemanticProgram {
 
     #[cfg(not(any(debug_assertions, test)))]
     #[inline]
-    pub(crate) fn validate(&self) -> Result<(), WasmError> {
+    pub fn validate(&self) -> Result<(), WasmError> {
         Ok(())
     }
 }

@@ -427,6 +427,10 @@ fn build_static_summaries(
             .memories
             .first()
             .map(|memory| memory.has_guard_pages()),
+        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+        memory0_is64: None,
+        #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+        memory0_shared: None,
         functions: (0..module.functions.len())
             .map(|index| MachineFunctionAbi {
                 id: MachineFuncId(index as u32),
@@ -491,12 +495,29 @@ fn build_static_summaries(
         );
         let result_count = spec.func_type().results().len() as u16;
         let return_results = frame_return_results(frame, result_count);
+        let to_ssa_type = |ty| {
+            codegen_core::middle::wasm_adapter::from_wasm(super::wasm::sir::shared::value_type(ty))
+        };
+        let params: collections::Vec<_> = spec
+            .func_type()
+            .params()
+            .iter()
+            .copied()
+            .map(to_ssa_type)
+            .collect();
+        let results: collections::Vec<_> = spec
+            .func_type()
+            .results()
+            .iter()
+            .copied()
+            .map(to_ssa_type)
+            .collect();
         let summary = FunctionStaticSummary {
             id: MachineFuncId(func_idx as u32),
             frame,
-            param_locs: derive_param_locs_from_types(spec.func_type().params(), backend),
+            param_locs: derive_param_locs_from_types(&params, backend),
             result_count,
-            return_abi: derive_return_abi(spec.func_type().results(), return_results, backend),
+            return_abi: derive_return_abi(&results, return_results, backend),
         };
         abi.functions[func_idx] = summary.abi();
         is_local_func[func_idx] = true;
@@ -564,7 +585,9 @@ fn parallel_eager_worker_count(module: &ModuleInst) -> usize {
     // Read the explicit policy before inspecting the module or probing the
     // host. Besides forcing the serial pipeline, this keeps benchmark runs
     // independent of CPU-count and cgroup detection.
-    if !module.config().get_parallel_compilation() {
+    if module.config().get_optimization_level() == codegen_core::OptimizationLevel::O0
+        || !module.config().get_parallel_compilation()
+    {
         return 0;
     }
 
@@ -642,6 +665,8 @@ fn compile_semantic_function_owned(
         .map(|block| block.ops.len())
         .sum();
 
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    let (use_guard_pages, use_stack_guard_pages) = (false, false);
     let machine_lower_phase = phase_span_with_function("machine_lower_func", Some(func_idx as u32));
     let (mut machine, abi) = lower_single_function_with_table_dispatch_modes(
         backend,
@@ -656,9 +681,7 @@ fn compile_semantic_function_owned(
         table_dispatch_modes,
         self_absolute_range,
         const_pool,
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         use_guard_pages,
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         use_stack_guard_pages,
     )?;
     optimize_function(&mut machine, backend);
@@ -866,6 +889,8 @@ fn compile_full_streaming_function(
         .sum::<usize>();
 
     let result_count = spec.func_type().results().len() as u16;
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    let (use_guard_pages, use_stack_guard_pages) = (false, false);
     let (mut machine, _abi) = lower_single_function_with_table_dispatch_modes(
         backend,
         LowerFunctionInput {
@@ -879,9 +904,7 @@ fn compile_full_streaming_function(
         table_dispatch_modes,
         self_absolute_range,
         const_pool,
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         use_guard_pages,
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         use_stack_guard_pages,
     )?;
     optimize_function(&mut machine, backend);
@@ -1585,13 +1608,13 @@ pub(crate) fn ensure_module_compiled(store: &JitInstance) -> Result<(), WasmErro
     let use_guard_pages = use_guard_pages && backend.gp_unit_bytes == 8;
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
     let use_stack_guard_pages = backend.gp_unit_bytes == 8;
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    let (use_guard_pages, use_stack_guard_pages) = (false, false);
     let mut lowered = lower_module_with_table_dispatch_modes(
         LowerModuleInput {
             backend,
             functions: prepared_functions,
-            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             use_guard_pages,
-            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             use_stack_guard_pages,
         },
         module.table_dispatch_modes(),

@@ -56,17 +56,14 @@ pub(crate) fn backend_config() -> BackendConfig {
     // mapping and ABI constraints stay in the backend-specific ABI/layout
     // code; this selects policy, not hardware facts.
     #[cfg(target_arch = "aarch64")]
-    {
-        arm64::abi::compile_backend_config()
-    }
+    let mut config = arm64::abi::compile_backend_config();
     #[cfg(target_arch = "riscv64")]
-    {
-        riscv64::abi::compile_backend_config()
-    }
+    let mut config = riscv64::abi::compile_backend_config();
     #[cfg(target_arch = "x86_64")]
-    {
-        x86_64::abi::compile_backend_config()
-    }
+    let mut config = x86_64::abi::compile_backend_config();
+    config.globals_tail_offset =
+        core::mem::size_of::<super::runtime::context::NativeContext>() as u32;
+    config
 }
 
 /// Which ISA the JIT targets on this build, for embedders that report it.

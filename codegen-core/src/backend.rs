@@ -21,6 +21,8 @@
 /// rely on callee preservation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BackendConfig {
+    /// Host JIT context tail offset; zero selects the standalone ABI.
+    pub globals_tail_offset: u32,
     /// Size in bytes of one GP budget unit on the target backend.
     ///
     /// This is separate from the frame-slot contract. Wasm values still
@@ -108,6 +110,7 @@ impl BackendConfig {
             .saturating_add(gp_internal_scratch);
         let fp_dynamic_budget = fp_volatile_dynamic.saturating_add(fp_preserved_dynamic);
         Self {
+            globals_tail_offset: 0,
             optimization_level: crate::OptimizationLevel::O0,
             gp_unit_bytes,
             gp_volatile_dynamic,

@@ -53,7 +53,7 @@ impl SsaValue {
     }
 
     #[inline]
-    pub(crate) fn is_some(self) -> bool {
+    pub fn is_some(self) -> bool {
         self.0 != u32::MAX
     }
 }
@@ -126,7 +126,7 @@ impl SsaOperand {
     }
 
     #[inline]
-    pub(crate) fn decode(self) -> DecodedOperand {
+    pub fn decode(self) -> DecodedOperand {
         if self.is_none() {
             DecodedOperand::None
         } else if (self.0 & Self::CONST_TAG) != 0 {
@@ -265,7 +265,7 @@ impl SsaInst {
     /// `program` for their pool lookups; non-primitive variants only need
     /// the enclosing block for extra_args.
     #[inline]
-    pub(crate) fn view<'a>(&self, program: &'a Program, block: &'a SsaBlock) -> SsaInstView<'a> {
+    pub fn view<'a>(&self, program: &'a Program, block: &'a SsaBlock) -> SsaInstView<'a> {
         decode_view(*self, program, block)
     }
 }
@@ -356,7 +356,7 @@ impl<'a> SsaArgs<'a> {
     }
 
     /// Iterator over all present operands in order.
-    pub(crate) fn iter(&self) -> SsaArgIter<'_> {
+    pub fn iter(&self) -> SsaArgIter<'_> {
         SsaArgIter {
             args: *self,
             index: 0,
@@ -373,7 +373,7 @@ impl<'a> SsaArgs<'a> {
     }
 }
 
-pub(crate) struct SsaArgIter<'a> {
+pub struct SsaArgIter<'a> {
     args: SsaArgs<'a>,
     index: usize,
 }
@@ -552,7 +552,7 @@ pub struct SsaBlock<I = SsaInst> {
 
 impl SsaBlock {
     #[inline]
-    pub(crate) fn view<'a>(&'a self, inst_idx: usize, program: &'a Program) -> SsaInstView<'a> {
+    pub fn view<'a>(&'a self, inst_idx: usize, program: &'a Program) -> SsaInstView<'a> {
         decode_view(self.ops[inst_idx], program, self)
     }
 

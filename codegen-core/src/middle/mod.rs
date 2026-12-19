@@ -8,8 +8,8 @@
 pub(crate) mod cell;
 pub mod frame;
 pub mod ssa_ir {
-    pub use super::shared_ssa::*;
     pub use super::shared_ssa::Program as SsaProgram;
+    pub use super::shared_ssa::*;
     pub mod ir {
         pub use super::super::shared_ssa::ir::*;
         pub use super::super::shared_ssa::Program as SsaProgram;
@@ -59,7 +59,7 @@ use self::{
 
 /// Preparation input bundle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PrepareInput {
+pub struct PrepareInput {
     pub config: BackendConfig,
     pub function_index: Option<u32>,
 }
@@ -74,7 +74,7 @@ pub(crate) struct PrepareInput {
 /// clears native code on a table-mutation revert; the recompile re-runs
 /// `prepare_function`).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ModuleFacts<'a> {
+pub struct ModuleFacts<'a> {
     /// Per-function-index locality: is callee `i` a locally-JIT-compiled
     /// function (vs an imported/host function)?
     pub is_local_func: &'a [bool],
@@ -82,12 +82,12 @@ pub(crate) struct ModuleFacts<'a> {
 
 /// Shared frontend output consumed by interpreter and native backends.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PreparedFunction {
+pub struct PreparedFunction {
     pub frame: FrameLayoutPlan,
     pub ssa: WasmSsaProgram,
 }
 
-pub(crate) fn prepare_function(
+pub fn prepare_function(
     input: PrepareInput,
     facts: ModuleFacts<'_>,
     semantic: SemanticProgram,
@@ -163,10 +163,7 @@ pub(crate) fn prepare_function(
     ssa.validate()?;
     drop(ssa_validate_phase);
 
-    Ok(PreparedFunction {
-        frame,
-        ssa,
-    })
+    Ok(PreparedFunction { frame, ssa })
 }
 
 fn shrink_prepared_ssa_storage(ssa: &mut WasmSsaProgram) {
@@ -231,4 +228,4 @@ fn empty_program(semantic: &SemanticProgram, frame: FrameLayoutPlan) -> WasmSsaP
     }
 }
 
-pub(crate) mod wasm_adapter;
+pub mod wasm_adapter;

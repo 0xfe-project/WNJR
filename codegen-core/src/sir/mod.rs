@@ -7,7 +7,9 @@
 //! This module contains ONLY definitions — no decoding, no inlining, no
 //! transformation logic.
 
-pub(crate) mod common;
+#[doc(hidden)]
+pub mod common;
 #[doc(hidden)]
 pub mod primitive_op;
-pub(crate) mod semantic_ir;
+#[doc(hidden)]
+pub mod semantic_ir;

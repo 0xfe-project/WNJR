@@ -1,17 +1,20 @@
 //! Wasm-only stack, frame, and cache state attached to shared SSA.
 
-use tracked_alloc::collections::BTreeMap;
-use crate::{error::WasmError, middle::ssa_ir::{SsaInst, SsaProgram, SsaValue}};
-use super::stack_op::{decode_stack, StackOp};
 use super::frame::{CellInfo, EntryCacheRequirement};
+use super::stack_op::{decode_stack, StackOp};
 use crate::collections;
 use crate::middle::cell::CellId;
 use crate::middle::frame::FrameSlot;
 use crate::middle::ssa_ir::core::Type;
+use crate::{
+    error::WasmError,
+    middle::ssa_ir::{SsaInst, SsaProgram, SsaValue},
+};
+use tracked_alloc::collections::BTreeMap;
 
 /// Wasm lowering metadata kept outside frontend-neutral code.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct WasmStackState {
+pub struct WasmStackState {
     pub cell_types: collections::Vec<Type>,
     pub cell_info: collections::Vec<CellInfo>,
     pub block_entry_cached_cells: collections::Vec<collections::Vec<CellId>>,
@@ -23,7 +26,7 @@ pub(crate) struct WasmStackState {
 
 /// Wasm adapter view pairing shared SSA with Wasm stack metadata.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct WasmSsaProgram {
+pub struct WasmSsaProgram {
     pub program: crate::middle::ssa_ir::ir::SsaProgram,
     pub stack: WasmStackState,
 }
@@ -36,50 +39,55 @@ impl WasmStackState {
             .copied()
             .flatten()
     }
-
 }
 
 impl WasmSsaProgram {
     pub(crate) fn validate(&self) -> Result<(), crate::error::WasmError> {
-    if self.stack.cell_types.len() != self.stack.cell_info.len() {
-        return Err(WasmError::internal(
-            "SSA-IR local slot facts contain types but info entries",
-        ));
-    }
+        if self.stack.cell_types.len() != self.stack.cell_info.len() {
+            return Err(WasmError::internal(
+                "SSA-IR local slot facts contain types but info entries",
+            ));
+        }
 
-    if !self.stack.block_entry_cached_cells.is_empty()
-        && self.blocks.len() != self.stack.block_entry_cached_cells.len()
-    {
-        return Err(WasmError::internal(
-            "SSA-IR has blocks but block-entry cache rows",
-        ));
-    }
-
-    if !self.stack.block_entry_cache_requirements.is_empty()
-        && self.blocks.len() != self.stack.block_entry_cache_requirements.len()
-    {
-        return Err(WasmError::internal(
-            "SSA-IR block-entry cache-requirement row vector desynced from blocks",
-        ));
-    }
-
-    // The lane row is parallel 1:1 with the cached-slot row per block; the machine
-    // reader indexes them together, so a length divergence is a hard error.
-    if self.stack.block_entry_cached_cells.len() == self.stack.block_entry_cache_requirements.len() {
-        for (slots, lanes) in self.stack.block_entry_cached_cells
-            .iter()
-            .zip(self.stack.block_entry_cache_requirements.iter())
+        if !self.stack.block_entry_cached_cells.is_empty()
+            && self.blocks.len() != self.stack.block_entry_cached_cells.len()
         {
-            if slots.len() != lanes.len() {
-                return Err(WasmError::internal(
+            return Err(WasmError::internal(
+                "SSA-IR has blocks but block-entry cache rows",
+            ));
+        }
+
+        if !self.stack.block_entry_cache_requirements.is_empty()
+            && self.blocks.len() != self.stack.block_entry_cache_requirements.len()
+        {
+            return Err(WasmError::internal(
+                "SSA-IR block-entry cache-requirement row vector desynced from blocks",
+            ));
+        }
+
+        // The lane row is parallel 1:1 with the cached-slot row per block; the machine
+        // reader indexes them together, so a length divergence is a hard error.
+        if self.stack.block_entry_cached_cells.len()
+            == self.stack.block_entry_cache_requirements.len()
+        {
+            for (slots, lanes) in self
+                .stack
+                .block_entry_cached_cells
+                .iter()
+                .zip(self.stack.block_entry_cache_requirements.iter())
+            {
+                if slots.len() != lanes.len() {
+                    return Err(WasmError::internal(
                     "SSA-IR block-entry cache-requirement row length diverged from its cached-slot row",
                 ));
+                }
             }
         }
-    }
 
         crate::middle::ssa_ir::validate::validate_with_adapter(&self.program, adapter_input)?;
-        if !self.value_types.is_empty() { validate_cached_cell_slot_types(&self.program)?; }
+        if !self.value_types.is_empty() {
+            validate_cached_cell_slot_types(&self.program)?;
+        }
         Ok(())
     }
 }
@@ -99,9 +107,22 @@ impl core::ops::DerefMut for WasmSsaProgram {
 
 fn adapter_input(inst: SsaInst) -> Result<Option<SsaValue>, WasmError> {
     match decode_stack(inst) {
-        Some(StackOp::Spill {src,..} | StackOp::CellSetSlot {src,..} | StackOp::CellSetCache {src,..}) => Ok(Some(src)),
-        Some(StackOp::Fill {..} | StackOp::CellGetSlot {..} | StackOp::CellGetCache {..} | StackOp::CellEnsureCache {..} | StackOp::CellReserveCache {..} | StackOp::CellDropCache {..}) => Ok(None),
-        None => Err(WasmError::invalid("SSA block instruction has invalid adapter operands")),
+        Some(
+            StackOp::Spill { src, .. }
+            | StackOp::CellSetSlot { src, .. }
+            | StackOp::CellSetCache { src, .. },
+        ) => Ok(Some(src)),
+        Some(
+            StackOp::Fill { .. }
+            | StackOp::CellGetSlot { .. }
+            | StackOp::CellGetCache { .. }
+            | StackOp::CellEnsureCache { .. }
+            | StackOp::CellReserveCache { .. }
+            | StackOp::CellDropCache { .. },
+        ) => Ok(None),
+        None => Err(WasmError::invalid(
+            "SSA block instruction has invalid adapter operands",
+        )),
     }
 }
 fn validate_cached_cell_slot_types(program: &SsaProgram) -> Result<(), WasmError> {

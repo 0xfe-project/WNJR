@@ -164,10 +164,15 @@ fn validate_impl(
             SsaTerminator::ReturnScalar { result, results } => {
                 let ty = match result {
                     SsaScalarResultLoc::Live { value, ty, .. } => {
+                        // Decoded Wasm has already checked reference subtyping against
+                        // the module type context, which is not stored in shared SSA.
                         if !program
                             .value_types
                             .get(value.0 as usize)
-                            .is_some_and(|actual| actual.is_compatible_with(ty))
+                            .is_some_and(|actual| {
+                                actual.is_compatible_with(ty)
+                                    || (!strict && actual.is_ref() && ty.is_ref())
+                            })
                         {
                             return Err(WasmError::invalid(
                                 "SSA block return operand type mismatch",

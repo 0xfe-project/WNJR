@@ -15,7 +15,7 @@ pub(crate) const CELL_RESERVE_CACHE: SsaOp = SsaOp::adapter(7);
 pub(crate) const CELL_DROP_CACHE: SsaOp = SsaOp::adapter(8);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StackOp {
+pub enum StackOp {
     Fill { slot: FrameSlot, dst: SsaValue },
     Spill { slot: FrameSlot, src: SsaValue },
     CellGetSlot { cell: CellId, dst: SsaValue },
@@ -27,7 +27,7 @@ pub(crate) enum StackOp {
     CellDropCache { cell: CellId },
 }
 
-pub(crate) fn decode_stack(inst: SsaInst) -> Option<StackOp> {
+pub fn decode_stack(inst: SsaInst) -> Option<StackOp> {
     let cell = |n| CellId(n);
     match inst.op {
         FILL => Some(StackOp::Fill {

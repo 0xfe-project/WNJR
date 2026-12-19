@@ -47,7 +47,7 @@ pub(super) fn count_value_uses(kind: &MachineInstKind, reg: MachineReg) -> usize
 }
 
 /// Visit all source (read) values in an instruction.
-pub(crate) fn visit_source_values(kind: &MachineInstKind, mut f: impl FnMut(&MachineValue)) {
+pub fn visit_source_values(kind: &MachineInstKind, mut f: impl FnMut(&MachineValue)) {
     match kind {
         MachineInstKind::Move { src, .. } => f(src),
         MachineInstKind::FloatConst { .. } => {}
@@ -448,11 +448,7 @@ pub(super) fn value_is_reg(v: &MachineValue, reg: MachineReg) -> bool {
 
 /// Check if `reg` is used by any instruction in `ops` or the terminator before
 /// being redefined.
-pub(crate) fn reg_live_after(
-    ops: &[MachineInst],
-    term: &MachineTerminator,
-    reg: MachineReg,
-) -> bool {
+pub fn reg_live_after(ops: &[MachineInst], term: &MachineTerminator, reg: MachineReg) -> bool {
     for inst in ops {
         if inst_uses_value(&inst.kind, reg) {
             return true;
@@ -512,10 +508,7 @@ fn visit_terminator_non_edge_source_regs(term: &MachineTerminator, mut f: impl F
 ///
 /// Call result destinations are definitions, not reads, even when they also
 /// appear in the success edge's post-call arguments.
-pub(crate) fn visit_terminator_source_regs(
-    term: &MachineTerminator,
-    mut f: impl FnMut(MachineReg),
-) {
+pub fn visit_terminator_source_regs(term: &MachineTerminator, mut f: impl FnMut(MachineReg)) {
     match term {
         MachineTerminator::Jump(edge) => visit_edge_source_regs(edge, &mut f),
         MachineTerminator::Branch {

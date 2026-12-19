@@ -70,7 +70,7 @@ struct BorrowedLowerFunctionInput<'a> {
 /// Owned lowering input that allows the caller to release prepared SSA
 /// progressively while MachineIR is built.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LowerFunctionInput {
+pub struct LowerFunctionInput {
     pub id: MachineFuncId,
     pub frame: FrameLayoutPlan,
     pub ssa: WasmSsaProgram,
@@ -92,7 +92,7 @@ impl LowerFunctionInput {
 /// Owned whole-module lowering request. This is used by the production compile
 /// pipeline so SSA can be dropped function-by-function during lowering.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LowerModuleInput {
+pub struct LowerModuleInput {
     pub backend: BackendConfig,
     pub functions: collections::Vec<LowerFunctionInput>,
     pub use_guard_pages: bool,
@@ -102,12 +102,12 @@ pub(crate) struct LowerModuleInput {
 /// Result of lowering prepared SSA-IR into MachineIR plus backend-facing ABI
 /// metadata derived from the shared frame plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LoweredMachineModule {
+pub struct LoweredMachineModule {
     pub module: MachineModule,
     pub abi: MachineModuleAbi,
 }
 
-pub(crate) fn lower_module_with_table_dispatch_modes(
+pub fn lower_module_with_table_dispatch_modes(
     input: LowerModuleInput,
     table_dispatch_modes: &[TableDispatchMode],
     self_absolute_range: SelfAbsoluteFunctionRange,
@@ -179,7 +179,7 @@ pub(crate) fn lower_module_with_table_dispatch_modes(
     Ok(LoweredMachineModule { module, abi })
 }
 
-pub(crate) fn lower_single_function_with_table_dispatch_modes(
+pub fn lower_single_function_with_table_dispatch_modes(
     backend: BackendConfig,
     function: LowerFunctionInput,
     runtime: &mut [MachineFunctionAbi],
@@ -246,7 +246,8 @@ fn lower_function_runtime(
     // is the interned zero vector, so one store makes that load valid.
     let init_locals = input
         .ssa
-        .stack.cell_info
+        .stack
+        .cell_info
         .iter()
         .enumerate()
         .filter(|&(i, info)| {
@@ -276,13 +277,15 @@ fn derive_param_locs(
 ) -> collections::Vec<MachineParamLoc> {
     let types = if !program.stack.cell_info.is_empty() {
         program
-            .stack.cell_info
+            .stack
+            .cell_info
             .iter()
             .take_while(|info| info.is_param)
             .enumerate()
             .map(|(i, _)| {
                 program
-                    .stack.cell_types
+                    .stack
+                    .cell_types
                     .get(i)
                     .copied()
                     .unwrap_or(crate::middle::ssa_ir::core::Type::I64)
@@ -304,7 +307,7 @@ fn derive_param_locs(
     derive_param_locs_from_types(&types, config)
 }
 
-pub(crate) fn derive_param_locs_from_types(
+pub fn derive_param_locs_from_types(
     param_types: &[crate::middle::ssa_ir::core::Type],
     config: BackendConfig,
 ) -> collections::Vec<MachineParamLoc> {
@@ -479,6 +482,7 @@ fn lower_function(
                 .get(target.as_usize())
                 .map(|dirty| dirty.as_slice()),
             Some(&call_preserved_cache_candidates),
+            config.globals_tail_offset,
             guard_pages,
             stack_guard_pages,
             core::mem::take(&mut scratch),
@@ -1202,7 +1206,9 @@ pub(super) fn slot_offset_bytes(slot: FrameSlot) -> Result<i32, WasmError> {
     Ok(bytes)
 }
 
-fn derive_return_results(program: &WasmSsaProgram) -> Result<Option<MachineFrameRegion>, WasmError> {
+fn derive_return_results(
+    program: &WasmSsaProgram,
+) -> Result<Option<MachineFrameRegion>, WasmError> {
     let mut derived: Option<Option<MachineFrameRegion>> = None;
     for block in &program.blocks {
         let results = match &block.terminator {
@@ -1235,7 +1241,7 @@ fn frame_span_region(span: FrameSpan) -> MachineFrameRegion {
     }
 }
 
-pub(crate) fn derive_return_abi(
+pub fn derive_return_abi(
     result_types: &[crate::middle::ssa_ir::core::Type],
     return_results: Option<MachineFrameRegion>,
     config: BackendConfig,
@@ -2797,7 +2803,13 @@ fn program_value_storage_type(program: &WasmSsaProgram, value: SsaValue) -> Mach
     match program.value_types.get(value.0 as usize).copied() {
         Some(crate::middle::ssa_ir::core::Type::F32) => MachineStorageType::Fp32,
         Some(crate::middle::ssa_ir::core::Type::F64) => MachineStorageType::Fp64,
-        Some(crate::middle::ssa_ir::core::Type::I64 | crate::middle::ssa_ir::core::Type::Ptr { address_space: crate::middle::ssa_ir::core::AddressSpace::WasmMemory(_), bits: 64 }) => MachineStorageType::GpI64,
+        Some(
+            crate::middle::ssa_ir::core::Type::I64
+            | crate::middle::ssa_ir::core::Type::Ptr {
+                address_space: crate::middle::ssa_ir::core::AddressSpace::WasmMemory(_),
+                bits: 64,
+            },
+        ) => MachineStorageType::GpI64,
         Some(crate::middle::ssa_ir::core::Type::V128) => MachineStorageType::V128,
         Some(_) | None => MachineStorageType::GpWord,
     }
@@ -4895,7 +4907,11 @@ fn simulate_block_cache_exit_state(
     let mut resident = collections::vec![false; entry_dirty.len()];
     let mut dirty = collections::vec![false; entry_dirty.len()];
 
-    if let Some(entry_slots) = program.stack.block_entry_cached_cells.get(block.id.as_usize()) {
+    if let Some(entry_slots) = program
+        .stack
+        .block_entry_cached_cells
+        .get(block.id.as_usize())
+    {
         for &slot in entry_slots {
             if let Some(cached_index) = cached_cell_index(slot_to_index, slot) {
                 resident[cached_index] = true;
@@ -4984,7 +5000,11 @@ fn cached_cell_index(slot_to_index: &[u32], cell: CellId) -> Option<usize> {
 /// (a lane kept assigned across the call so the post-call reload lands in the
 /// same lane), not value survival — measured worth 1.3k instructions on
 /// sqlite, so the two classifications diverge on purpose.
-fn is_direct_local_ssa_call(program: &WasmSsaProgram, is_local_func: &[bool], call_index: u16) -> bool {
+fn is_direct_local_ssa_call(
+    program: &WasmSsaProgram,
+    is_local_func: &[bool],
+    call_index: u16,
+) -> bool {
     match program.call_ops.get(call_index as usize) {
         Some(SsaCallOp::CallDirect { callee, .. }) => is_local_func
             .get(*callee as usize)
