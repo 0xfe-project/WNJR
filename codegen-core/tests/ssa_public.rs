@@ -675,3 +675,37 @@ fn optimizer_preserves_trap_memory_call_atomic_and_fp_operations() {
     validate_program(&program).unwrap();
     assert_eq!(program.blocks[0].ops, expected);
 }
+
+#[test]
+fn object_compilation_propagates_invalid_ssa_at_both_levels() {
+    use codegen_core::target::{TargetArch, TargetOs, TargetSpec};
+    let mut b = SsaBuilder::new();
+    let (_, params) = b.create_block(&[SsaType::I32]);
+    let op = b.add_primitive(PrimitiveOpKind::I32Add).unwrap();
+    let value = b.value(SsaType::I32);
+    b.append_inst(SsaInst::primitive(
+        op,
+        value,
+        [SsaOperand::value(params[0]); 2],
+        0,
+    ))
+    .unwrap();
+    b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
+    let mut program = b.finish().unwrap();
+    program.value_types[value.0 as usize] = SsaType::F32;
+    let target = TargetSpec::wasm_aot(TargetArch::X86_64, TargetOs::Linux, false, false);
+    for level in [
+        codegen_core::OptimizationLevel::O0,
+        codegen_core::OptimizationLevel::O2,
+    ] {
+        let error = codegen_core::machine::compile_ssa_to_object(
+            target,
+            level,
+            Default::default(),
+            program.clone(),
+        )
+        .unwrap_err();
+        assert!(error.message().contains("integer result type mismatch"));
+        assert!(error.to_string().contains("(block 0 instruction 0)"));
+    }
+}

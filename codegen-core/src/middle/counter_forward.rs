@@ -452,16 +452,26 @@ mod effect_tests {
             wasm_adapter::stack_op,
         };
         use PrimitiveOpKind as P;
+        let orders = [
+            AtomicOrder::Relaxed,
+            AtomicOrder::Acquire,
+            AtomicOrder::Release,
+            AtomicOrder::AcqRel,
+            AtomicOrder::SeqCst,
+        ];
         for barrier in [
             None,
             Some(P::I32Store8 {
                 offset: 3,
                 memidx: 0,
             }),
-            Some(P::OrderedFence {
-                order: AtomicOrder::Acquire,
-            }),
-        ] {
+        ]
+        .into_iter()
+        .chain(
+            orders
+                .into_iter()
+                .map(|order| Some(P::OrderedFence { order })),
+        ) {
             let mut program = WasmSsaProgram::default();
             let add = program.intern_primitive(P::I32Add).unwrap();
             let store = program
