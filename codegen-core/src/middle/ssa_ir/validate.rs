@@ -23,9 +23,43 @@ pub(crate) fn validate_with_adapter(
     program: &SsaProgram,
     adapter_input: impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
 ) -> Result<(), WasmError> {
-    for inst in program.blocks.iter().flat_map(|b| &b.ops) {
-        if inst.op != SsaOp::CALL && !inst.op.is_primitive() {
-            adapter_input(*inst)?;
+    for (block_index, block) in program.blocks.iter().enumerate() {
+        for (index, &inst) in block.ops.iter().enumerate() {
+            let at =
+                |message| WasmError::invalid(message).at(block_index, "instruction", Some(index));
+            if inst.op == SsaOp::CALL {
+                if usize::from(inst.meta) >= program.call_ops.len() {
+                    return Err(at("SSA call index is out of range"));
+                }
+                continue;
+            }
+            let Some(pool) = inst.op.as_primitive_idx() else {
+                adapter_input(inst).map_err(|e| e.at(block_index, "instruction", Some(index)))?;
+                continue;
+            };
+            let op = program
+                .primitive_pool
+                .get(pool as usize)
+                .ok_or_else(|| at("SSA primitive index is out of range"))?;
+            let extra_count = crate::sir::primitive_op::stack_effect(op)
+                .0
+                .saturating_sub(2);
+            let extra = if extra_count == 0 {
+                &[][..]
+            } else {
+                let start = usize::from(inst.meta);
+                block
+                    .extra_args
+                    .get(start..start + extra_count)
+                    .ok_or_else(|| at("SSA extra operand range is out of bounds"))?
+            };
+            for operand in inst.args.iter().chain(extra) {
+                if let super::ir::DecodedOperand::Const(index) = operand.decode() {
+                    if index as usize >= program.const_pool.len() {
+                        return Err(at("SSA constant index is out of range"));
+                    }
+                }
+            }
         }
     }
     if program.blocks.is_empty() {
