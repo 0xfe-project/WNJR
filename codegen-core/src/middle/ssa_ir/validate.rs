@@ -7,7 +7,8 @@ use crate::error::WasmError;
 
 use super::ir::SsaProgram;
 use super::ir::{
-    SsaBinding, SsaBlock, SsaEdge, SsaInst, SsaInstView, SsaOp, SsaScalarResultLoc, SsaTerminator, SsaValue,
+    SsaBinding, SsaBlock, SsaEdge, SsaInst, SsaInstView, SsaOp, SsaScalarResultLoc, SsaTerminator,
+    SsaValue,
 };
 
 fn located(error: WasmError, _block: usize, where_: &str) -> WasmError {
@@ -28,12 +29,21 @@ fn located(error: WasmError, _block: usize, where_: &str) -> WasmError {
 }
 
 pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
-    validate_with_adapter(program, |_| Err(WasmError::invalid("SSA block instruction requires an adapter")))
+    validate_with_adapter(program, |_| {
+        Err(WasmError::invalid(
+            "SSA block instruction requires an adapter",
+        ))
+    })
 }
 
-pub(crate) fn validate_with_adapter(program: &SsaProgram, adapter_input: impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>) -> Result<(), WasmError> {
+pub(crate) fn validate_with_adapter(
+    program: &SsaProgram,
+    adapter_input: impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
+) -> Result<(), WasmError> {
     for inst in program.blocks.iter().flat_map(|b| &b.ops) {
-        if inst.op != SsaOp::CALL && !inst.op.is_primitive() { adapter_input(*inst)?; }
+        if inst.op != SsaOp::CALL && !inst.op.is_primitive() {
+            adapter_input(*inst)?;
+        }
     }
     if program.blocks.is_empty() {
         if program.entry.as_usize() != 0 {
@@ -123,7 +133,10 @@ pub(crate) fn validate_with_adapter(program: &SsaProgram, adapter_input: impl Fn
     Ok(())
 }
 
-fn validate_value_dominance(program: &SsaProgram, adapter_input: &impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>) -> Result<(), WasmError> {
+fn validate_value_dominance(
+    program: &SsaProgram,
+    adapter_input: &impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
+) -> Result<(), WasmError> {
     if program.value_types.is_empty() {
         return Ok(());
     }
@@ -263,6 +276,40 @@ fn validate_value_dominance(program: &SsaProgram, adapter_input: &impl Fn(SsaIns
                                 ));
                             }
                         }
+                        P::NativeLoadI32 { .. } | P::NativeStoreI32 { .. } => {
+                            use super::core::AddressSpace;
+                            let mut operands = args.iter();
+                            let address = operands
+                                .next()
+                                .and_then(|a| a.as_value())
+                                .and_then(|v| program.value_types.get(v.0 as usize));
+                            if !matches!(
+                                address,
+                                Some(Type::Ptr {
+                                    address_space: AddressSpace::Native,
+                                    bits: 32 | 64
+                                })
+                            ) {
+                                return Err(WasmError::invalid(
+                                    "SSA block instruction native memory requires a native pointer",
+                                ));
+                            }
+                            if matches!(op, P::NativeLoadI32 { .. }) {
+                                if program.value_types.get(result.0 as usize) != Some(&Type::I32) {
+                                    return Err(WasmError::invalid(
+                                        "SSA block instruction native load result type mismatch",
+                                    ));
+                                }
+                            } else if result.is_some()
+                                || !operands.next().and_then(|a| a.as_value()).is_some_and(|v| {
+                                    program.value_types.get(v.0 as usize) == Some(&Type::I32)
+                                })
+                            {
+                                return Err(WasmError::invalid(
+                                    "SSA block instruction native store operand type mismatch",
+                                ));
+                            }
+                        }
                         P::I32Load { .. } | P::I32Store { .. } => {
                             // The Wasm address is an integer offset; native pointers are not offsets.
                             if let Some(address) = args.iter().next().and_then(|arg| arg.as_value())
@@ -286,7 +333,9 @@ fn validate_value_dominance(program: &SsaProgram, adapter_input: &impl Fn(SsaIns
                     }
                 }
                 SsaInstView::Adapter => {
-                    if let Some(value) = adapter_input(block.ops[i])? { check(value, b, i)?; }
+                    if let Some(value) = adapter_input(block.ops[i])? {
+                        check(value, b, i)?;
+                    }
                 }
                 SsaInstView::Call(call) => {
                     let args = match call {
@@ -416,7 +465,9 @@ fn validate_value_type_coverage(program: &SsaProgram) -> Result<(), WasmError> {
                 }
                 SsaInstView::Adapter => {
                     let result = block.ops[inst_idx].result;
-                    if result.is_some() { check(result)?; }
+                    if result.is_some() {
+                        check(result)?;
+                    }
                 }
                 SsaInstView::Call(_) => {
                     let inst = &block.ops[inst_idx];

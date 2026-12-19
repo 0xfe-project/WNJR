@@ -45,7 +45,7 @@ pub struct SsaValue(pub u32);
 
 impl SsaValue {
     /// Sentinel for "no value" (used for missing results or unused fields).
-    pub(crate) const NONE: Self = Self(u32::MAX);
+    pub const NONE: Self = Self(u32::MAX);
 
     #[inline]
     pub(crate) fn is_none(self) -> bool {

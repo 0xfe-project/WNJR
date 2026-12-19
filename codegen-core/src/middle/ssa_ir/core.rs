@@ -95,7 +95,8 @@ impl Effect {
     pub(crate) fn for_primitive(op: &crate::sir::primitive_op::PrimitiveOpKind) -> Self {
         use crate::sir::primitive_op::PrimitiveOpKind as P;
         match op {
-            P::I32Load { .. }
+            P::NativeLoadI32 { .. }
+            | P::I32Load { .. }
             | P::I32Load8S { .. }
             | P::I32Load8U { .. }
             | P::I32Load16S { .. }
@@ -112,7 +113,8 @@ impl Effect {
             | P::V128Load { .. }
             | P::SimdMemLoadV128 { .. }
             | P::SimdMemLoadLaneV128 { .. } => Self::TRAPPING_READ,
-            P::I32Store { .. }
+            P::NativeStoreI32 { .. }
+            | P::I32Store { .. }
             | P::I32Store8 { .. }
             | P::I32Store16 { .. }
             | P::I64Store { .. }

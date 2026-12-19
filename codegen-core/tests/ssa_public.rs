@@ -491,3 +491,79 @@ fn verifier_rejects_native_pointer_as_wasm_address() {
         "block instruction Wasm memory address",
     );
 }
+
+#[test]
+fn public_builder_lowers_native_pointer_load_and_store() {
+    use codegen_core::machine::machine_ir::{MachineFuncId, MachineInstKind};
+    use codegen_core::middle::ssa_ir::core::AddressSpace;
+    let mut b = SsaBuilder::new();
+    let (_, params) = b.create_block(&[SsaType::Ptr {
+        address_space: AddressSpace::Native,
+        bits: 64,
+    }]);
+    let loaded = b.value(SsaType::I32);
+    let ptr = SsaOperand::value(params[0]);
+    let load = b
+        .add_primitive(PrimitiveOpKind::NativeLoadI32 { offset: 4 })
+        .unwrap();
+    let store = b
+        .add_primitive(PrimitiveOpKind::NativeStoreI32 { offset: 8 })
+        .unwrap();
+    b.append_inst(SsaInst::primitive(load, loaded, [ptr, SsaOperand::NONE], 0))
+        .unwrap();
+    b.append_inst(SsaInst::primitive(
+        store,
+        codegen_core::middle::ssa_ir::SsaValue::NONE,
+        [ptr, SsaOperand::value(loaded)],
+        0,
+    ))
+    .unwrap();
+    b.set_result_types(vec![SsaType::I32]);
+    b.set_terminator(SsaTerminator::ReturnScalar {
+        result: codegen_core::middle::ssa_ir::SsaScalarResultLoc::Live {
+            value: loaded,
+            ty: SsaType::I32,
+            slot: FrameSlot(0),
+        },
+        results: FrameSpan::new(FrameSlot(0), 1),
+    })
+    .unwrap();
+    let program = b.finish().unwrap();
+    let mut backend =
+        codegen_core::backend::BackendConfig::with_volatility(8, 6, 4, 1, 4, 0, 4, 4, true, 3);
+    for level in [
+        codegen_core::OptimizationLevel::O0,
+        codegen_core::OptimizationLevel::O2,
+    ] {
+        backend.optimization_level = level;
+        let lowered = codegen_core::machine::lower_ssa_for_testing(
+            backend,
+            MachineFuncId(0),
+            Default::default(),
+            program.clone(),
+            1,
+        )
+        .unwrap();
+        let ops = lowered.program.blocks.iter().flat_map(|b| &b.ops);
+        assert!(ops
+            .clone()
+            .any(|op| matches!(&op.kind, MachineInstKind::Load { addr, .. } if addr.offset == 4)));
+        assert!(ops
+            .clone()
+            .any(|op| matches!(&op.kind, MachineInstKind::Store { addr, .. } if addr.offset == 8)));
+    }
+}
+
+#[test]
+fn verifier_rejects_wasm_pointer_as_native_address() {
+    reject_bad_primitive(
+        PrimitiveOpKind::NativeLoadI32 { offset: 0 },
+        SsaType::Ptr {
+            address_space: codegen_core::middle::ssa_ir::core::AddressSpace::WasmMemory(0),
+            bits: 32,
+        },
+        SsaType::I32,
+        false,
+        "block instruction native memory requires a native pointer",
+    );
+}

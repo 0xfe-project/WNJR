@@ -197,6 +197,8 @@ macro_rules! for_each_primitive_op {
             SimdMemStoreLaneV128 { opcode: u32, lane: u8, offset: u32, memidx: u32 } => (2, 0),
             V128Load { offset: u32, memidx: u32 } => (1, 1),
             V128Store { offset: u32, memidx: u32 } => (2, 0),
+            NativeLoadI32 { offset: i32 } => (1, 1),
+            NativeStoreI32 { offset: i32 } => (2, 0),
             I32Load { offset: u32, memidx: u32 } => (1, 1),
             I64Load { offset: u32, memidx: u32 } => (1, 1),
             F32Load { offset: u32, memidx: u32 } => (1, 1),
@@ -557,7 +559,8 @@ pub(crate) fn result_type(kind: &PrimitiveOpKind) -> Option<ValueType> {
         | PrimitiveOpKind::I64x2Bitmask => ValueType::I32,
 
         // Loads — result type matches the load type
-        PrimitiveOpKind::I32Load { .. }
+        PrimitiveOpKind::NativeLoadI32 { .. }
+        | PrimitiveOpKind::I32Load { .. }
         | PrimitiveOpKind::I32Load8S { .. }
         | PrimitiveOpKind::I32Load8U { .. }
         | PrimitiveOpKind::I32Load16S { .. }
@@ -578,7 +581,8 @@ pub(crate) fn result_type(kind: &PrimitiveOpKind) -> Option<ValueType> {
         PrimitiveOpKind::V128Store { .. } | PrimitiveOpKind::SimdMemStoreLaneV128 { .. } => {
             return None
         }
-        PrimitiveOpKind::I32Store { .. }
+        PrimitiveOpKind::NativeStoreI32 { .. }
+        | PrimitiveOpKind::I32Store { .. }
         | PrimitiveOpKind::I64Store { .. }
         | PrimitiveOpKind::F32Store { .. }
         | PrimitiveOpKind::F64Store { .. }

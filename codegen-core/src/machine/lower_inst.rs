@@ -7,9 +7,9 @@ use crate::simd_op::OpcodeFD;
 use crate::{
     error::WasmError,
     machine::machine_ir::{
-        MachineBlockId, MachineBranchCond, MachineEdge, MachineFloatWidth, MachineInst,
-        MachineInstKind, MachineIntWidth, MachineLoadExtension, MachineMemWidth, MachineReg,
-        MachineRegOwner, MachineResultSrc, MachineReturnAbi, MachineReturnValue,
+        MachineAddr, MachineBlockId, MachineBranchCond, MachineEdge, MachineFloatWidth,
+        MachineInst, MachineInstKind, MachineIntWidth, MachineLoadExtension, MachineMemWidth,
+        MachineReg, MachineRegOwner, MachineResultSrc, MachineReturnAbi, MachineReturnValue,
         MachineStorageType, MachineTerminator, MachineTrapKind, MachineValue,
     },
     middle::{
@@ -786,6 +786,43 @@ impl<'a> BlockLowerContext<'a> {
             }
             P::TableSet { table_idx, retag } => {
                 self.lower_table_set(*table_idx, args, *retag, continuation, trap)?
+            }
+            P::NativeLoadI32 { offset } => {
+                let pointer = single_arg(args)?.unwrap_value();
+                let base = self.use_value(pointer)?;
+                let dst = self
+                    .alloc_result_value_reusing_dead_inputs(single_result(results)?, &[pointer])?;
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::Load {
+                        owner: MachineRegOwner::LinearValue,
+                        ty: MachineStorageType::GpWord,
+                        dst,
+                        addr: MachineAddr {
+                            base,
+                            offset: *offset,
+                        },
+                        width: MachineMemWidth::U32,
+                        extension: MachineLoadExtension::None,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeStoreI32 { offset } => {
+                let (pointer, data) = two_args(args)?;
+                let base = self.use_value(pointer.unwrap_value())?;
+                let src = self.use_value(data.unwrap_value())?;
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty: MachineStorageType::GpWord,
+                        addr: MachineAddr {
+                            base,
+                            offset: *offset,
+                        },
+                        width: MachineMemWidth::U32,
+                        src: MachineValue::Reg(src),
+                    },
+                });
+                LeafLowering::InPlace
             }
             P::V128Load { offset, memidx } => {
                 self.lower_v128_load(*offset, *memidx, args, results)?
