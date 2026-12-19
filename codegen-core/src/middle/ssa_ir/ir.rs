@@ -446,7 +446,7 @@ impl<'a> Iterator for SsaArgIter<'a> {
 }
 
 fn decode_view<'a>(inst: SsaInst, program: &'a SsaProgram, block: &'a SsaBlock) -> SsaInstView<'a> {
-    if crate::middle::wasm_adapter::stack_op::decode_stack(inst).is_some() {
+    if inst.op != SsaOp::CALL && !inst.op.is_primitive() {
         return SsaInstView::Adapter;
     }
     match inst.op {
