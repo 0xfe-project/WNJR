@@ -220,10 +220,14 @@ impl SsaBuilder {
 
     /// Validate and finish the program.
     pub fn finish(mut self) -> Result<super::ir::SsaProgram, crate::error::WasmError> {
-        if self.unterminated.iter().any(|&missing| missing) {
-            return Err(WasmError::invalid(
-                "SSA builder block is missing its terminator",
-            ));
+        if let Some(index) = self.unterminated.iter().position(|&missing| missing) {
+            return Err(
+                WasmError::invalid("SSA builder block is missing its terminator").at(
+                    index,
+                    "terminator",
+                    None,
+                ),
+            );
         }
         for block in &self.program.blocks {
             if let super::ir::SsaTerminator::Return { results } = block.terminator {

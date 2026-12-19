@@ -11,23 +11,6 @@ use super::ir::{
     SsaValue,
 };
 
-fn located(error: WasmError, _block: usize, where_: &str) -> WasmError {
-    let message = match where_ {
-        "edge" | "then edge" | "else edge" => match error.message {
-            "SSA-IR edge binding count does not match target params" => {
-                "SSA-IR block edge binding count does not match target params"
-            }
-            "SSA-IR edge binding type does not match target param type" => {
-                "SSA-IR block edge binding type does not match target param type"
-            }
-            _ => "SSA-IR block edge validation failed",
-        },
-        "instruction" => "SSA-IR block instruction validation failed",
-        _ => "SSA-IR block validation failed",
-    };
-    WasmError::internal(message)
-}
-
 pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
     validate_with_adapter(program, |_| {
         Err(WasmError::invalid(
@@ -61,27 +44,34 @@ pub(crate) fn validate_with_adapter(
     }
 
     for (index, block) in program.blocks.iter().enumerate() {
-        validate_block_id(block, index).map_err(|e| located(e, index, "block"))?;
-        validate_params(&block.params).map_err(|e| located(e, index, "params"))?;
+        validate_block_id(block, index).map_err(|e| e.at(index, "block", None))?;
+        validate_params(&block.params).map_err(|e| e.at(index, "params", None))?;
 
         match &block.terminator {
             SsaTerminator::Goto(edge) => {
-                validate_edge(program, edge).map_err(|e| located(e, index, "edge"))?
+                validate_edge(program, edge).map_err(|e| e.at(index, "edge", None))?
             }
             SsaTerminator::Branch {
                 then_edge,
                 else_edge,
                 ..
             } => {
-                validate_edge(program, then_edge).map_err(|e| located(e, index, "then edge"))?;
-                validate_edge(program, else_edge).map_err(|e| located(e, index, "else edge"))?;
+                validate_edge(program, then_edge).map_err(|e| e.at(index, "then edge", None))?;
+                validate_edge(program, else_edge).map_err(|e| e.at(index, "else edge", None))?;
             }
             SsaTerminator::BrTable { entries, .. } => {
                 if entries.is_empty() {
-                    return Err(WasmError::invalid("SSA block br_table has no default edge"));
+                    return Err(
+                        WasmError::invalid("SSA block br_table has no default edge").at(
+                            index,
+                            "terminator",
+                            None,
+                        ),
+                    );
                 }
-                for edge in entries {
-                    validate_edge(program, edge).map_err(|e| located(e, index, "edge"))?;
+                for (edge_index, edge) in entries.iter().enumerate() {
+                    validate_edge(program, edge)
+                        .map_err(|e| e.at(index, "edge", Some(edge_index)))?;
                 }
             }
             SsaTerminator::Return { results } => {
@@ -90,7 +80,13 @@ pub(crate) fn validate_with_adapter(
                     && results.map_or(0, |span| usize::from(span.count))
                         != program.result_types.len()
                 {
-                    return Err(WasmError::invalid("SSA block return result count mismatch"));
+                    return Err(
+                        WasmError::invalid("SSA block return result count mismatch").at(
+                            index,
+                            "terminator",
+                            None,
+                        ),
+                    );
                 }
             }
             SsaTerminator::ReturnScalar { result, results } => {
@@ -113,7 +109,13 @@ pub(crate) fn validate_with_adapter(
                     || program.result_types.len() != 1
                     || !ty.is_compatible_with(&program.result_types[0])
                 {
-                    return Err(WasmError::invalid("SSA block return result type mismatch"));
+                    return Err(
+                        WasmError::invalid("SSA block return result type mismatch").at(
+                            index,
+                            "terminator",
+                            None,
+                        ),
+                    );
                 }
             }
             SsaTerminator::TailCallDirect { .. }
@@ -251,154 +253,175 @@ fn validate_value_dominance(
     };
     for (b, block) in program.blocks.iter().enumerate() {
         for (i, _) in block.ops.iter().enumerate() {
-            match block.view(i, program) {
-                SsaInstView::Value { op, result, args } => {
-                    use crate::sir::primitive_op::PrimitiveOpKind as P;
-                    match op {
-                        P::I32Add | P::I32Sub | P::I32Mul | P::I64Add | P::I64Sub | P::I64Mul => {
-                            let ty = if matches!(op, P::I32Add | P::I32Sub | P::I32Mul) {
-                                Type::I32
-                            } else {
-                                Type::I64
-                            };
-                            if program.value_types.get(result.0 as usize) != Some(&ty) {
-                                return Err(WasmError::invalid(
-                                    "SSA block instruction integer result type mismatch",
-                                ));
-                            }
-                            if args.iter().any(|arg| {
-                                arg.as_value().is_some_and(|value| {
-                                    program.value_types.get(value.0 as usize) != Some(&ty)
-                                })
-                            }) {
-                                return Err(WasmError::invalid(
-                                    "SSA block instruction integer operand type mismatch",
-                                ));
-                            }
-                        }
-                        P::NativeLoadI32 { .. } | P::NativeStoreI32 { .. } => {
-                            use super::core::AddressSpace;
-                            let mut operands = args.iter();
-                            let address = operands
-                                .next()
-                                .and_then(|a| a.as_value())
-                                .and_then(|v| program.value_types.get(v.0 as usize));
-                            if !matches!(
-                                address,
-                                Some(Type::Ptr {
-                                    address_space: AddressSpace::Native,
-                                    bits: 32 | 64
-                                })
-                            ) {
-                                return Err(WasmError::invalid(
-                                    "SSA block instruction native memory requires a native pointer",
-                                ));
-                            }
-                            if matches!(op, P::NativeLoadI32 { .. }) {
-                                if program.value_types.get(result.0 as usize) != Some(&Type::I32) {
+            (|| -> Result<(), WasmError> {
+                match block.view(i, program) {
+                    SsaInstView::Value { op, result, args } => {
+                        use crate::sir::primitive_op::PrimitiveOpKind as P;
+                        match op {
+                            P::I32Add
+                            | P::I32Sub
+                            | P::I32Mul
+                            | P::I64Add
+                            | P::I64Sub
+                            | P::I64Mul => {
+                                let ty = if matches!(op, P::I32Add | P::I32Sub | P::I32Mul) {
+                                    Type::I32
+                                } else {
+                                    Type::I64
+                                };
+                                if program.value_types.get(result.0 as usize) != Some(&ty) {
                                     return Err(WasmError::invalid(
-                                        "SSA block instruction native load result type mismatch",
+                                        "SSA block instruction integer result type mismatch",
                                     ));
                                 }
-                            } else if result.is_some()
-                                || !operands.next().and_then(|a| a.as_value()).is_some_and(|v| {
-                                    program.value_types.get(v.0 as usize) == Some(&Type::I32)
-                                })
-                            {
-                                return Err(WasmError::invalid(
-                                    "SSA block instruction native store operand type mismatch",
-                                ));
+                                if args.iter().any(|arg| {
+                                    arg.as_value().is_some_and(|value| {
+                                        program.value_types.get(value.0 as usize) != Some(&ty)
+                                    })
+                                }) {
+                                    return Err(WasmError::invalid(
+                                        "SSA block instruction integer operand type mismatch",
+                                    ));
+                                }
                             }
-                        }
-                        P::I32Load { .. } | P::I32Store { .. } => {
-                            // The Wasm address is an integer offset; native pointers are not offsets.
-                            if let Some(address) = args.iter().next().and_then(|arg| arg.as_value())
-                            {
+                            P::NativeLoadI32 { .. } | P::NativeStoreI32 { .. } => {
+                                use super::core::AddressSpace;
+                                let mut operands = args.iter();
+                                let address = operands
+                                    .next()
+                                    .and_then(|a| a.as_value())
+                                    .and_then(|v| program.value_types.get(v.0 as usize));
                                 if !matches!(
-                                    program.value_types.get(address.0 as usize),
-                                    Some(Type::I32 | Type::I64)
+                                    address,
+                                    Some(Type::Ptr {
+                                        address_space: AddressSpace::Native,
+                                        bits: 32 | 64
+                                    })
                                 ) {
                                     return Err(WasmError::invalid(
+                                    "SSA block instruction native memory requires a native pointer",
+                                ));
+                                }
+                                if matches!(op, P::NativeLoadI32 { .. }) {
+                                    if program.value_types.get(result.0 as usize)
+                                        != Some(&Type::I32)
+                                    {
+                                        return Err(WasmError::invalid(
+                                        "SSA block instruction native load result type mismatch",
+                                    ));
+                                    }
+                                } else if result.is_some()
+                                    || !operands.next().and_then(|a| a.as_value()).is_some_and(
+                                        |v| {
+                                            program.value_types.get(v.0 as usize)
+                                                == Some(&Type::I32)
+                                        },
+                                    )
+                                {
+                                    return Err(WasmError::invalid(
+                                        "SSA block instruction native store operand type mismatch",
+                                    ));
+                                }
+                            }
+                            P::I32Load { .. } | P::I32Store { .. } => {
+                                // The Wasm address is an integer offset; native pointers are not offsets.
+                                if let Some(address) =
+                                    args.iter().next().and_then(|arg| arg.as_value())
+                                {
+                                    if !matches!(
+                                        program.value_types.get(address.0 as usize),
+                                        Some(Type::I32 | Type::I64)
+                                    ) {
+                                        return Err(WasmError::invalid(
                                         "SSA block instruction Wasm memory address type mismatch",
                                     ));
+                                    }
                                 }
                             }
+                            _ => {}
                         }
-                        _ => {}
-                    }
-                    for a in args.iter() {
-                        if let Some(v) = a.as_value() {
-                            check(v, b, i)?;
+                        for a in args.iter() {
+                            if let Some(v) = a.as_value() {
+                                check(v, b, i)?;
+                            }
                         }
                     }
-                }
-                SsaInstView::Adapter => {
-                    if let Some(value) = adapter_input(block.ops[i])? {
-                        check(value, b, i)?;
+                    SsaInstView::Adapter => {
+                        if let Some(value) = adapter_input(block.ops[i])? {
+                            check(value, b, i)?;
+                        }
                     }
-                }
-                SsaInstView::Call(call) => {
-                    let args = match call {
-                        super::ir::SsaCallOp::CallDirect { args, .. }
-                        | super::ir::SsaCallOp::CallIndirect { args, .. }
-                        | super::ir::SsaCallOp::CallRef { args, .. } => args,
-                    };
-                    let result_types = match call {
-                        super::ir::SsaCallOp::CallDirect { result_types, .. }
-                        | super::ir::SsaCallOp::CallIndirect { result_types, .. }
-                        | super::ir::SsaCallOp::CallRef { result_types, .. } => result_types,
-                    };
-                    let total = usize::from(args.total_params);
-                    let prefix = usize::from(args.stack_prefix_count);
-                    if args.param_types.len() != total || prefix + args.live_suffix.len() != total {
-                        return Err(WasmError::invalid(
-                            "SSA block instruction call argument count mismatch",
-                        ));
-                    }
-                    let result = block.ops[i].result;
-                    if result.is_some()
-                        && (result_types.len() != 1
-                            || !program
-                                .value_types
-                                .get(result.0 as usize)
-                                .is_some_and(|ty| result_types[0].is_compatible_with(ty)))
-                    {
-                        return Err(WasmError::invalid(
-                            "SSA block instruction call result type mismatch",
-                        ));
-                    }
-                    for (index, arg) in (prefix..).zip(&args.live_suffix) {
-                        if usize::from(arg.param_index) != index
-                            || !arg.ty.is_compatible_with(&args.param_types[index])
+                    SsaInstView::Call(call) => {
+                        let args = match call {
+                            super::ir::SsaCallOp::CallDirect { args, .. }
+                            | super::ir::SsaCallOp::CallIndirect { args, .. }
+                            | super::ir::SsaCallOp::CallRef { args, .. } => args,
+                        };
+                        let result_types = match call {
+                            super::ir::SsaCallOp::CallDirect { result_types, .. }
+                            | super::ir::SsaCallOp::CallIndirect { result_types, .. }
+                            | super::ir::SsaCallOp::CallRef { result_types, .. } => result_types,
+                        };
+                        let total = usize::from(args.total_params);
+                        let prefix = usize::from(args.stack_prefix_count);
+                        if args.param_types.len() != total
+                            || prefix + args.live_suffix.len() != total
                         {
                             return Err(WasmError::invalid(
-                                "SSA block instruction call argument signature mismatch",
+                                "SSA block instruction call argument count mismatch",
                             ));
                         }
-                        check(arg.value, b, i)?;
-                        if program.value_types.get(arg.value.0 as usize) != Some(&arg.ty) {
-                            return Err(WasmError::internal("SSA-IR call argument type mismatch"));
+                        let result = block.ops[i].result;
+                        if result.is_some()
+                            && (result_types.len() != 1
+                                || !program
+                                    .value_types
+                                    .get(result.0 as usize)
+                                    .is_some_and(|ty| result_types[0].is_compatible_with(ty)))
+                        {
+                            return Err(WasmError::invalid(
+                                "SSA block instruction call result type mismatch",
+                            ));
+                        }
+                        for (index, arg) in (prefix..).zip(&args.live_suffix) {
+                            if usize::from(arg.param_index) != index
+                                || !arg.ty.is_compatible_with(&args.param_types[index])
+                            {
+                                return Err(WasmError::invalid(
+                                    "SSA block instruction call argument signature mismatch",
+                                ));
+                            }
+                            check(arg.value, b, i)?;
+                            if program.value_types.get(arg.value.0 as usize) != Some(&arg.ty) {
+                                return Err(WasmError::internal(
+                                    "SSA-IR call argument type mismatch",
+                                ));
+                            }
+                        }
+                        let mut check_loc =
+                            |loc: &super::ir::SsaCallOperandLoc| -> Result<(), WasmError> {
+                                if let super::ir::SsaCallOperandLoc::Live { value, ty, .. } = loc {
+                                    check(*value, b, i)?;
+                                    if program.value_types.get(value.0 as usize) != Some(ty) {
+                                        return Err(WasmError::internal(
+                                            "SSA-IR call operand type mismatch",
+                                        ));
+                                    }
+                                }
+                                Ok(())
+                            };
+                        match call {
+                            super::ir::SsaCallOp::CallIndirect { index, .. } => check_loc(index)?,
+                            super::ir::SsaCallOp::CallRef { callee_ref, .. } => {
+                                check_loc(callee_ref)?
+                            }
+                            _ => {}
                         }
                     }
-                    let mut check_loc =
-                        |loc: &super::ir::SsaCallOperandLoc| -> Result<(), WasmError> {
-                            if let super::ir::SsaCallOperandLoc::Live { value, ty, .. } = loc {
-                                check(*value, b, i)?;
-                                if program.value_types.get(value.0 as usize) != Some(ty) {
-                                    return Err(WasmError::internal(
-                                        "SSA-IR call operand type mismatch",
-                                    ));
-                                }
-                            }
-                            Ok(())
-                        };
-                    match call {
-                        super::ir::SsaCallOp::CallIndirect { index, .. } => check_loc(index)?,
-                        super::ir::SsaCallOp::CallRef { callee_ref, .. } => check_loc(callee_ref)?,
-                        _ => {}
-                    }
                 }
-            }
+                Ok(())
+            })()
+            .map_err(|e| e.at(b, "instruction", Some(i)))?;
         }
         match &block.terminator {
             SsaTerminator::Goto(edge) => {
