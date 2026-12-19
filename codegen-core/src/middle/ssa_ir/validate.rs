@@ -49,9 +49,18 @@ fn validate_impl(
                 .primitive_pool
                 .get(pool as usize)
                 .ok_or_else(|| at("SSA primitive index is out of range"))?;
-            let extra_count = crate::sir::primitive_op::stack_effect(op)
-                .0
-                .saturating_sub(2);
+            let (inputs, outputs) = crate::sir::primitive_op::stack_effect(op);
+            if strict && !matches!(op, crate::sir::primitive_op::PrimitiveOpKind::Atomic { .. }) {
+                let has_expected_inputs = inst
+                    .args
+                    .iter()
+                    .enumerate()
+                    .all(|(i, arg)| arg.is_none() == (i >= inputs));
+                if !has_expected_inputs || inst.result.is_some() != (outputs != 0) {
+                    return Err(at("SSA primitive operand or result count mismatch"));
+                }
+            }
+            let extra_count = inputs.saturating_sub(2);
             let extra = if extra_count == 0 {
                 &[][..]
             } else {
