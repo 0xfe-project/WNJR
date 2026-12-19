@@ -185,41 +185,25 @@ fn rewrite_terminator(term: &mut SsaTerminator, aliases: &[Option<SsaValue>]) {
         | SsaTerminator::EhThrowRef { .. } => {}
     }
 }
+// Only operations with established deterministic, context-independent results
+// participate in value numbering. In particular, do not merge NaN-producing FP
+// arithmetic or operations that read mutable runtime state.
 fn is_cse_safe(kind: &PrimitiveOpKind) -> bool {
     use PrimitiveOpKind as P;
-    !matches!(
+    matches!(
         kind,
-        P::I32DivS
-            | P::I32DivU
-            | P::I32RemS
-            | P::I32RemU
-            | P::I64DivS
-            | P::I64DivU
-            | P::I64RemS
-            | P::I64RemU
-            | P::I32TruncF32S
-            | P::I32TruncF32U
-            | P::I32TruncF64S
-            | P::I32TruncF64U
-            | P::I64TruncF32S
-            | P::I64TruncF32U
-            | P::I64TruncF64S
-            | P::I64TruncF64U
-            | P::I32Load { .. }
-            | P::I64Load { .. }
-            | P::F32Load { .. }
-            | P::F64Load { .. }
-            | P::V128Load { .. }
-            | P::I32Store { .. }
-            | P::I64Store { .. }
-            | P::F32Store { .. }
-            | P::F64Store { .. }
-            | P::V128Store { .. }
-            | P::MemorySize { .. }
-            | P::MemoryGrow { .. }
-            | P::MemoryCopy { .. }
-            | P::MemoryFill { .. }
-            | P::MemoryInit { .. }
+        P::I32Add
+            | P::I32Sub
+            | P::I32Mul
+            | P::I32And
+            | P::I32Or
+            | P::I32Xor
+            | P::I64Add
+            | P::I64Sub
+            | P::I64Mul
+            | P::I64And
+            | P::I64Or
+            | P::I64Xor
     )
 }
 
@@ -326,7 +310,10 @@ fn fold_constants_into_operands(program: &mut SsaProgram, block_idx: usize, fold
                     }
                 }
             }
-            if all_const && const_args_len == args_len {
+            if all_const
+                && const_args_len == args_len
+                && Effect::for_primitive(&current_kind).can_eliminate(AliasClass::Unknown)
+            {
                 if let Some((result_bits, const_primitive)) =
                     try_eval(&current_kind, &const_args[..const_args_len])
                 {

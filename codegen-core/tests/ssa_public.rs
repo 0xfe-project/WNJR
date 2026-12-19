@@ -567,3 +567,76 @@ fn verifier_rejects_wasm_pointer_as_native_address() {
         "block instruction native memory requires a native pointer",
     );
 }
+
+#[test]
+fn optimizer_preserves_trap_memory_call_atomic_and_fp_operations() {
+    use PrimitiveOpKind as P;
+    let mut b = SsaBuilder::new();
+    let (_, args) = b.create_block(&[SsaType::I32, SsaType::F32, SsaType::F32]);
+    let addr = SsaOperand::value(args[0]);
+    let load = b
+        .add_primitive(P::I32Load {
+            offset: 0,
+            memidx: 0,
+        })
+        .unwrap();
+    let store = b
+        .add_primitive(P::I32Store {
+            offset: 0,
+            memidx: 0,
+        })
+        .unwrap();
+    let div = b.add_primitive(P::I32DivS).unwrap();
+    let fence = b.add_primitive(P::AtomicFence).unwrap();
+    let fp = b.add_primitive(P::F32Min).unwrap();
+    let call = b
+        .add_call(SsaCallOp::CallDirect {
+            callee: 0,
+            args: SsaCallArgs {
+                frame_base: FrameSlot(0),
+                total_params: 0,
+                param_types: vec![],
+                stack_prefix_count: 0,
+                live_suffix: vec![],
+            },
+            results: FrameSpan::new(FrameSlot(0), 0),
+            result_types: vec![],
+        })
+        .unwrap();
+    for _ in 0..2 {
+        let loaded = b.value(SsaType::I32);
+        let quotient = b.value(SsaType::I32);
+        let fp_result = b.value(SsaType::F32);
+        for inst in [
+            SsaInst::primitive(load, loaded, [addr, SsaOperand::NONE], 0),
+            SsaInst::primitive(
+                store,
+                codegen_core::middle::ssa_ir::SsaValue::NONE,
+                [addr, SsaOperand::value(loaded)],
+                0,
+            ),
+            SsaInst::primitive(div, quotient, [addr, addr], 0),
+            SsaInst::primitive(
+                fence,
+                codegen_core::middle::ssa_ir::SsaValue::NONE,
+                [SsaOperand::NONE; 2],
+                0,
+            ),
+            SsaInst::call(call),
+            SsaInst::primitive(
+                fp,
+                fp_result,
+                [SsaOperand::value(args[1]), SsaOperand::value(args[2])],
+                0,
+            ),
+        ] {
+            b.append_inst(inst).unwrap();
+        }
+    }
+    b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
+    let mut program = b.finish().unwrap();
+    let expected = program.blocks[0].ops.clone();
+    codegen_core::middle::optimize_ssa_program(&mut program, codegen_core::OptimizationLevel::O2);
+    validate_program(&program).unwrap();
+    assert_eq!(program.blocks[0].ops, expected);
+}
