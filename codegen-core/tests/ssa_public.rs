@@ -1,6 +1,8 @@
 use codegen_core::middle::ssa_ir::{
     validate_program, SsaBinding, SsaBuilder, SsaEdge, SsaTerminator, SsaType,
 };
+use codegen_core::middle::ssa_ir::{SsaInst, SsaOperand};
+use codegen_core::sir::primitive_op::PrimitiveOpKind;
 
 #[test]
 fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
@@ -17,8 +19,20 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
     )))
     .unwrap();
     b.switch_to(loop_head).unwrap();
+    let sum = b.value(SsaType::I32);
+    let add_idx = b.add_primitive(PrimitiveOpKind::I32Add).unwrap();
+    b.append_inst(SsaInst::primitive(
+        add_idx,
+        sum,
+        [
+            SsaOperand::value(loop_params[0]),
+            SsaOperand::value(entry_params[0]),
+        ],
+        0,
+    ))
+    .unwrap();
     b.set_terminator(SsaTerminator::Branch {
-        cond: loop_params[0],
+        cond: sum,
         then_edge: SsaEdge {
             target: body,
             bindings: vec![SsaBinding {

@@ -8,5 +8,6 @@
 //! transformation logic.
 
 pub(crate) mod common;
-pub(crate) mod primitive_op;
+#[doc(hidden)]
+pub mod primitive_op;
 pub(crate) mod semantic_ir;

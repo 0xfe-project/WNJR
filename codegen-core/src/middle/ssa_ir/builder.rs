@@ -176,6 +176,11 @@ impl SsaBuilder {
         Ok(())
     }
 
+    /// Add or reuse a primitive operation in the public SSA pool.
+    pub fn add_primitive(&mut self, kind: PrimitiveOpKind) -> Result<u32, WasmError> {
+        self.intern_primitive(&kind)
+    }
+
     /// Add a call operation and return its instruction-pool index.
     pub fn add_call(&mut self, call: super::ir::SsaCallOp) -> Result<u32, crate::error::WasmError> {
         self.push_call_op(call)
