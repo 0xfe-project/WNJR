@@ -151,4 +151,3 @@ fn insert_primitive_index(index: &mut [u32], pool_idx: u32, hash: u64) {
     }
     index[slot] = pool_idx;
 }
-
