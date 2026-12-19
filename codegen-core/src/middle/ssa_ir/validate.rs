@@ -86,14 +86,35 @@ pub(crate) fn validate_with_adapter(
                 validate_edge(program, edge).map_err(|e| e.at(index, "edge", None))?
             }
             SsaTerminator::Branch {
+                cond,
                 then_edge,
                 else_edge,
-                ..
             } => {
+                if !program.value_types.is_empty()
+                    && program.value_types.get(cond.0 as usize) != Some(&Type::I32)
+                {
+                    return Err(WasmError::invalid("SSA branch condition must be i32").at(
+                        index,
+                        "terminator",
+                        None,
+                    ));
+                }
                 validate_edge(program, then_edge).map_err(|e| e.at(index, "then edge", None))?;
                 validate_edge(program, else_edge).map_err(|e| e.at(index, "else edge", None))?;
             }
-            SsaTerminator::BrTable { entries, .. } => {
+            SsaTerminator::BrTable {
+                index: selector,
+                entries,
+            } => {
+                if !program.value_types.is_empty()
+                    && program.value_types.get(selector.0 as usize) != Some(&Type::I32)
+                {
+                    return Err(WasmError::invalid("SSA br_table selector must be i32").at(
+                        index,
+                        "terminator",
+                        None,
+                    ));
+                }
                 if entries.is_empty() {
                     return Err(
                         WasmError::invalid("SSA block br_table has no default edge").at(
