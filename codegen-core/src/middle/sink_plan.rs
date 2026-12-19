@@ -181,7 +181,7 @@ mod tests {
         frame::FrameSpan,
         ssa_ir::{
             ir::{
-                CellInfo, SsaBlock, SsaCallArgs, SsaCallOp, SsaInst, SsaOperand, SsaProgram,
+                SsaBlock, SsaCallArgs, SsaCallOp, SsaInst, SsaOperand, SsaProgram,
                 SsaTerminator, SsaValue,
             },
             target::SsaTarget,
@@ -190,7 +190,7 @@ mod tests {
     use crate::sir::primitive_op::PrimitiveOpKind;
 
     use super::plan_sinks;
-    use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
+    use crate::middle::wasm_adapter::{CellInfo, WasmSsaProgram, WasmStackState};
     use crate::middle::frame::FrameSlot;
 
     fn make_program(ops: collections::Vec<SsaInst>, value_count: usize) -> WasmSsaProgram {

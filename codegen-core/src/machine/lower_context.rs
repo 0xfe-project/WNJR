@@ -1,3 +1,4 @@
+use crate::middle::wasm_adapter::{CellInfo};
 use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 use tracked_alloc::collections::BTreeMap;
@@ -14,7 +15,7 @@ use crate::{
     middle::{
         cell::CellId,
         frame::FrameSlot,
-        ssa_ir::ir::{CellInfo, SsaBlock, SsaInstView, SsaProgram, SsaTerminator, SsaValue},
+        ssa_ir::ir::{SsaBlock, SsaInstView, SsaProgram, SsaTerminator, SsaValue},
     },
     runtime_abi::{native_runtime_abi_layout, NativeRuntimeAbiLayout},
     value_type::ValueType,

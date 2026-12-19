@@ -4,7 +4,7 @@ use crate::collections;
 
 use crate::value_type::ValueType;
 use crate::middle::cell::CellId;
-use crate::middle::ssa_ir::ir::EntryCacheRequirement;
+use crate::middle::wasm_adapter::EntryCacheRequirement;
 /// Exact transient entry state at one CFG block entry.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct EntryState {

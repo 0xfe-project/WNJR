@@ -6,6 +6,7 @@
 //! - `edge.rs` owns cached-local boundary repair block insertion
 //! - this file coordinates one block-at-a-time lowering using planner decisions
 
+use crate::middle::wasm_adapter::{CellInfo, EntryCacheRequirement};
 use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use crate::collections;
 use crate::middle::wasm_adapter::cache_requirements::entry_cache_requirements;
@@ -26,7 +27,7 @@ use crate::{
         },
         ssa_ir::{
             ir::{
-                CellInfo, EntryCacheRequirement, SsaBinding, SsaBlock,
+                SsaBinding, SsaBlock,
                 SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaCallOperandLoc, SsaCatch, SsaEdge,
                 SsaInst, SsaOp, SsaOperand, SsaProgram, SsaScalarResultLoc, SsaTerminator,
                 SsaTryScope, SsaValue,

@@ -15,12 +15,13 @@
 //! derived here is now the residency solver's own nomination, published from
 //! the plan — see `joint_plan::region_solver::nominate_preserved`.)
 
+use crate::middle::wasm_adapter::{EntryCacheRequirement};
 use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 use crate::middle::wasm_adapter::cache_requirements::entry_cache_requirements;
 
 use crate::middle::ssa_ir::ir::{
-    EntryCacheRequirement, SsaProgram,
+    SsaProgram,
 };
 
 /// (A) Per-block, per-entry-slot requirement (`Ensure` | `Reserve`) from the

@@ -12,6 +12,7 @@
 //! These are structural cleanups only. They must preserve the prepared SSA
 //! semantics exactly; they are not heuristic optimizations.
 
+use crate::middle::wasm_adapter::{EntryCacheRequirement};
 use crate::collections;
 use crate::middle::wasm_adapter::WasmSsaProgram;
 #[cfg(test)]
@@ -1273,8 +1274,8 @@ mod tests {
     use crate::middle::{
         cell::CellId,
         ssa_ir::{
-            ir::{EntryCacheRequirement, SsaBlock},
-            validate::validate_program,
+            ir::{SsaBlock},
+
         },
     };
     use crate::sir::primitive_op::PrimitiveOpKind;
@@ -1411,7 +1412,7 @@ mod tests {
             &loop_block.terminator,
             SsaTerminator::Branch { then_edge, .. } if then_edge.bindings.is_empty()
         ));
-        validate_program(&program).unwrap();
+        program.validate().unwrap();
     }
 
     /// The loop of `folds_loop_param_sourced_from_same_cached_cell_on_every_edge`
@@ -1622,7 +1623,7 @@ mod tests {
                 value: SsaValue(0),
             }]
         );
-        validate_program(&program).unwrap();
+        program.validate().unwrap();
     }
 
     #[test]
@@ -1692,7 +1693,7 @@ mod tests {
             program.blocks[0].terminator,
             SsaTerminator::Return { .. }
         ));
-        validate_program(&program).unwrap();
+        program.validate().unwrap();
     }
 
     #[test]
@@ -1760,7 +1761,7 @@ mod tests {
             program.blocks[0].terminator,
             SsaTerminator::Return { .. }
         ));
-        validate_program(&program).unwrap();
+        program.validate().unwrap();
     }
 
     #[test]
@@ -1882,7 +1883,7 @@ mod tests {
             program.blocks[0].terminator,
             SsaTerminator::Return { .. }
         ));
-        validate_program(&program).unwrap();
+        program.validate().unwrap();
     }
 
     #[test]
@@ -1989,6 +1990,6 @@ mod tests {
                 collections::vec![CellId(3)],
             ]
         );
-        validate_program(&program).unwrap();
+        program.validate().unwrap();
     }
 }

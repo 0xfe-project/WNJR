@@ -20,6 +20,7 @@
 //! `middle::final_signals`, because a pre-cleanup per-block classification cannot
 //! see the block merges cleanup performs.
 
+use crate::middle::wasm_adapter::{EntryCacheRequirement};
 use crate::collections;
 
 use tracked_alloc::collections::BTreeMap;
@@ -36,7 +37,7 @@ use crate::{
                 apply_op_discipline, cached_cell_get_can_source_alias, BankBudget, NoEmit, Window,
             },
             frame::FrameLayoutPlan,
-            ssa_ir::ir::{EntryCacheRequirement, SsaValue},
+            ssa_ir::ir::{SsaValue},
         },
         sir::{
             primitive_op::{self, PrimitiveOpKind},

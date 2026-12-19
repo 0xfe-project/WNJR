@@ -34,10 +34,8 @@ use crate::collections;
 
 use super::core::{Effect, Type};
 use crate::error::WasmError;
-pub(crate) use crate::middle::wasm_adapter::frame::{CellInfo, EntryCacheRequirement};
 
 use super::target::SsaTarget;
-use crate::middle::cell::CellId;
 use super::{SlotIndex, SlotRange};
 use crate::sir::primitive_op::{self, PrimitiveOpKind};
 

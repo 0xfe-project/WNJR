@@ -1,3 +1,4 @@
+use crate::middle::wasm_adapter::{CellInfo, EntryCacheRequirement};
 use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 use crate::middle::wasm_adapter::cache_requirements::entry_cache_requirement_from_ops;
@@ -25,7 +26,7 @@ use crate::{
         frame::{plan_frame_layout, FrameSlot, FrameSpan},
         ssa_ir::{
             ir::{
-                CellInfo, EntryCacheRequirement, SsaBinding,
+                SsaBinding,
                 SsaBlock, SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaCallOperandLoc, SsaEdge,
                 SsaInst, SsaOp, SsaOperand, SsaProgram, SsaTerminator, SsaValue,
             },

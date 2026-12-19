@@ -1,3 +1,4 @@
+use crate::middle::wasm_adapter::{EntryCacheRequirement};
 use crate::middle::wasm_adapter::WasmSsaProgram;
 use crate::collections;
 
@@ -9,7 +10,7 @@ use crate::{
     middle::{
         cell::CellId,
         ssa_ir::{
-            ir::{EntryCacheRequirement, SsaBlock, SsaCallOp, SsaOp, SsaProgram, SsaTerminator},
+            ir::{SsaBlock, SsaCallOp, SsaOp, SsaProgram, SsaTerminator},
             target::SsaTarget,
         },
     },

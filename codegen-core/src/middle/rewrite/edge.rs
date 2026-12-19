@@ -3,6 +3,7 @@
 //! Stack and SSA edge shape are already handled by the semantic CFG plus block
 //! params. The only repair left here is cached-local set reconciliation.
 
+use crate::middle::wasm_adapter::{EntryCacheRequirement};
 use crate::middle::wasm_adapter::{WasmSsaProgram, WasmStackState};
 use crate::collections;
 use tracked_alloc::collections::BTreeMap;
@@ -12,7 +13,7 @@ use crate::middle::{
     joint_plan::facts::{self, RepairActions, RepairActionsSpans, RowSpan, NO_REPAIR},
     ssa_ir::{
         ir::{
-            EntryCacheRequirement, SsaBinding, SsaBlock, SsaEdge, SsaInst, SsaProgram,
+            SsaBinding, SsaBlock, SsaEdge, SsaInst, SsaProgram,
             SsaTerminator,
         },
         target::SsaTarget,
@@ -456,7 +457,7 @@ mod tests {
     use crate::middle::ssa_ir::core::Type;
     use crate::middle::ssa_ir::{
         ir::{SsaOp, SsaOperand, SsaValue},
-        validate::validate_program,
+
     };
     use crate::sir::primitive_op::PrimitiveOpKind;
 
@@ -590,6 +591,6 @@ mod tests {
             &repair_block.terminator,
             SsaTerminator::Goto(edge) if edge.target == SsaTarget(1)
         ));
-        validate_program(&program).unwrap();
+        program.validate().unwrap();
     }
 }
