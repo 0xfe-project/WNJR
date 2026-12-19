@@ -149,42 +149,7 @@ pub(super) fn compute_remaining_uses(
         }
     }
 
-    // Core SSA values may have multiple op-stream uses. RemainingUses tracks
-    // each use so lowering keeps a value live until its final consumer.
-    #[cfg(debug_assertions)]
-    {
-        let mut op_uses = collections::Vec::new();
-        for inst_idx in 0..block.ops.len() {
-            if let Some(stack_op) =
-                crate::middle::wasm_adapter::stack_op::decode_stack(block.ops[inst_idx])
-            {
-                match stack_op {
-                    crate::middle::wasm_adapter::stack_op::StackOp::Spill { src, .. }
-                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot { src, .. }
-                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache {
-                        src, ..
-                    } => record_use(src, &mut op_uses),
-                    _ => {}
-                }
-                continue;
-            }
-            match block.view(inst_idx, program) {
-                SsaInstView::Adapter => unreachable!("adapter ops handled above"),
-                SsaInstView::Value { args, .. } => {
-                    for operand in args.iter() {
-                        if let DecodedOperand::Value(v) = operand.decode() {
-                            record_use(v, &mut op_uses);
-                        }
-                    }
-                }
-                SsaInstView::Call(call) => count_call_uses(call, &mut op_uses),
-            }
-        }
-        let op_uses = RemainingUses::from_unsorted(op_uses);
-        // Multiple consumers are valid in core SSA. The per-value use counts
-        // above drive release only after the last consumer.
-    }
-
+    // Every operand occurrence contributes to the last-use calculation.
     RemainingUses::from_unsorted(uses)
 }
 

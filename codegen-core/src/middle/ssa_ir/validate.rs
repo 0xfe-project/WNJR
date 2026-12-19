@@ -89,7 +89,6 @@ pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
     for (index, block) in program.blocks.iter().enumerate() {
         validate_block_id(block, index).map_err(|e| located(e, index, "block"))?;
         validate_params(&block.params).map_err(|e| located(e, index, "params"))?;
-        validate_linear_op_uses(program, block).map_err(|e| located(e, index, "instruction"))?;
 
         match &block.terminator {
             SsaTerminator::Goto(edge) => {
@@ -515,40 +514,6 @@ fn validate_cached_slot_value_type(
             "cached local slot uses incompatible value type",
         ));
     }
-    Ok(())
-}
-
-fn validate_linear_op_uses(program: &SsaProgram, block: &SsaBlock) -> Result<(), WasmError> {
-    let mut uses = BTreeMap::<SsaValue, u32>::new();
-    for op_idx in 0..block.ops.len() {
-        match block.view(op_idx, program) {
-            SsaInstView::Adapter => {
-                let inst = block.ops[op_idx];
-                match crate::middle::wasm_adapter::stack_op::decode_stack(inst)
-                    .expect("adapter view decodes")
-                {
-                    crate::middle::wasm_adapter::stack_op::StackOp::Spill { src, .. }
-                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetSlot { src, .. }
-                    | crate::middle::wasm_adapter::stack_op::StackOp::CellSetCache {
-                        src, ..
-                    } => *uses.entry(src).or_insert(0) += 1,
-                    _ => {}
-                }
-            }
-            SsaInstView::Value { args, .. } => {
-                for arg in args.iter() {
-                    if let Some(value) = arg.as_value() {
-                        *uses.entry(value).or_insert(0) += 1;
-                    }
-                }
-            }
-            SsaInstView::Call(_) => {}
-        }
-    }
-    // Core SSA values are not linear: multiple operations may consume the same
-    // value. Adapter lane operations have their own ownership rules and are
-    // validated separately by their adapter state verifier.
-    let _ = uses;
     Ok(())
 }
 
