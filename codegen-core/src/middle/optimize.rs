@@ -76,14 +76,24 @@ fn local_cse(program: &mut SsaProgram, block_idx: usize) {
         index += 1;
         keep
     });
-    for inst in &mut block.ops {
-        rewrite_operand(&mut inst.args[0], &aliases);
-        rewrite_operand(&mut inst.args[1], &aliases);
+    if !aliases.iter().any(Option::is_some) {
+        return;
     }
-    for operand in &mut block.extra_args {
-        rewrite_operand(operand, &aliases);
+    // A definition may have consumers in dominated blocks, including operands
+    // stored outside the instruction stream in the call pool.
+    for block in &mut program.blocks {
+        for inst in &mut block.ops {
+            rewrite_operand(&mut inst.args[0], &aliases);
+            rewrite_operand(&mut inst.args[1], &aliases);
+        }
+        for operand in &mut block.extra_args {
+            rewrite_operand(operand, &aliases);
+        }
+        rewrite_terminator(&mut block.terminator, &aliases);
     }
-    rewrite_terminator(&mut block.terminator, &aliases);
+    for call in &mut program.call_ops {
+        rewrite_call(call, &aliases);
+    }
 }
 
 fn rewrite_operand(operand: &mut SsaOperand, aliases: &[Option<SsaValue>]) {
