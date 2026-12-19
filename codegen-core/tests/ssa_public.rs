@@ -230,7 +230,10 @@ fn public_builder_accepts_direct_indirect_and_ref_call_shapes() {
 #[test]
 fn public_builder_accepts_wasm_bounded_memory_load_shape() {
     let mut b = SsaBuilder::new();
-    let (entry, params) = b.create_block(&[SsaType::Ptr { address_space: codegen_core::middle::ssa_ir::core::AddressSpace::WasmMemory(0), bits: 32 }]);
+    let (entry, params) = b.create_block(&[SsaType::Ptr {
+        address_space: codegen_core::middle::ssa_ir::core::AddressSpace::WasmMemory(0),
+        bits: 32,
+    }]);
     b.switch_to(entry).unwrap();
     let loaded = b.value(SsaType::I32);
     let op = b
@@ -256,7 +259,36 @@ fn public_builder_accepts_wasm_bounded_memory_load_shape() {
         results: FrameSpan::new(FrameSlot(0), 1),
     })
     .unwrap();
-    validate_program(&b.finish().unwrap()).unwrap();
+    let program = b.finish().unwrap();
+    validate_program(&program).unwrap();
+    for level in [
+        codegen_core::OptimizationLevel::O0,
+        codegen_core::OptimizationLevel::O2,
+    ] {
+        let mut backend =
+            codegen_core::backend::BackendConfig::with_volatility(8, 6, 4, 1, 4, 0, 4, 4, true, 3);
+        backend.optimization_level = level;
+        let function = codegen_core::machine::lower_ssa_for_testing(
+            backend,
+            codegen_core::machine::machine_ir::MachineFuncId(0),
+            Default::default(),
+            program.clone(),
+            1,
+        )
+        .unwrap();
+        assert!(function
+            .program
+            .blocks
+            .iter()
+            .flat_map(|block| &block.ops)
+            .any(|op| matches!(
+                op.kind,
+                codegen_core::machine::machine_ir::MachineInstKind::TrapIf {
+                    kind: codegen_core::machine::machine_ir::MachineTrapKind::MemoryOutOfBounds,
+                    ..
+                }
+            )));
+    }
 }
 
 #[test]
