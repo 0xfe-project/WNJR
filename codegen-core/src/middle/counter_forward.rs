@@ -440,6 +440,81 @@ mod effect_tests {
     }
 
     #[test]
+    fn forwarding_rewrites_only_the_unobstructed_load() {
+        use crate::middle::{
+            ssa_ir::{SsaBlock, SsaTarget},
+            wasm_adapter::stack_op,
+        };
+        use PrimitiveOpKind as P;
+        for barrier in [
+            None,
+            Some(P::I32Store8 {
+                offset: 3,
+                memidx: 0,
+            }),
+            Some(P::OrderedFence {
+                order: AtomicOrder::Acquire,
+            }),
+        ] {
+            let mut program = WasmSsaProgram::default();
+            let add = program.intern_primitive(P::I32Add).unwrap();
+            let store = program
+                .intern_primitive(P::I32Store {
+                    offset: 0,
+                    memidx: 0,
+                })
+                .unwrap();
+            let load = program
+                .intern_primitive(P::I32Load {
+                    offset: 0,
+                    memidx: 0,
+                })
+                .unwrap();
+            let one = program.intern_const(1);
+            let v = |n| SsaOperand::value(SsaValue(n));
+            let mut ops = collections::vec![
+                stack_op::cell_get_slot(CellId(0), SsaValue(0)),
+                stack_op::cell_get_slot(CellId(1), SsaValue(1)),
+                SsaInst::primitive(add, SsaValue(2), [v(1), one], 0),
+                SsaInst::primitive(store, SsaValue::NONE, [v(0), v(2)], 0),
+            ];
+            let expect_load = barrier.is_some();
+            if let Some(kind) = barrier {
+                let args = if matches!(kind, P::OrderedFence { .. }) {
+                    [SsaOperand::NONE; 2]
+                } else {
+                    [v(0), v(2)]
+                };
+                let op = program.intern_primitive(kind).unwrap();
+                ops.push(SsaInst::primitive(op, SsaValue::NONE, args, 0));
+            }
+            ops.push(SsaInst::primitive(
+                load,
+                SsaValue(3),
+                [v(0), SsaOperand::NONE],
+                0,
+            ));
+            ops.push(stack_op::cell_set_slot(CellId(1), SsaValue(3)));
+            program.value_types = collections::vec![crate::middle::ssa_ir::SsaType::I32; 4];
+            program.blocks.push(SsaBlock {
+                id: SsaTarget(0),
+                params: Default::default(),
+                ops,
+                extra_args: Default::default(),
+                terminator: SsaTerminator::TrapUnreachable,
+            });
+            forward_bounded_counters(&mut program);
+            assert_eq!(
+                program.blocks[0]
+                    .ops
+                    .iter()
+                    .any(|inst| inst.op == SsaOp::primitive(load)),
+                expect_load
+            );
+        }
+    }
+
+    #[test]
     fn overlapping_writes_cannot_prove_disjointness() {
         assert!(!ranges_disjoint(0, 4, 3, 1));
         assert!(ranges_disjoint(0, 4, 4, 1));
