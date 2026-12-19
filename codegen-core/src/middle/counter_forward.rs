@@ -413,6 +413,40 @@ fn operand_root(const_pool: &[u64], facts: &ValueFacts, operand: SsaOperand) -> 
     }
 }
 
+fn is_forwarding_barrier(effect: crate::middle::ssa_ir::core::Effect) -> bool {
+    effect.atomic.is_some() || effect.may_call
+}
+
+#[cfg(test)]
+mod effect_tests {
+    use super::*;
+    use crate::middle::ssa_ir::core::{AtomicOrder, Effect};
+
+    #[test]
+    fn forwarding_window_rejects_all_atomic_orders_and_calls() {
+        for order in [
+            AtomicOrder::Relaxed,
+            AtomicOrder::Acquire,
+            AtomicOrder::Release,
+            AtomicOrder::AcqRel,
+            AtomicOrder::SeqCst,
+        ] {
+            assert!(is_forwarding_barrier(Effect::for_primitive(
+                &PrimitiveOpKind::OrderedFence { order }
+            )));
+        }
+        assert!(is_forwarding_barrier(Effect::CALL));
+        assert!(!is_forwarding_barrier(Effect::PURE));
+    }
+
+    #[test]
+    fn overlapping_writes_cannot_prove_disjointness() {
+        assert!(!ranges_disjoint(0, 4, 3, 1));
+        assert!(ranges_disjoint(0, 4, 4, 1));
+        assert!(!ranges_disjoint(u64::MAX - 1, 4, u64::MAX, 4));
+    }
+}
+
 fn primitive_writes_memory(kind: &PrimitiveOpKind) -> bool {
     match kind {
         PrimitiveOpKind::I32Store { .. }
@@ -463,7 +497,7 @@ fn window_admissible(
         };
         let kind = &program.primitive_pool[pool_idx as usize];
         let effect = crate::middle::ssa_ir::core::Effect::for_primitive(kind);
-        if effect.atomic.is_some() || effect.may_call {
+        if is_forwarding_barrier(effect) {
             return None;
         }
         if !effect.writes_memory && !primitive_writes_memory(kind) {
