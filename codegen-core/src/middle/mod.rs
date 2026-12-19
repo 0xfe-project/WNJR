@@ -7,7 +7,7 @@
 
 pub(crate) mod cell;
 pub mod frame;
-pub(crate) mod ssa_ir;
+pub mod ssa_ir;
 pub(crate) mod wasm_types;
 
 mod budget;
@@ -85,7 +85,10 @@ pub(crate) fn prepare_function(
             frame,
             ssa: {
                 let program = empty_program(&semantic, frame);
-                WasmSsaProgram { stack: WasmStackState::from_program(&program), program }
+                WasmSsaProgram {
+                    stack: WasmStackState::from_program(&program),
+                    program,
+                }
             },
         });
     }
