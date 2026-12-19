@@ -2797,7 +2797,7 @@ fn program_value_storage_type(program: &WasmSsaProgram, value: SsaValue) -> Mach
     match program.value_types.get(value.0 as usize).copied() {
         Some(crate::middle::ssa_ir::core::Type::F32) => MachineStorageType::Fp32,
         Some(crate::middle::ssa_ir::core::Type::F64) => MachineStorageType::Fp64,
-        Some(crate::middle::ssa_ir::core::Type::I64) => MachineStorageType::GpI64,
+        Some(crate::middle::ssa_ir::core::Type::I64 | crate::middle::ssa_ir::core::Type::Ptr { address_space: crate::middle::ssa_ir::core::AddressSpace::WasmMemory(_), bits: 64 }) => MachineStorageType::GpI64,
         Some(crate::middle::ssa_ir::core::Type::V128) => MachineStorageType::V128,
         Some(_) | None => MachineStorageType::GpWord,
     }

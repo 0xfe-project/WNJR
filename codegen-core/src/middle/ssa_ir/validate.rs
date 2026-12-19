@@ -378,15 +378,15 @@ fn validate_value_dominance(
                                     ));
                                 }
                             }
-                            P::I32Load { .. } | P::I32Store { .. } => {
+                            P::I32Load { memidx, .. } | P::I32Store { memidx, .. } => {
                                 // The Wasm address is an integer offset; native pointers are not offsets.
                                 if let Some(address) =
                                     args.iter().next().and_then(|arg| arg.as_value())
                                 {
-                                    if !matches!(
-                                        program.value_types.get(address.0 as usize),
-                                        Some(Type::I32 | Type::I64)
-                                    ) {
+                                    let address_ty = program.value_types.get(address.0 as usize);
+                                    if !matches!(address_ty, Some(Type::I32 | Type::I64))
+                                        && !matches!(address_ty, Some(Type::Ptr { address_space: super::core::AddressSpace::WasmMemory(memory), bits: 32 | 64 }) if memory == memidx)
+                                    {
                                         return Err(WasmError::invalid(
                                         "SSA block instruction Wasm memory address type mismatch",
                                     ));

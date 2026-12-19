@@ -230,7 +230,7 @@ fn public_builder_accepts_direct_indirect_and_ref_call_shapes() {
 #[test]
 fn public_builder_accepts_wasm_bounded_memory_load_shape() {
     let mut b = SsaBuilder::new();
-    let (entry, params) = b.create_block(&[SsaType::I32]);
+    let (entry, params) = b.create_block(&[SsaType::Ptr { address_space: codegen_core::middle::ssa_ir::core::AddressSpace::WasmMemory(0), bits: 32 }]);
     b.switch_to(entry).unwrap();
     let loaded = b.value(SsaType::I32);
     let op = b
