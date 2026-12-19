@@ -9,14 +9,14 @@ use core::hash::{Hash, Hasher};
 
 /// Scratch accumulator for the program-level pools during rewrite.
 ///
-/// The rewriter only constructs `SsaProgram` at the very end, but the
+/// The rewriter only constructs `Program` at the very end, but the
 /// per-op lowering needs to intern primitive ops and push call ops as it
 /// goes. This builder holds those pools and is flushed into the final
-/// `SsaProgram`. The `const_pool` is not maintained here because no rewrite
+/// `Program`. The `const_pool` is not maintained here because no rewrite
 /// pass emits `SsaOperand::Const` — that happens later in `optimize`.
 #[derive(Debug)]
 pub struct SsaBuilder {
-    program: super::ir::SsaProgram,
+    program: super::ir::Program,
     current_block: Option<usize>,
     unterminated: collections::Vec<bool>,
     next_value: u32,
@@ -94,7 +94,7 @@ impl SsaBuilder {
     /// Create an empty frontend-neutral SSA program builder.
     pub fn new() -> Self {
         Self {
-            program: super::ir::SsaProgram::default(),
+            program: super::ir::Program::default(),
             current_block: None,
             unterminated: collections::Vec::new(),
             next_value: 0,
@@ -219,7 +219,7 @@ impl SsaBuilder {
     }
 
     /// Validate and finish the program.
-    pub fn finish(mut self) -> Result<super::ir::SsaProgram, crate::error::WasmError> {
+    pub fn finish(mut self) -> Result<super::ir::Program, crate::error::WasmError> {
         if let Some(index) = self.unterminated.iter().position(|&missing| missing) {
             return Err(
                 WasmError::invalid("SSA builder block is missing its terminator").at(

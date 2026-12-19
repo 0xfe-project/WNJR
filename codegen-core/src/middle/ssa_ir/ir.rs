@@ -14,7 +14,7 @@
 //! Local*, Call); opcodes `10..=u16::MAX` are primitive-pool indices shifted
 //! by `PRIMITIVE_BASE`. Primitive op payloads (constants, memargs, etc.) stay
 //! inside `PrimitiveOpKind` and are kept once per unique op in
-//! `SsaProgram.primitive_pool`.
+//! `Program.primitive_pool`.
 //!
 //! Two pools live on the program:
 //! - `const_pool: Vec<u64>` backs `SsaOperand::Const` (the 4-byte packed
@@ -64,7 +64,7 @@ impl SsaValue {
 /// - `u32::MAX` — `NONE` sentinel (unused arg slot)
 /// - bit 31 = 0 — `Value` operand; low 31 bits are the `SsaValue` id
 /// - bit 31 = 1 — `Const` operand; low 31 bits are an index into
-///   `SsaProgram.const_pool`
+///   `Program.const_pool`
 ///
 /// Use [`SsaOperand::value`] / [`SsaOperand::const_idx`] to construct and
 /// [`SsaOperand::decode`] / [`SsaOperand::as_value`] to read.
@@ -77,7 +77,7 @@ pub struct SsaOperand(u32);
 pub enum DecodedOperand {
     None,
     Value(SsaValue),
-    /// Index into `SsaProgram.const_pool`.
+    /// Index into `Program.const_pool`.
     Const(u32),
 }
 
@@ -164,7 +164,7 @@ impl SsaOp {
 
     /// Build a primitive opcode for pool index `pool_idx`. Callers must
     /// guarantee `pool_idx < MAX_PRIMITIVE_POOL`; interning code in
-    /// `ProgramBuilder` / `SsaProgram::intern_primitive` returns an error
+    /// `ProgramBuilder` / `Program::intern_primitive` returns an error
     /// rather than overflowing.
     #[inline]
     pub fn primitive(pool_idx: u32) -> Self {
@@ -211,7 +211,7 @@ pub struct SsaInst {
 impl SsaInst {
     /// Build a Call instruction. Callers must guarantee
     /// `call_idx <= u16::MAX` (the `meta` slot is u16); `ProgramBuilder` /
-    /// `SsaProgram::push_call_op` returns an error before reaching this.
+    /// `Program::push_call_op` returns an error before reaching this.
     #[inline]
     pub fn call(call_idx: u32) -> Self {
         debug_assert!(
@@ -265,7 +265,7 @@ impl SsaInst {
     /// `program` for their pool lookups; non-primitive variants only need
     /// the enclosing block for extra_args.
     #[inline]
-    pub(crate) fn view<'a>(&self, program: &'a SsaProgram, block: &'a SsaBlock) -> SsaInstView<'a> {
+    pub(crate) fn view<'a>(&self, program: &'a Program, block: &'a SsaBlock) -> SsaInstView<'a> {
         decode_view(*self, program, block)
     }
 }
@@ -388,7 +388,7 @@ impl<'a> Iterator for SsaArgIter<'a> {
     }
 }
 
-fn decode_view<'a>(inst: SsaInst, program: &'a SsaProgram, block: &'a SsaBlock) -> SsaInstView<'a> {
+fn decode_view<'a>(inst: SsaInst, program: &'a Program, block: &'a SsaBlock) -> SsaInstView<'a> {
     if inst.op != SsaOp::CALL && !inst.op.is_primitive() {
         return SsaInstView::Adapter;
     }
@@ -458,7 +458,7 @@ pub struct SsaTryScope {
 
 /// Full prepared SSA-IR program for one function.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SsaProgram {
+pub struct Program {
     pub entry: SsaTarget,
     pub blocks: collections::Vec<SsaBlock>,
     pub result_types: collections::Vec<Type>,
@@ -482,7 +482,7 @@ pub struct SsaProgram {
     pub block_try_scope: collections::Vec<Option<u16>>,
 }
 
-impl SsaProgram {
+impl Program {
     /// Frontend-neutral type view used by middle passes; frame/cache placement remains adapter metadata.
     pub(crate) fn semantic_type(&self, value: SsaValue) -> super::core::Type {
         self.value_types
@@ -505,7 +505,7 @@ impl SsaProgram {
     ///
     /// Production rewrite uses its own `ProgramBuilder`; this variant exists
     /// for later passes (optimize) and test fixtures that mutate an existing
-    /// `SsaProgram`.
+    /// `Program`.
     pub(crate) fn intern_primitive(&mut self, kind: PrimitiveOpKind) -> Result<u32, WasmError> {
         if let Some(idx) = self.primitive_pool.iter().position(|k| k == &kind) {
             return Ok(idx as u32);
@@ -552,7 +552,7 @@ pub struct SsaBlock<I = SsaInst> {
 
 impl SsaBlock {
     #[inline]
-    pub(crate) fn view<'a>(&'a self, inst_idx: usize, program: &'a SsaProgram) -> SsaInstView<'a> {
+    pub(crate) fn view<'a>(&'a self, inst_idx: usize, program: &'a Program) -> SsaInstView<'a> {
         decode_view(self.ops[inst_idx], program, self)
     }
 

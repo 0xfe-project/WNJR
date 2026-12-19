@@ -5,13 +5,13 @@ use crate::collections;
 use super::core::Type;
 use crate::error::WasmError;
 
-use super::ir::SsaProgram;
+use super::ir::Program;
 use super::ir::{
     SsaBinding, SsaBlock, SsaEdge, SsaInst, SsaInstView, SsaOp, SsaScalarResultLoc, SsaTerminator,
     SsaValue,
 };
 
-pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
+pub fn validate_program(program: &Program) -> Result<(), WasmError> {
     validate_with_adapter(program, |_| {
         Err(WasmError::invalid(
             "SSA block instruction requires an adapter",
@@ -20,7 +20,7 @@ pub fn validate_program(program: &SsaProgram) -> Result<(), WasmError> {
 }
 
 pub(crate) fn validate_with_adapter(
-    program: &SsaProgram,
+    program: &Program,
     adapter_input: impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
 ) -> Result<(), WasmError> {
     for (block_index, block) in program.blocks.iter().enumerate() {
@@ -170,7 +170,7 @@ pub(crate) fn validate_with_adapter(
 }
 
 fn validate_value_dominance(
-    program: &SsaProgram,
+    program: &Program,
     adapter_input: &impl Fn(SsaInst) -> Result<Option<SsaValue>, WasmError>,
 ) -> Result<(), WasmError> {
     if program.value_types.is_empty() {
@@ -493,7 +493,7 @@ fn validate_value_dominance(
     Ok(())
 }
 
-fn validate_value_type_coverage(program: &SsaProgram) -> Result<(), WasmError> {
+fn validate_value_type_coverage(program: &Program) -> Result<(), WasmError> {
     let type_count = program.value_types.len();
     let check = |value: SsaValue| -> Result<(), WasmError> {
         if value.0 as usize >= type_count {
@@ -603,7 +603,7 @@ fn validate_params(params: &[SsaValue]) -> Result<(), WasmError> {
     Ok(())
 }
 
-fn validate_edge(program: &SsaProgram, edge: &SsaEdge) -> Result<(), WasmError> {
+fn validate_edge(program: &Program, edge: &SsaEdge) -> Result<(), WasmError> {
     let Some(target) = program.blocks.get(edge.target.as_usize()) else {
         return Err(WasmError::internal(
             "SSA-IR block has edge to out-of-range target",
@@ -639,7 +639,7 @@ fn validate_edge(program: &SsaProgram, edge: &SsaEdge) -> Result<(), WasmError> 
 }
 
 fn validate_binding(
-    program: &SsaProgram,
+    program: &Program,
     binding: &SsaBinding,
     target: &SsaBlock,
 ) -> Result<(), WasmError> {

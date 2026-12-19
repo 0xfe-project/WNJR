@@ -13,7 +13,7 @@ pub use builder::SsaBuilder;
 pub use core::Type as SsaType;
 pub use ir::{
     SsaBinding, SsaBlock, SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaCallOperandLoc, SsaEdge,
-    SsaInst, SsaOp, SsaOperand, SsaProgram, SsaScalarResultLoc, SsaTerminator, SsaValue,
+    SsaInst, SsaOp, SsaOperand, Program, SsaScalarResultLoc, SsaTerminator, SsaValue,
 };
 pub use target::SsaTarget;
 pub use validate::validate_program;

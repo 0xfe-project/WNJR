@@ -7,7 +7,16 @@
 
 pub(crate) mod cell;
 pub mod frame;
-pub mod ssa_ir;
+pub mod ssa_ir {
+    pub use super::shared_ssa::*;
+    pub use super::shared_ssa::Program as SsaProgram;
+    pub mod ir {
+        pub use super::super::shared_ssa::ir::*;
+        pub use super::super::shared_ssa::Program as SsaProgram;
+    }
+}
+#[path = "ssa_ir/mod.rs"]
+mod shared_ssa;
 pub(crate) mod wasm_types;
 
 mod budget;
