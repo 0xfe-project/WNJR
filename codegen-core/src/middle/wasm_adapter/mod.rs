@@ -1,6 +1,7 @@
 //! Wasm-specific stack, frame, and cache representation.
 #[doc(hidden)]
 pub mod frame;
+pub(crate) mod cache_requirements;
 pub(crate) mod stack_op;
 pub(crate) mod state;
 pub(crate) use frame::{CellId, CellInfo, EntryCacheRequirement, FrameSlot, FrameSpan};

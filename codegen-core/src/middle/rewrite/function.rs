@@ -7,6 +7,7 @@
 //! - this file coordinates one block-at-a-time lowering using planner decisions
 
 use crate::collections;
+use crate::middle::wasm_adapter::cache_requirements::entry_cache_requirements;
 use core::hash::{Hash, Hasher};
 
 use crate::{
@@ -24,7 +25,7 @@ use crate::{
         },
         ssa_ir::{
             ir::{
-                entry_cache_requirements, CellInfo, EntryCacheRequirement, SsaBinding, SsaBlock,
+                CellInfo, EntryCacheRequirement, SsaBinding, SsaBlock,
                 SsaCallArgs, SsaCallLiveArg, SsaCallOp, SsaCallOperandLoc, SsaCatch, SsaEdge,
                 SsaInst, SsaOp, SsaOperand, SsaProgram, SsaScalarResultLoc, SsaTerminator,
                 SsaTryScope, SsaValue,

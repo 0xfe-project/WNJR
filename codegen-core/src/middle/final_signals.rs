@@ -16,9 +16,10 @@
 //! the plan — see `joint_plan::region_solver::nominate_preserved`.)
 
 use crate::collections;
+use crate::middle::wasm_adapter::cache_requirements::entry_cache_requirements;
 
 use crate::middle::ssa_ir::ir::{
-    entry_cache_requirements, EntryCacheRequirement, SsaProgram,
+    EntryCacheRequirement, SsaProgram,
 };
 
 /// (A) Per-block, per-entry-slot requirement (`Ensure` | `Reserve`) from the
