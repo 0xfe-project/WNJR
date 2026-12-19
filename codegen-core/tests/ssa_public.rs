@@ -108,7 +108,7 @@ fn verifier_rejects_edge_arity_with_block_edge_context() {
     b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
     let error = b.finish().unwrap_err();
     assert!(error.to_string().contains("block"));
-    assert!(error.to_string().contains("edge"));
+    assert!(error.to_string().contains("(block 0 edge)"), "{error}");
 }
 
 #[test]
@@ -157,6 +157,19 @@ fn public_builder_accepts_direct_indirect_and_ref_call_shapes() {
         .unwrap();
     b.append_inst(SsaInst::call_result(indirect, indirect_result))
         .unwrap();
+    let constant = b.value(SsaType::I32);
+    let constant_op = b
+        .add_primitive(PrimitiveOpKind::I32Const { value: 42 })
+        .unwrap();
+    b.append_inst(SsaInst::primitive(
+        constant_op,
+        constant,
+        [SsaOperand::NONE; 2],
+        0,
+    ))
+    .unwrap();
+    let mut args = args;
+    args.live_suffix[0].value = constant;
     let ref_result = b.value(SsaType::I32);
     let call_ref = b
         .add_call(SsaCallOp::CallRef {
@@ -410,6 +423,7 @@ fn check_bad_call(kind: usize, issue: usize, expected: &str) {
     b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
     let error = b.finish().unwrap_err().to_string();
     assert!(error.contains(expected), "{error}");
+    assert!(error.contains("(block 0 instruction 0)"), "{error}");
 }
 
 #[test]
@@ -451,6 +465,7 @@ fn reject_bad_primitive(
     b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
     let error = b.finish().unwrap_err().to_string();
     assert!(error.contains(expected), "{error}");
+    assert!(error.contains("(block 0 instruction 0)"), "{error}");
 }
 
 #[test]
