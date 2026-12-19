@@ -100,14 +100,12 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
 fn verifier_rejects_edge_arity_with_block_edge_context() {
     let mut b = SsaBuilder::new();
     let (entry, _) = b.create_block(&[]);
-    let (_target, params) = b.create_block(&[SsaType::I32]);
+    let (target, params) = b.create_block(&[SsaType::I32]);
     b.switch_to(entry).unwrap();
-    b.set_terminator(SsaTerminator::Goto(SsaBuilder::edge(
-        codegen_core::middle::ssa_ir::SsaTarget(1),
-        &[],
-        &params,
-    )))
-    .unwrap();
+    b.set_terminator(SsaTerminator::Goto(SsaBuilder::edge(target, &[], &params)))
+        .unwrap();
+    b.switch_to(target).unwrap();
+    b.set_terminator(SsaTerminator::TrapUnreachable).unwrap();
     let error = b.finish().unwrap_err();
     assert!(error.to_string().contains("block"));
     assert!(error.to_string().contains("edge"));
@@ -234,6 +232,14 @@ fn public_builder_accepts_wasm_bounded_memory_load_shape() {
     })
     .unwrap();
     validate_program(&b.finish().unwrap()).unwrap();
+}
+
+#[test]
+fn builder_rejects_missing_block_terminator() {
+    let mut b = SsaBuilder::new();
+    b.create_block(&[]);
+    let error = b.finish().unwrap_err().to_string();
+    assert!(error.contains("block is missing its terminator"), "{error}");
 }
 
 #[test]

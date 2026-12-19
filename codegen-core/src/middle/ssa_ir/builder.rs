@@ -18,6 +18,7 @@ use core::hash::{Hash, Hasher};
 pub struct SsaBuilder {
     program: super::ir::SsaProgram,
     current_block: Option<usize>,
+    unterminated: collections::Vec<bool>,
     next_value: u32,
     pub(crate) primitive_pool: collections::Vec<PrimitiveOpKind>,
     /// Open-addressed lookup side table. The pool itself remains in insertion
@@ -95,6 +96,7 @@ impl SsaBuilder {
         Self {
             program: super::ir::SsaProgram::default(),
             current_block: None,
+            unterminated: collections::Vec::new(),
             next_value: 0,
             primitive_pool: collections::Vec::new(),
             primitive_index: collections::Vec::new(),
@@ -156,6 +158,7 @@ impl SsaBuilder {
         if self.current_block.is_none() {
             self.program.entry = id;
         }
+        self.unterminated.push(true);
         self.current_block = Some(id.as_usize());
         (id, values)
     }
@@ -202,6 +205,7 @@ impl SsaBuilder {
             .current_block
             .ok_or_else(|| crate::error::WasmError::invalid("SSA builder has no current block"))?;
         self.program.blocks[block].terminator = terminator;
+        self.unterminated[block] = false;
         Ok(())
     }
 
@@ -223,6 +227,9 @@ impl SsaBuilder {
 
     /// Validate and finish the program.
     pub fn finish(mut self) -> Result<super::ir::SsaProgram, crate::error::WasmError> {
+        if self.unterminated.iter().any(|&missing| missing) {
+            return Err(WasmError::invalid("SSA builder block is missing its terminator"));
+        }
         self.program.primitive_pool = self.primitive_pool;
         self.program.call_ops = self.call_ops;
         super::validate::validate_program(&self.program)?;
