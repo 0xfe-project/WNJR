@@ -313,11 +313,26 @@ fn validate_value_dominance(program: &SsaProgram) -> Result<(), WasmError> {
                 }
                 SsaInstView::Adapter => {
                     let inst = block.ops[i];
-                    if let Some(crate::middle::wasm_adapter::stack_op::StackOp::Spill {
-                        src, ..
-                    }) = crate::middle::wasm_adapter::stack_op::decode_stack(inst)
-                    {
-                        check(src, b, i)?;
+                    use crate::middle::wasm_adapter::stack_op::{decode_stack, StackOp};
+                    match decode_stack(inst) {
+                        Some(
+                            StackOp::Spill { src, .. }
+                            | StackOp::CellSetSlot { src, .. }
+                            | StackOp::CellSetCache { src, .. },
+                        ) => check(src, b, i)?,
+                        Some(
+                            StackOp::Fill { .. }
+                            | StackOp::CellGetSlot { .. }
+                            | StackOp::CellGetCache { .. }
+                            | StackOp::CellEnsureCache { .. }
+                            | StackOp::CellReserveCache { .. }
+                            | StackOp::CellDropCache { .. },
+                        ) => {}
+                        None => {
+                            return Err(WasmError::invalid(
+                                "SSA block instruction has invalid adapter operands",
+                            ))
+                        }
                     }
                 }
                 SsaInstView::Call(call) => {
@@ -466,7 +481,15 @@ fn validate_value_type_coverage(program: &SsaProgram) -> Result<(), WasmError> {
                             src,
                             ..
                         } => check(src)?,
-                        _ => {}
+                        crate::middle::wasm_adapter::stack_op::StackOp::CellEnsureCache {
+                            ..
+                        }
+                        | crate::middle::wasm_adapter::stack_op::StackOp::CellReserveCache {
+                            ..
+                        }
+                        | crate::middle::wasm_adapter::stack_op::StackOp::CellDropCache {
+                            ..
+                        } => {}
                     }
                 }
                 SsaInstView::Call(_) => {
