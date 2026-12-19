@@ -29,7 +29,7 @@ pub enum AddressSpace {
     WasmMemory(u32),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AtomicOrder {
     Relaxed,
     Acquire,
@@ -132,6 +132,7 @@ impl Effect {
                 may_call: false,
             },
             P::AtomicFence | P::Atomic { .. } => Self::atomic(AtomicOrder::SeqCst),
+            P::OrderedFence { order } => Self::atomic(*order),
             P::MemoryFill { .. }
             | P::MemoryCopy { .. }
             | P::MemoryInit { .. }

@@ -587,7 +587,15 @@ fn optimizer_preserves_trap_memory_call_atomic_and_fp_operations() {
         })
         .unwrap();
     let div = b.add_primitive(P::I32DivS).unwrap();
-    let fence = b.add_primitive(P::AtomicFence).unwrap();
+    use codegen_core::middle::ssa_ir::core::AtomicOrder;
+    let fences = [
+        AtomicOrder::Relaxed,
+        AtomicOrder::Acquire,
+        AtomicOrder::Release,
+        AtomicOrder::AcqRel,
+        AtomicOrder::SeqCst,
+    ]
+    .map(|order| b.add_primitive(P::OrderedFence { order }).unwrap());
     let fp = b.add_primitive(P::F32Min).unwrap();
     let call = b
         .add_call(SsaCallOp::CallDirect {
@@ -603,7 +611,7 @@ fn optimizer_preserves_trap_memory_call_atomic_and_fp_operations() {
             result_types: vec![],
         })
         .unwrap();
-    for _ in 0..2 {
+    for fence in fences.into_iter().cycle().take(10) {
         let loaded = b.value(SsaType::I32);
         let quotient = b.value(SsaType::I32);
         let fp_result = b.value(SsaType::F32);

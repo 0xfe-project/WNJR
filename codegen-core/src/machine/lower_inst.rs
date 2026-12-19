@@ -1402,7 +1402,9 @@ impl<'a> BlockLowerContext<'a> {
         }
 
         match primitive {
-            P::AtomicFence => {
+            // The current backend fence is sequentially consistent. Using it
+            // for weaker orders preserves the requested ordering.
+            P::AtomicFence | P::OrderedFence { .. } => {
                 self.emit_machine_inst(MachineInst {
                     kind: MachineInstKind::AtomicFence,
                 });

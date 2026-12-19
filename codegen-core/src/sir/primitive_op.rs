@@ -286,6 +286,7 @@ macro_rules! for_each_primitive_op {
             Nop => (0, 0),
             Unreachable => (0, 0),
             AtomicFence => (0, 0),
+            OrderedFence { order: crate::middle::ssa_ir::core::AtomicOrder } => (0, 0),
             Atomic { op: u8, width: u8, offset: u32, memidx: u32 } => (0, 0),
         }
     };
@@ -656,7 +657,7 @@ pub(crate) fn result_type(kind: &PrimitiveOpKind) -> Option<ValueType> {
         PrimitiveOpKind::Select => return None,
         PrimitiveOpKind::Nop => return None,
         PrimitiveOpKind::Unreachable => return None,
-        PrimitiveOpKind::AtomicFence => return None,
+        PrimitiveOpKind::AtomicFence | PrimitiveOpKind::OrderedFence { .. } => return None,
         PrimitiveOpKind::Atomic { op, width, .. } => {
             match *op {
                 0x11 | 0x1f | 0x26 | 0x2d | 0x34 | 0x3b | 0x42 | 0x49 => ValueType::I64, // i64 full
