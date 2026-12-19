@@ -1,16 +1,14 @@
 use crate::collections;
 
 use crate::{
+    backend::BackendConfig,
     error::WasmError,
-    
-        backend::BackendConfig,
-        machine::machine_ir::{
-            fp_reg_index, is_fp_reg, MachineBlock, MachineBlockId, MachineBlockParam,
-            MachineFloatWidth, MachineFuncId, MachineFunction, MachineFunctionAbi, MachineParamLoc,
-            MachineReg, MachineRegOwner, MachineStorageType, MachineTerminator, MachineTrapKind,
-            MachineValue, MACHINE_FIXED_REG_COUNT,
-        },
-    
+    machine::machine_ir::{
+        fp_reg_index, is_fp_reg, MachineBlock, MachineBlockId, MachineBlockParam,
+        MachineFloatWidth, MachineFuncId, MachineFunction, MachineFunctionAbi, MachineParamLoc,
+        MachineReg, MachineRegOwner, MachineStorageType, MachineTerminator, MachineTrapKind,
+        MachineValue, MACHINE_FIXED_REG_COUNT,
+    },
 };
 
 #[cfg(any())]
@@ -614,7 +612,10 @@ impl<'a> CompilerCore<'a> {
                     .all(|(param, &(reg, ty))| {
                         param.reg == reg
                             && param.ty == ty
-                            && param.owner == MachineRegOwner::CachedCell
+                            && matches!(
+                                param.owner,
+                                MachineRegOwner::CachedCell | MachineRegOwner::LinearValue
+                            )
                     });
             if !matches_incoming_abi {
                 return Err(WasmError::invalid(
@@ -630,7 +631,8 @@ impl<'a> CompilerCore<'a> {
     /// Resolve pending local-ptr patches and build the final artifact.
     pub(crate) fn finish_artifact(
         self,
-        internal_entry_offset: usize, body_local_error_offset: usize,
+        internal_entry_offset: usize,
+        body_local_error_offset: usize,
         #[cfg(debug_assertions)] debug_regions: collections::Vec<DebugRegion>,
     ) -> Result<FunctionArtifact, WasmError> {
         let mut local_ptr_patches = self.resolved_ptr_patches;

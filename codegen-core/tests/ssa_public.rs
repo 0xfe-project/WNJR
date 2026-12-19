@@ -65,6 +65,8 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
     let lowering_input = program;
     let frame = codegen_core::middle::frame::FrameLayoutPlan::default();
     let mut machine_counts = Vec::new();
+    use codegen_core::target::{TargetArch, TargetOs, TargetSpec};
+    let target = TargetSpec::wasm_aot(TargetArch::X86_64, TargetOs::Linux, false, false);
     for level in [
         codegen_core::OptimizationLevel::O0,
         codegen_core::OptimizationLevel::O2,
@@ -80,6 +82,16 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
             0,
         )
         .unwrap();
+        let obj = codegen_core::machine::compile_ssa_to_object(
+            target,
+            level,
+            frame,
+            lowering_input.clone(),
+        )
+        .unwrap();
+        assert!(obj.sections.iter().any(|section| section.kind
+            == codegen_core::object::SectionKind::Text
+            && !section.bytes.is_empty()));
         machine_counts.push(
             lowered
                 .program

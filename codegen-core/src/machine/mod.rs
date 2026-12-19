@@ -46,6 +46,57 @@ pub(crate) use lower_module::{
 };
 pub(crate) use optimize::{optimize_function, optimize_module};
 
+/// Compile a standalone SSA function through shared lowering and object emission.
+/// The SSA uses the selected target's ABI and may not reference other functions.
+pub fn compile_ssa_to_object(
+    target: crate::target::TargetSpec,
+    level: crate::OptimizationLevel,
+    frame: crate::middle::frame::FrameLayoutPlan,
+    mut ssa: crate::middle::ssa_ir::SsaProgram,
+) -> Result<crate::object::CompiledObject, crate::error::CodegenError> {
+    use machine_ir::MachineFuncId;
+    crate::middle::ssa_ir::validate_program(&ssa)?;
+    if !ssa.call_ops.is_empty()
+        || ssa.blocks.iter().any(|block| {
+            matches!(
+                block.terminator,
+                crate::middle::ssa_ir::SsaTerminator::TailCallDirect { .. }
+                    | crate::middle::ssa_ir::SsaTerminator::TailCallIndirect { .. }
+                    | crate::middle::ssa_ir::SsaTerminator::TailCallRef { .. }
+            )
+        })
+    {
+        return Err(crate::error::CodegenError::invalid(
+            "standalone SSA compilation does not support calls",
+        ));
+    }
+    let result_count = u16::try_from(ssa.result_types.len())
+        .map_err(|_| crate::error::CodegenError::invalid("SSA result count exceeds u16"))?;
+    let mut backend = target.backend_config();
+    backend.optimization_level = level;
+    crate::middle::optimize_ssa_program_for_machine(&mut ssa, level);
+    let mut lowered = lower_module_with_table_dispatch_modes(
+        LowerModuleInput {
+            backend,
+            functions: crate::collections::vec![LowerFunctionInput {
+                id: MachineFuncId(0),
+                frame,
+                result_count,
+                ssa: crate::middle::wasm_adapter::WasmSsaProgram {
+                    program: ssa,
+                    stack: Default::default()
+                },
+            }],
+            use_guard_pages: false,
+            use_stack_guard_pages: false,
+        },
+        &[],
+        crate::runtime_abi::SelfAbsoluteFunctionRange::default(),
+    )?;
+    optimize_module(&mut lowered.module);
+    crate::arch::compile_module_to_object(target, &lowered.module, &lowered.abi)
+}
+
 /// Lower one already-validated SSA program through the production MachineIR path.
 #[doc(hidden)]
 pub fn lower_ssa_for_testing(
@@ -66,7 +117,10 @@ pub fn lower_ssa_for_testing(
         LowerFunctionInput {
             id,
             frame,
-            ssa: crate::middle::wasm_adapter::WasmSsaProgram { program: ssa, stack: Default::default() },
+            ssa: crate::middle::wasm_adapter::WasmSsaProgram {
+                program: ssa,
+                stack: Default::default(),
+            },
             result_count,
         },
         &mut runtime,
