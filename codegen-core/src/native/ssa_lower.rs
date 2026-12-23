@@ -60,6 +60,16 @@ pub struct NativeSsaFunction {
 pub struct NativeSsaModule {
     pub target: TargetSpec,
     pub functions: Vec<NativeSsaFunction>,
+    /// Export aliases pointing to functions that already have a primary export name.
+    pub export_aliases: Vec<(u32, alloc::string::String)>,
+    /// External function symbol names indexed by `extern_func_idx`.
+    pub extern_funcs: Vec<alloc::string::String>,
+    /// External global symbol names indexed by `global_idx`.
+    pub extern_globals: Vec<alloc::string::String>,
+    /// C ABI struct layouts referenced by `call_c_sigs`.
+    pub abi_structs: Vec<njvm_ir::AbiStructLayout>,
+    /// C ABI signatures indexed by `sig_idx`.
+    pub call_c_sigs: Vec<CallCSig>,
 }
 
 /// Map an NJVM-IR value type to the shared SSA-IR type used in instructions and
@@ -165,6 +175,7 @@ pub fn lower_module_to_ssa(
     }
 
     let mut export_names: Vec<Option<alloc::string::String>> = vec![None; module.functions.len()];
+    let mut export_aliases = Vec::new();
     for x in &module.exports {
         if x.kind != njvm_ir::ExportKind::Function {
             return Err(bad("expected function export"));
@@ -174,6 +185,8 @@ pub fn lower_module_to_ssa(
             .ok_or(bad("invalid export index"))?;
         if slot.is_none() {
             *slot = Some(x.name.clone());
+        } else {
+            export_aliases.push((x.index, x.name.clone()));
         }
     }
 
@@ -190,7 +203,22 @@ pub fn lower_module_to_ssa(
         functions.push(lowered);
     }
 
-    Ok(NativeSsaModule { target, functions })
+    let extern_funcs = module.extern_funcs.iter().map(|f| f.name.clone()).collect();
+    let extern_globals = module
+        .extern_globals
+        .iter()
+        .map(|g| g.name.clone())
+        .collect();
+
+    Ok(NativeSsaModule {
+        target,
+        functions,
+        export_aliases,
+        extern_funcs,
+        extern_globals,
+        abi_structs: module.abi_structs.clone(),
+        call_c_sigs: module.call_c_sigs.clone(),
+    })
 }
 
 /// Lower a single flat Native64 function directly to shared SSA-IR via `SsaBuilder`.

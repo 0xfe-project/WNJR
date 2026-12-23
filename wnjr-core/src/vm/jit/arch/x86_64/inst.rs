@@ -664,6 +664,12 @@ impl<'a> X86_64Backend<'a> {
                 MachineStorageType::GpWord,
                 *dst,
             ),
+            MachineInstKind::NativeFrameAddr { .. }
+            | MachineInstKind::NativeExternGlobalAddr { .. }
+            | MachineInstKind::NativeMemcpy { .. }
+            | MachineInstKind::NativeCallC { .. } => Err(WasmError::internal(
+                "native MachineIR instruction is not valid in Wasm JIT backend",
+            )),
         }
     }
     // ── Move / const ────────────────────────────────────────────────────────

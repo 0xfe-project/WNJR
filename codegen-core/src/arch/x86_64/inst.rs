@@ -664,6 +664,26 @@ impl<'a> X86_64Backend<'a> {
                 MachineStorageType::GpWord,
                 *dst,
             ),
+            MachineInstKind::NativeFrameAddr { dst, offset } => {
+                self.lower_native_frame_addr_x64(*dst, *offset)
+            }
+            MachineInstKind::NativeExternGlobalAddr { dst, global_idx } => {
+                self.lower_native_extern_global_addr_x64(*dst, *global_idx)
+            }
+            MachineInstKind::NativeMemcpy {
+                dst_ptr,
+                src_ptr,
+                size,
+            } => self.lower_native_memcpy_x64(*dst_ptr, *src_ptr, *size),
+            MachineInstKind::NativeCallC {
+                target,
+                abi,
+                sig_idx,
+                args,
+                sret_dst,
+                result,
+                ..
+            } => self.lower_native_call_c_x64(target, abi, *sig_idx, args, *sret_dst, *result),
         }
     }
     // ── Move / const ────────────────────────────────────────────────────────

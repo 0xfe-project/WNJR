@@ -21,7 +21,7 @@ use super::text_emitter::TextEmitter;
 use super::types::DebugRegion;
 use super::types::{
     ConstPoolPatch, DirectCallPatch, EdgeStub, FunctionArtifact, HostSymbolPatch, LocalPtrPatch,
-    PendingLocalPtrPatch,
+    NativeFunctionEmitContext, NativeRelocPatch, PendingLocalPtrPatch,
 };
 
 /// Function body source for a backend emission pass.
@@ -71,6 +71,8 @@ pub(crate) struct CompilerCore<'a> {
     pub direct_call_patches: collections::Vec<DirectCallPatch>,
     pub const_pool_patches: collections::Vec<ConstPoolPatch>,
     pub host_symbol_patches: collections::Vec<HostSymbolPatch>,
+    pub native_ctx: Option<NativeFunctionEmitContext<'a>>,
+    pub native_relocs: collections::Vec<NativeRelocPatch>,
     pub deferred_traps: collections::Vec<(usize, MachineTrapKind)>,
     pub fp_reg_widths: collections::Vec<Option<MachineFloatWidth>>,
     #[cfg(any())]
@@ -162,6 +164,8 @@ impl<'a> CompilerCore<'a> {
             direct_call_patches: collections::Vec::new(),
             const_pool_patches: collections::Vec::new(),
             host_symbol_patches: collections::Vec::new(),
+            native_ctx: None,
+            native_relocs: collections::Vec::new(),
             deferred_traps: collections::Vec::new(),
             fp_reg_widths,
             #[cfg(any())]
@@ -541,12 +545,34 @@ impl<'a> CompilerCore<'a> {
     /// Validate that a MachineFunction's register counts are within the
     /// backend's capacity. Called at the start of compile_function.
     pub(crate) fn validate_function(
+        arch_name: &str,
+        function: &MachineFunction,
+        runtime: Option<&MachineFunctionAbi>,
+        config: BackendConfig,
+        max_total_regs: usize,
+        max_fp_regs: usize,
+    ) -> Result<(), WasmError> {
+        Self::validate_function_inner(arch_name, function, runtime, config, max_total_regs, max_fp_regs, true)
+    }
+
+    pub(crate) fn validate_native_function(
+        arch_name: &str,
+        function: &MachineFunction,
+        config: BackendConfig,
+        max_total_regs: usize,
+        max_fp_regs: usize,
+    ) -> Result<(), WasmError> {
+        Self::validate_function_inner(arch_name, function, None, config, max_total_regs, max_fp_regs, false)
+    }
+
+    fn validate_function_inner(
         _arch_name: &str,
         function: &MachineFunction,
         runtime: Option<&MachineFunctionAbi>,
         config: BackendConfig,
         max_total_regs: usize,
         max_fp_regs: usize,
+        check_wasm_entry_abi: bool,
     ) -> Result<(), WasmError> {
         let reg_count = config.total_reg_count();
         let first_fp = config.first_fp_reg();
@@ -572,7 +598,7 @@ impl<'a> CompilerCore<'a> {
             .find(|block| block.id == function.program.entry)
             .map(|block| block.params.as_slice())
             .unwrap_or_default();
-        if !entry_params.is_empty() {
+        if check_wasm_entry_abi && !entry_params.is_empty() {
             let runtime = runtime.ok_or_else(|| {
                 WasmError::invalid("entry block params require function ABI metadata")
             })?;
@@ -654,6 +680,7 @@ impl<'a> CompilerCore<'a> {
             direct_call_patches: self.direct_call_patches,
             const_pool_patches: self.const_pool_patches,
             host_symbol_patches: self.host_symbol_patches,
+            native_relocs: self.native_relocs,
             body_local_error_offset,
             internal_entry_offset,
             #[cfg(debug_assertions)]

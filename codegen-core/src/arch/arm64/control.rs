@@ -1266,6 +1266,27 @@ impl<'a> super::backend::Arm64Backend<'a> {
             self.lower_b(label);
             return Ok(());
         }
+        if self.core.native_ctx.is_some() {
+            let index_reg = prepare_gp(
+                self.core.compiled.backend(),
+                &self.core.fp_reg_widths,
+                &mut self.core.text,
+                &self.gp_scratch,
+                index,
+            )?
+            .detach();
+            let s0 = self.gp_scratch.scoped_alloc().detach();
+            let default_idx = entries.len() - 1;
+            for (case_idx, entry) in entries[..default_idx].iter().enumerate() {
+                let label = self.core.emit_edge(entry.target, &entry.args)?;
+                self.materialize_u64(*s0, case_idx as u64);
+                self.core.text.emit_u32(enc::cmp_reg_32(*index_reg, *s0));
+                self.lower_b_cond(enc::Cond::Eq, label);
+            }
+            let default_label = self.core.emit_edge(entries[default_idx].target, &entries[default_idx].args)?;
+            self.lower_b(default_label);
+            return Ok(());
+        }
         if let Some(plan) = plan_direct_jump_table(entries) {
             return self.lower_direct_jump_table(index, entries, &plan);
         }
@@ -1427,6 +1448,9 @@ impl<'a> super::backend::Arm64Backend<'a> {
         &mut self,
         value: Option<&MachineReturnValue>,
     ) -> Result<(), WasmError> {
+        if self.core.native_ctx.is_some() {
+            return self.lower_native_return_arm64(value);
+        }
         let x29 = abi::host_fp_reg();
         let x30 = abi::host_lr_reg();
 
@@ -1491,6 +1515,10 @@ impl<'a> super::backend::Arm64Backend<'a> {
 
     /// Emit a trap stub -- called by `ArchBackend::emit_trap`.
     pub(super) fn lower_trap_dispatch(&mut self, kind: MachineTrapKind) {
+        if self.core.native_ctx.is_some() {
+            self.core.text.emit_u32(0xD420_0000);
+            return;
+        }
         let local_link_save = !self.has_body_host_frame();
         if local_link_save {
             self.core.text.emit_u32(enc::stp_64_pre_index(

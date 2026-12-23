@@ -22,6 +22,7 @@ mod lower_inst;
 mod lower_leaf_arith;
 mod lower_leaf_special;
 mod lower_module;
+mod lower_native;
 mod lower_regalloc;
 mod lower_simd;
 mod lower_util;
@@ -40,6 +41,7 @@ mod validate_tests;
 
 pub use lower_const_pool::ConstPoolBuilder;
 pub use lower_module::LoweredMachineModule;
+pub use lower_native::{lower_native_ssa_module, LoweredNativeMachineModule, NativeMachineFunctionMeta};
 pub use lower_module::{
     derive_param_locs_from_types, derive_return_abi, lower_module_with_table_dispatch_modes,
     lower_single_function_with_table_dispatch_modes, LowerFunctionInput, LowerModuleInput,

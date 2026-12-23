@@ -197,6 +197,11 @@ fn initial_param_slot_state(
     regfile: &MachineRegFile,
     program: &WasmSsaProgram,
 ) -> Result<collections::Vec<ParamSlotState>, WasmError> {
+    if program.stack.cell_homes.is_empty() {
+        // Pure public SSA (no Wasm cell frame homes): entry parameters are
+        // bound directly as block parameters, not Wasm register-only cells.
+        return Ok(collections::Vec::new());
+    }
     let state_len = program
         .stack
         .cell_types

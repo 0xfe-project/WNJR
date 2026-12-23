@@ -1735,6 +1735,18 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
         MachineInstKind::AtomicWait32 { .. } => String::from("atomic.wait32"),
         MachineInstKind::AtomicWait64 { .. } => String::from("atomic.wait64"),
         MachineInstKind::AtomicNotify { .. } => String::from("atomic.notify"),
+        MachineInstKind::NativeFrameAddr { dst, offset } => {
+            format!("native.frame_addr r{} <- fp+{}", dst.0, offset)
+        }
+        MachineInstKind::NativeExternGlobalAddr { dst, global_idx } => {
+            format!("native.extern_global r{} <- g{}", dst.0, global_idx)
+        }
+        MachineInstKind::NativeMemcpy { size, .. } => {
+            format!("native.memcpy size={}", size)
+        }
+        MachineInstKind::NativeCallC { sig_idx, .. } => {
+            format!("native.call_c sig={}", sig_idx)
+        }
     }
 }
 

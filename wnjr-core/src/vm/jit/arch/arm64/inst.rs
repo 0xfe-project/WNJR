@@ -1030,6 +1030,12 @@ impl<'a> super::backend::Arm64Backend<'a> {
             | MachineInstKind::AtomicWait64 { .. }
             | MachineInstKind::AtomicNotify { .. } => self.lower_atomic(inst),
             MachineInstKind::EhHelper { .. } => self.lower_eh_helper(inst),
+            MachineInstKind::NativeFrameAddr { .. }
+            | MachineInstKind::NativeExternGlobalAddr { .. }
+            | MachineInstKind::NativeMemcpy { .. }
+            | MachineInstKind::NativeCallC { .. } => Err(WasmError::internal(
+                "native MachineIR instruction is not valid in Wasm JIT backend",
+            )),
         }
     }
 

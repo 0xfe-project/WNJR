@@ -112,6 +112,27 @@ pub fn lower_module_with_table_dispatch_modes(
     table_dispatch_modes: &[TableDispatchMode],
     self_absolute_range: SelfAbsoluteFunctionRange,
 ) -> Result<LoweredMachineModule, WasmError> {
+    lower_module_inner(input, table_dispatch_modes, self_absolute_range, &[])
+}
+
+pub(crate) fn lower_module_with_native_local_calls(
+    input: LowerModuleInput,
+    native_local_call_plans: &[crate::native::Plan],
+) -> Result<LoweredMachineModule, WasmError> {
+    lower_module_inner(
+        input,
+        &[],
+        SelfAbsoluteFunctionRange::default(),
+        native_local_call_plans,
+    )
+}
+
+fn lower_module_inner(
+    input: LowerModuleInput,
+    table_dispatch_modes: &[TableDispatchMode],
+    self_absolute_range: SelfAbsoluteFunctionRange,
+    native_local_call_plans: &[crate::native::Plan],
+) -> Result<LoweredMachineModule, WasmError> {
     let max_regfile = MachineRegFile::new(input.backend)?;
 
     let function_count = input
@@ -152,6 +173,7 @@ pub fn lower_module_with_table_dispatch_modes(
             &mut const_pool,
             guard_pages,
             stack_guard_pages,
+            native_local_call_plans,
         )?);
         drop(mir_lower_function_phase);
     }
@@ -213,6 +235,7 @@ pub fn lower_single_function_with_table_dispatch_modes(
         const_pool,
         guard_pages,
         stack_guard_pages,
+        &[],
     )?;
     Ok((machine, abi))
 }
@@ -407,6 +430,7 @@ fn lower_function(
     const_pool: &mut ConstPoolBuilder,
     guard_pages: bool,
     stack_guard_pages: bool,
+    native_local_call_plans: &[crate::native::Plan],
 ) -> Result<MachineFunction, WasmError> {
     let gp_reg_width = config.gp_unit_bytes;
     let original_block_count = input.ssa.blocks.len();
@@ -611,6 +635,15 @@ fn lower_function(
                     SsaCallOp::CallDirect {
                         callee,
                         args,
+                        ..
+                    } if native_local_call_plans.get(*callee as usize).is_some() => {
+                        let live_result = inst.result.is_some().then_some(inst.result);
+                        let plan = &native_local_call_plans[*callee as usize];
+                        lower.lower_call_c_local(MachineFuncId(*callee), plan, args, live_result)?;
+                    }
+                    SsaCallOp::CallDirect {
+                        callee,
+                        args,
                         results,
                         ..
                     } if is_local_func
@@ -785,10 +818,35 @@ fn lower_function(
                             lower.begin_continuation_block_selective()?;
                         }
                     }
-                    SsaCallOp::CallC { .. } | SsaCallOp::CallCIndirect { .. } => {
-                        return Err(WasmError::internal(
-                            "native CallC/CallCIndirect lowering into MachineIR is scheduled for stage 6",
-                        ));
+                    SsaCallOp::CallC {
+                        extern_func_idx,
+                        abi,
+                        args,
+                        ..
+                    } => {
+                        let live_result = inst.result.is_some().then_some(inst.result);
+                        lower.lower_call_c(
+                            Some(*extern_func_idx),
+                            None,
+                            abi,
+                            args,
+                            live_result,
+                        )?;
+                    }
+                    SsaCallOp::CallCIndirect {
+                        callee_ptr,
+                        abi,
+                        args,
+                        ..
+                    } => {
+                        let live_result = inst.result.is_some().then_some(inst.result);
+                        lower.lower_call_c(
+                            None,
+                            Some(callee_ptr),
+                            abi,
+                            args,
+                            live_result,
+                        )?;
                     }
                 },
                 _ => lower.lower_inst(&inst)?,

@@ -588,7 +588,32 @@ fn rewrite_sources(kind: &mut MachineInstKind, aliases: &[Option<MachineReg>]) {
             rewrite_value(init_val, aliases);
             rewrite_value(delta, aliases);
         }
-        MachineInstKind::DataDrop { .. } | MachineInstKind::ElemDrop { .. } => {}
+        MachineInstKind::DataDrop { .. }
+        | MachineInstKind::ElemDrop { .. }
+        | MachineInstKind::NativeFrameAddr { .. }
+        | MachineInstKind::NativeExternGlobalAddr { .. } => {}
+        MachineInstKind::NativeMemcpy { dst_ptr, src_ptr, .. } => {
+            rewrite_value(dst_ptr, aliases);
+            rewrite_value(src_ptr, aliases);
+        }
+        MachineInstKind::NativeCallC {
+            target,
+            args,
+            sret_dst,
+            ..
+        } => {
+            if let crate::machine::machine_ir::NativeCallCTarget::Indirect(ptr) = target {
+                rewrite_value(ptr, aliases);
+            }
+            if let Some(sret) = sret_dst {
+                rewrite_value(sret, aliases);
+            }
+            for (arg, _) in args {
+                if let crate::machine::machine_ir::NativeCallCArg::Value(v) = arg {
+                    rewrite_value(v, aliases);
+                }
+            }
+        }
     }
 }
 

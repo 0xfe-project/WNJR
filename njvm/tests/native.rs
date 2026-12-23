@@ -503,6 +503,130 @@ fn regalloc_native_calls() {
 }
 
 #[test]
+fn c_abi_int_fp_v128_stack_align_and_callee_saved() {
+    use njvm::OptimizationLevel::{O0, O2};
+    for target in [X, A] {
+        let mut m = Module::with_target_layout(if target == X {
+            TargetLayout::linux_x86_64()
+        } else {
+            TargetLayout::linux_arm64()
+        });
+        let helper_sig = m.call_c_sigs.len() as u32;
+        m.call_c_sigs.push(CallCSig {
+            params: vec![AbiType::I32],
+            ret: AbiType::I32,
+            fixed_args: None,
+        });
+        m.extern_funcs.push(ExternFunc {
+            name: "c_check_align_helper".into(),
+            sig: helper_sig,
+        });
+
+        // 1. check_int_stack_args(8 x I64) -> I64
+        m.exports.push(Export {
+            name: "check_int_stack_args".into(),
+            index: 0,
+            kind: ExportKind::Function,
+        });
+        let mut sum_i = get(0);
+        for idx in 1..8u32 {
+            sum_i = Expr::binary(BinaryOp::Add, sum_i, get(idx), I64);
+        }
+        m.functions.push(Function {
+            params: vec![I64; 8],
+            locals: vec![],
+            results: vec![I64],
+            body: vec![ret(sum_i)],
+        });
+
+        // 2. check_fp_args(F32, F64, F32, F64, F32, F64, F32, F64, F64) -> F64
+        m.exports.push(Export {
+            name: "check_fp_args".into(),
+            index: 1,
+            kind: ExportKind::Function,
+        });
+        let to_f64 = |idx: u32, is_f32: bool| {
+            if is_f32 {
+                Expr::Convert {
+                    from: F32,
+                    to: F64,
+                    val: get(idx).boxed(),
+                }
+            } else {
+                get(idx)
+            }
+        };
+        let mut sum_f = to_f64(0, true);
+        for (idx, is_f32) in [
+            (1, false),
+            (2, true),
+            (3, false),
+            (4, true),
+            (5, false),
+            (6, true),
+            (7, false),
+            (8, false),
+        ] {
+            sum_f = Expr::binary(BinaryOp::Add, sum_f, to_f64(idx, is_f32), F64);
+        }
+        m.functions.push(Function {
+            params: vec![F32, F64, F32, F64, F32, F64, F32, F64, F64],
+            locals: vec![],
+            results: vec![F64],
+            body: vec![ret(sum_f)],
+        });
+
+        // 3. check_v128_add(V128, V128) -> V128
+        m.exports.push(Export {
+            name: "check_v128_add".into(),
+            index: 2,
+            kind: ExportKind::Function,
+        });
+        m.functions.push(Function {
+            params: vec![V128, V128],
+            locals: vec![],
+            results: vec![V128],
+            body: vec![ret(Expr::SimdBinary {
+                op: SimdBinaryOp::Add(SimdLaneShape::I32x4),
+                lhs: get(0).boxed(),
+                rhs: get(1).boxed(),
+            })],
+        });
+
+        // 4. check_stack_align_and_callee_saved(I32) -> I32
+        m.exports.push(Export {
+            name: "check_stack_align_and_callee_saved".into(),
+            index: 3,
+            kind: ExportKind::Function,
+        });
+        m.functions.push(Function {
+            params: vec![I32],
+            locals: vec![I32],
+            results: vec![I32],
+            body: vec![
+                Op::CallC {
+                    func_idx: 0,
+                    sig_override: None,
+                    args: vec![get(0)],
+                    sret_dst: None,
+                    ret_local: Some(1),
+                },
+                ret(get(1)),
+            ],
+        });
+
+        for level in [O0, O2] {
+            let obj = njvm::compile_with_optimization(target, &m, level).unwrap();
+            assert!(!obj.sections[0].bytes.is_empty());
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            if target == X {
+                run_linux_object(&obj, "tests/native_c_abi.c", "c_abi_full");
+            }
+        }
+    }
+}
+
+#[test]
 fn fixture_lowers_to_validated_shared_ssa_on_both_targets_and_all_opt_levels() {
     use njvm::OptimizationLevel::{O0, O1, O2, O3};
     for target in [X, A] {

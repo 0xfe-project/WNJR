@@ -322,6 +322,143 @@ impl<'a> BlockLowerContext<'a> {
         Ok(())
     }
 
+    pub(super) fn lower_call_c_local(
+        &mut self,
+        callee: MachineFuncId,
+        plan: &crate::native::Plan,
+        args: &SsaCallArgs,
+        live_result: Option<SsaValue>,
+    ) -> Result<(), WasmError> {
+        let mut dead = collections::Vec::new();
+        let mut call_args = collections::Vec::with_capacity(usize::from(args.total_params));
+        for i in 0..usize::from(args.stack_prefix_count) {
+            let storage = crate::machine::lower_regalloc::value_type_storage_type(args.param_types[i]);
+            let byte_off = (u32::from(args.frame_base.0) + i as u32) * 16;
+            call_args.push((
+                crate::machine::machine_ir::NativeCallCArg::FrameOffset(byte_off),
+                storage,
+            ));
+        }
+        for arg in &args.live_suffix {
+            let reg = self.use_value(arg.value)?;
+            dead.push(arg.value);
+            let storage = lir_value_storage_type(self.program(), arg.value);
+            call_args.push((
+                crate::machine::machine_ir::NativeCallCArg::Value(MachineValue::Reg(reg)),
+                storage,
+            ));
+        }
+        let result = if let Some(res_val) = live_result {
+            let res_ty = lir_value_storage_type(self.program(), res_val);
+            let dst = self.alloc_result_value_reusing_dead_inputs(res_val, &dead)?;
+            Some((dst, res_ty))
+        } else {
+            None
+        };
+        self.emit_machine_inst(MachineInst {
+            kind: MachineInstKind::NativeCallC {
+                target: crate::machine::machine_ir::NativeCallCTarget::LocalFunc(callee),
+                abi: plan.clone(),
+                sig_idx: u32::MAX,
+                fixed_args: None,
+                args: call_args,
+                sret_dst: None,
+                result,
+            },
+        });
+        self.release_dead_values()?;
+        Ok(())
+    }
+
+    pub(super) fn lower_call_c(
+        &mut self,
+        extern_func_idx: Option<u32>,
+        callee_ptr: Option<&SsaCallOperandLoc>,
+        abi: &crate::middle::ssa_ir::ir::SsaCallCAbi,
+        args: &SsaCallArgs,
+        live_result: Option<SsaValue>,
+    ) -> Result<(), WasmError> {
+        let mut dead = collections::Vec::new();
+        let target = match (extern_func_idx, callee_ptr) {
+            (Some(idx), None) => crate::machine::machine_ir::NativeCallCTarget::ExternFunc(idx),
+            (None, Some(loc)) => match loc {
+                SsaCallOperandLoc::Live { value, .. } => {
+                    let reg = self.use_value(*value)?;
+                    dead.push(*value);
+                    crate::machine::machine_ir::NativeCallCTarget::Indirect(MachineValue::Reg(reg))
+                }
+                SsaCallOperandLoc::Stack { slot, .. } => {
+                    let reg = self.borrow_free_gp_dynamic_regs(1)?[0];
+                    self.emit_machine_inst(MachineInst {
+                        kind: MachineInstKind::Load {
+                            owner: MachineRegOwner::LinearValue,
+                            ty: MachineStorageType::GpWord,
+                            dst: reg,
+                            addr: self.frame_addr(*slot)?,
+                            width: self.gp_word_mem_width(),
+                            extension: MachineLoadExtension::None,
+                        },
+                    });
+                    crate::machine::machine_ir::NativeCallCTarget::Indirect(MachineValue::Reg(reg))
+                }
+            },
+            _ => {
+                return Err(WasmError::internal(
+                    "invalid CallC target specification in shared SSA",
+                ));
+            }
+        };
+
+        let sret_dst = if let Some(sret_val) = abi.sret_dst {
+            let reg = self.use_value(sret_val)?;
+            dead.push(sret_val);
+            Some(MachineValue::Reg(reg))
+        } else {
+            None
+        };
+
+        let mut call_args = collections::Vec::with_capacity(usize::from(args.total_params));
+        for i in 0..usize::from(args.stack_prefix_count) {
+            let storage = crate::machine::lower_regalloc::value_type_storage_type(args.param_types[i]);
+            let byte_off = (u32::from(args.frame_base.0) + i as u32) * 16;
+            call_args.push((
+                crate::machine::machine_ir::NativeCallCArg::FrameOffset(byte_off),
+                storage,
+            ));
+        }
+        for arg in &args.live_suffix {
+            let reg = self.use_value(arg.value)?;
+            dead.push(arg.value);
+            let storage = lir_value_storage_type(self.program(), arg.value);
+            call_args.push((
+                crate::machine::machine_ir::NativeCallCArg::Value(MachineValue::Reg(reg)),
+                storage,
+            ));
+        }
+
+        let result = if let Some(res_val) = live_result {
+            let res_ty = lir_value_storage_type(self.program(), res_val);
+            let dst = self.alloc_result_value_reusing_dead_inputs(res_val, &dead)?;
+            Some((dst, res_ty))
+        } else {
+            None
+        };
+
+        self.emit_machine_inst(MachineInst {
+            kind: MachineInstKind::NativeCallC {
+                target,
+                abi: abi.plan.clone(),
+                sig_idx: abi.sig_idx,
+                fixed_args: abi.fixed_args,
+                args: call_args,
+                sret_dst,
+                result,
+            },
+        });
+        self.release_dead_values()?;
+        Ok(())
+    }
+
     pub(super) fn call_result_placement(
         &mut self,
         return_abi: &MachineReturnAbi,

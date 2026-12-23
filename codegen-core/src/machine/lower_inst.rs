@@ -95,12 +95,22 @@ impl<'a> BlockLowerContext<'a> {
                 Ok(MachineTerminator::Return)
             }
             SsaTerminator::ReturnScalar { result, .. } => {
-                if matches!(
-                    self.current_return_abi(),
-                    MachineReturnAbi::ScalarGp { .. }
-                        | MachineReturnAbi::ScalarGpPair
-                        | MachineReturnAbi::ScalarFp { .. }
-                ) {
+                let is_native_v128_return = self.program().stack.cell_homes.is_empty()
+                    && matches!(
+                        result,
+                        SsaScalarResultLoc::Live {
+                            ty: crate::middle::ssa_ir::core::Type::V128,
+                            ..
+                        }
+                    );
+                if is_native_v128_return
+                    || matches!(
+                        self.current_return_abi(),
+                        MachineReturnAbi::ScalarGp { .. }
+                            | MachineReturnAbi::ScalarGpPair
+                            | MachineReturnAbi::ScalarFp { .. }
+                    )
+                {
                     let return_value = self.lower_scalar_return_value(result)?;
                     self.release_dead_values()?;
                     Ok(MachineTerminator::ReturnScalar {
@@ -157,6 +167,12 @@ impl<'a> BlockLowerContext<'a> {
                 src: self.scalar_result_src(result)?,
                 ty: MachineStorageType::Fp64,
             }),
+            MachineStorageType::V128 if self.program().stack.cell_homes.is_empty() => {
+                Ok(MachineReturnValue::ScalarFp {
+                    src: self.scalar_result_src(result)?,
+                    ty: MachineStorageType::V128,
+                })
+            }
             MachineStorageType::V128 => Err(WasmError::internal(
                 "v128 scalar return reached machine lowering".into(),
             )),
@@ -801,39 +817,297 @@ impl<'a> BlockLowerContext<'a> {
             P::TableSet { table_idx, retag } => {
                 self.lower_table_set(*table_idx, args, *retag, continuation, trap)?
             }
-            P::NativeLoadI32 { offset } => {
+            P::NativeLoadI8S { offset }
+            | P::NativeLoadI8U { offset }
+            | P::NativeLoadI16S { offset }
+            | P::NativeLoadI16U { offset }
+            | P::NativeLoadI32 { offset }
+            | P::NativeLoadI64 { offset }
+            | P::NativeLoadF32 { offset }
+            | P::NativeLoadF64 { offset }
+            | P::NativeLoadPtr { offset } => {
                 let pointer = single_arg(args)?.unwrap_value();
                 let base = self.use_native_memory_pointer(pointer)?;
-                let dst = self
-                    .alloc_result_value_reusing_dead_inputs(single_result(results)?, &[pointer])?;
+                let result = single_result(results)?;
+                let (ty, width, extension) = match op {
+                    P::NativeLoadI8S { .. } => (
+                        MachineStorageType::GpWord,
+                        MachineMemWidth::U8,
+                        MachineLoadExtension::SignExtend,
+                    ),
+                    P::NativeLoadI8U { .. } => (
+                        MachineStorageType::GpWord,
+                        MachineMemWidth::U8,
+                        MachineLoadExtension::ZeroExtend,
+                    ),
+                    P::NativeLoadI16S { .. } => (
+                        MachineStorageType::GpWord,
+                        MachineMemWidth::U16,
+                        MachineLoadExtension::SignExtend,
+                    ),
+                    P::NativeLoadI16U { .. } => (
+                        MachineStorageType::GpWord,
+                        MachineMemWidth::U16,
+                        MachineLoadExtension::ZeroExtend,
+                    ),
+                    P::NativeLoadI32 { .. } => (
+                        MachineStorageType::GpWord,
+                        MachineMemWidth::U32,
+                        MachineLoadExtension::None,
+                    ),
+                    P::NativeLoadI64 { .. } => (
+                        MachineStorageType::GpI64,
+                        MachineMemWidth::U64,
+                        MachineLoadExtension::None,
+                    ),
+                    P::NativeLoadF32 { .. } => (
+                        MachineStorageType::Fp32,
+                        MachineMemWidth::U32,
+                        MachineLoadExtension::None,
+                    ),
+                    P::NativeLoadF64 { .. } => (
+                        MachineStorageType::Fp64,
+                        MachineMemWidth::U64,
+                        MachineLoadExtension::None,
+                    ),
+                    P::NativeLoadPtr { .. } => (
+                        MachineStorageType::GpWord,
+                        self.gp_word_mem_width(),
+                        MachineLoadExtension::None,
+                    ),
+                    _ => unreachable!(),
+                };
+                let dst = self.alloc_result_value_reusing_dead_inputs(result, &[pointer])?;
                 self.emit_machine_inst(MachineInst {
                     kind: MachineInstKind::Load {
                         owner: MachineRegOwner::LinearValue,
-                        ty: MachineStorageType::GpWord,
+                        ty,
                         dst,
                         addr: MachineAddr {
                             base,
                             offset: *offset,
                         },
-                        width: MachineMemWidth::U32,
-                        extension: MachineLoadExtension::None,
+                        width,
+                        extension,
                     },
                 });
                 LeafLowering::InPlace
             }
-            P::NativeStoreI32 { offset } => {
-                let (pointer, data) = two_args(args)?;
-                let base = self.use_native_memory_pointer(pointer.unwrap_value())?;
-                let src = self.use_value(data.unwrap_value())?;
+            P::NativeLoadV128 { offset } => {
+                let pointer = single_arg(args)?.unwrap_value();
+                let base = self.use_native_memory_pointer(pointer)?;
+                let dst = self
+                    .alloc_result_value_reusing_dead_inputs(single_result(results)?, &[pointer])?;
                 self.emit_machine_inst(MachineInst {
-                    kind: MachineInstKind::Store {
-                        ty: MachineStorageType::GpWord,
+                    kind: MachineInstKind::SimdLoad {
+                        opcode: OpcodeFD::V128_LOAD as u32,
+                        dst,
                         addr: MachineAddr {
                             base,
                             offset: *offset,
                         },
-                        width: MachineMemWidth::U32,
-                        src: MachineValue::Reg(src),
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeLoadLaneV128 {
+                width_bits,
+                lane,
+                offset,
+            } => {
+                let (pointer, vec_arg) = two_args(args)?;
+                let ptr_val = pointer.unwrap_value();
+                let base = self.use_native_memory_pointer(ptr_val)?;
+                let vector = self.lower_operand(vec_arg)?;
+                let mut dead = [SsaValue::NONE; 2];
+                let mut n = 0;
+                dead[n] = ptr_val;
+                n += 1;
+                if let Some(v) = vec_arg.as_value() {
+                    dead[n] = v;
+                    n += 1;
+                }
+                let dst = self
+                    .alloc_result_value_reusing_dead_inputs(single_result(results)?, &dead[..n])?;
+                let opcode = match width_bits {
+                    8 => OpcodeFD::V128_LOAD8_LANE as u32,
+                    16 => OpcodeFD::V128_LOAD16_LANE as u32,
+                    32 => OpcodeFD::V128_LOAD32_LANE as u32,
+                    64 => OpcodeFD::V128_LOAD64_LANE as u32,
+                    _ => return Err(WasmError::invalid("invalid NativeLoadLaneV128 width")),
+                };
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::SimdLoadLane {
+                        opcode,
+                        lane: *lane,
+                        dst,
+                        addr: MachineAddr {
+                            base,
+                            offset: *offset,
+                        },
+                        vector,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeStoreI8 { offset }
+            | P::NativeStoreI16 { offset }
+            | P::NativeStoreI32 { offset }
+            | P::NativeStoreI64 { offset }
+            | P::NativeStoreF32 { offset }
+            | P::NativeStoreF64 { offset }
+            | P::NativeStorePtr { offset } => {
+                let (pointer, data) = two_args(args)?;
+                let base = self.use_native_memory_pointer(pointer.unwrap_value())?;
+                let src = self.lower_operand(data)?;
+                let (ty, width) = match op {
+                    P::NativeStoreI8 { .. } => (MachineStorageType::GpWord, MachineMemWidth::U8),
+                    P::NativeStoreI16 { .. } => (MachineStorageType::GpWord, MachineMemWidth::U16),
+                    P::NativeStoreI32 { .. } => (MachineStorageType::GpWord, MachineMemWidth::U32),
+                    P::NativeStoreI64 { .. } => (MachineStorageType::GpI64, MachineMemWidth::U64),
+                    P::NativeStoreF32 { .. } => (MachineStorageType::Fp32, MachineMemWidth::U32),
+                    P::NativeStoreF64 { .. } => (MachineStorageType::Fp64, MachineMemWidth::U64),
+                    P::NativeStorePtr { .. } => {
+                        (MachineStorageType::GpWord, self.gp_word_mem_width())
+                    }
+                    _ => unreachable!(),
+                };
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty,
+                        addr: MachineAddr {
+                            base,
+                            offset: *offset,
+                        },
+                        width,
+                        src,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeStoreV128 { offset } => {
+                let (pointer, data) = two_args(args)?;
+                let base = self.use_native_memory_pointer(pointer.unwrap_value())?;
+                let src = self.lower_operand(data)?;
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::SimdStore {
+                        opcode: OpcodeFD::V128_STORE as u32,
+                        addr: MachineAddr {
+                            base,
+                            offset: *offset,
+                        },
+                        src,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeStoreLaneV128 {
+                width_bits,
+                lane,
+                offset,
+            } => {
+                let (pointer, vec_arg) = two_args(args)?;
+                let base = self.use_native_memory_pointer(pointer.unwrap_value())?;
+                let vector = self.lower_operand(vec_arg)?;
+                let opcode = match width_bits {
+                    8 => OpcodeFD::V128_STORE8_LANE as u32,
+                    16 => OpcodeFD::V128_STORE16_LANE as u32,
+                    32 => OpcodeFD::V128_STORE32_LANE as u32,
+                    64 => OpcodeFD::V128_STORE64_LANE as u32,
+                    _ => return Err(WasmError::invalid("invalid NativeStoreLaneV128 width")),
+                };
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::SimdStoreLane {
+                        opcode,
+                        lane: *lane,
+                        addr: MachineAddr {
+                            base,
+                            offset: *offset,
+                        },
+                        vector,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeFrameAddr { offset } => {
+                let dst = self.alloc_result_value(single_result(results)?)?;
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::NativeFrameAddr {
+                        dst,
+                        offset: *offset,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeExternGlobalAddr { global_idx } => {
+                let dst = self.alloc_result_value(single_result(results)?)?;
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::NativeExternGlobalAddr {
+                        dst,
+                        global_idx: *global_idx,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativePtrAdd | P::NativePtrSub => {
+                let (lhs_arg, rhs_arg) = two_args(args)?;
+                let lhs = self.lower_operand(lhs_arg)?;
+                let rhs = self.lower_operand(rhs_arg)?;
+                let mut dead = [SsaValue::NONE; 2];
+                let mut n = 0;
+                if let Some(v) = lhs_arg.as_value() {
+                    dead[n] = v;
+                    n += 1;
+                }
+                if let Some(v) = rhs_arg.as_value() {
+                    dead[n] = v;
+                    n += 1;
+                }
+                let dst = self
+                    .alloc_result_value_reusing_dead_inputs(single_result(results)?, &dead[..n])?;
+                let bin_op = if matches!(op, P::NativePtrAdd) {
+                    crate::machine::machine_ir::MachineIntBinaryOp::Add
+                } else {
+                    crate::machine::machine_ir::MachineIntBinaryOp::Sub
+                };
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::IntBinary {
+                        width: self.gp_word_int_width(),
+                        op: bin_op,
+                        dst,
+                        lhs,
+                        rhs,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativePtrToInt | P::NativeIntToPtr => {
+                let src_arg = single_arg(args)?;
+                let src = self.lower_operand(src_arg)?;
+                let dead_val = src_arg.as_value();
+                let dead = dead_val.as_slice();
+                let result = single_result(results)?;
+                let ty = lir_value_storage_type(self.program(), result);
+                let dst = self.alloc_result_value_reusing_dead_inputs(result, dead)?;
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::Move {
+                        owner: MachineRegOwner::LinearValue,
+                        ty,
+                        dst,
+                        src,
+                    },
+                });
+                LeafLowering::InPlace
+            }
+            P::NativeMemcpy { size } => {
+                let (dst_arg, src_arg) = two_args(args)?;
+                let dst_ptr = self.lower_operand(dst_arg)?;
+                let src_ptr = self.lower_operand(src_arg)?;
+                self.emit_machine_inst(MachineInst {
+                    kind: MachineInstKind::NativeMemcpy {
+                        dst_ptr,
+                        src_ptr,
+                        size: *size,
                     },
                 });
                 LeafLowering::InPlace

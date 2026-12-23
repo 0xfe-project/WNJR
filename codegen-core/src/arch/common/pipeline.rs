@@ -303,6 +303,100 @@ pub(crate) fn compile_function<'a, A: ArchBackend<'a>>(
     compile_function_impl::<A>(compiled, function, super::text_emitter::TextEmitter::new())
 }
 
+/// Compile a Native64 C-ABI `MachineFunction` using the exact same architecture
+/// backend instruction/terminator/edge-move lowering as Wasm, but with a direct
+/// C-ABI prologue/epilogue and native stack frame in `MACHINE_FP_REG`.
+pub(crate) fn compile_native_function<'a, A: ArchBackend<'a>>(
+    compiled: &'a dyn CodegenModuleView,
+    function: &'a MachineFunction,
+    native_ctx: super::types::NativeFunctionEmitContext<'a>,
+) -> Result<FunctionArtifact, WasmError> {
+    // Native C-ABI functions unpack parameters via their C-ABI prologue
+    // (including V128 and stack params), not via Wasm's internal param_locs.
+    super::core::CompilerCore::validate_native_function(
+        A::NAME,
+        function,
+        compiled.backend(),
+        A::max_total_regs(),
+        A::max_fp_regs(),
+    )?;
+
+    let mut core = CompilerCore::new(compiled, FunctionBody::Mir(function));
+    core.native_ctx = Some(native_ctx);
+    let mut b = A::new(core);
+    #[cfg(debug_assertions)]
+    let debug_regions = collections::Vec::new();
+
+    let internal_entry_label = b.core().internal_entry_label;
+    b.core_mut().bind_label(internal_entry_label);
+    let internal_entry_offset = 0usize;
+
+    b.lower_native_prologue()?;
+
+    let block_layout = b.core().block_layout()?;
+    let is_loop_header = {
+        let function = b.core().mir_function()?;
+        loop_headers(&function.program.blocks, function.program.entry)
+    };
+    for (index, block_id) in block_layout.iter().copied().enumerate() {
+        let block = b
+            .core()
+            .mir_blocks()?
+            .get(block_id.as_usize())
+            .ok_or_else(|| WasmError::internal("block layout references missing block"))?;
+        if is_loop_header[block_id.as_usize()] {
+            b.align_loop_header();
+        }
+        let label = b.core().block_label(block.id)?;
+        b.core_mut().bind_label(label);
+        b.begin_block(block)?;
+        for (op_index, inst) in block.ops.iter().enumerate() {
+            b.emit_inst_at(inst, op_index)?;
+        }
+        let fallthrough = block_layout.get(index + 1).copied();
+        b.end_block(&block.terminator, fallthrough)?;
+    }
+
+    let edges = core::mem::take(&mut b.core_mut().edge_stubs);
+    for edge in edges {
+        b.core_mut().bind_label(edge.label);
+        b.core_mut().current_block = None;
+        b.core_mut().current_op_index = None;
+        b.core_mut().current_edge_target = Some(edge.target);
+        emit_parallel_moves::<A>(&mut b, &edge.params, &edge.args, &edge.arg_float_widths)?;
+        let target_label = b.core().block_label(edge.target)?;
+        b.lower_unconditional_branch(target_label);
+        b.core_mut().current_edge_target = None;
+    }
+
+    b.lower_function_literal_pool()?;
+
+    let body_local_error_label = b.core().body_local_error_label;
+    b.core_mut().bind_label(body_local_error_label);
+    b.lower_trap(MachineTrapKind::Unreachable);
+
+    let deferred = core::mem::take(&mut b.core_mut().deferred_traps);
+    for (label, kind) in deferred {
+        b.core_mut().bind_label(label);
+        b.lower_trap(kind);
+    }
+
+    b.patch_fixups()?;
+    let body_local_error_offset = b
+        .core()
+        .labels
+        .get(b.core().body_local_error_label)
+        .and_then(|offset| *offset)
+        .ok_or_else(|| WasmError::internal("body_local_error label is unresolved"))?;
+
+    b.into_core().finish_artifact(
+        internal_entry_offset,
+        body_local_error_offset,
+        #[cfg(debug_assertions)]
+        debug_regions,
+    )
+}
+
 pub(crate) fn compile_template_function<'a, A, F>(
     compiled: &'a dyn CodegenModuleView,
     func_id: MachineFuncId,

@@ -741,6 +741,50 @@ pub enum MachineInstKind {
         /// Tag index for Match, payload index for Payload, unused otherwise.
         imm: u32,
     },
+    /// Address of a byte offset inside the function's native stack frame.
+    NativeFrameAddr {
+        dst: MachineReg,
+        offset: u32,
+    },
+    /// Address of an external native global symbol (resolved via GOT/PC-rel relocation).
+    NativeExternGlobalAddr {
+        dst: MachineReg,
+        global_idx: u32,
+    },
+    /// Fixed-size native byte copy `memcpy(dst_ptr, src_ptr, size)`.
+    NativeMemcpy {
+        dst_ptr: MachineValue,
+        src_ptr: MachineValue,
+        size: u32,
+    },
+    /// Native C ABI call (direct extern function or indirect function pointer).
+    /// Carries the classified C ABI plan, evaluated argument operands, optional
+    /// hidden sret pointer, and optional scalar return register.
+    NativeCallC {
+        target: NativeCallCTarget,
+        abi: crate::native::Plan,
+        sig_idx: u32,
+        fixed_args: Option<u32>,
+        args: collections::Vec<(NativeCallCArg, MachineStorageType)>,
+        sret_dst: Option<MachineValue>,
+        result: Option<(MachineReg, MachineStorageType)>,
+    },
+}
+
+/// Target of a `MachineInstKind::NativeCallC` instruction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NativeCallCTarget {
+    LocalFunc(crate::machine::machine_ir::MachineFuncId),
+    ExternFunc(u32),
+    Indirect(MachineValue),
+}
+
+/// Argument source for `MachineInstKind::NativeCallC`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeCallCArg {
+    Value(MachineValue),
+    /// Byte offset inside the caller's native frame (`MACHINE_FP_REG + offset`).
+    FrameOffset(u32),
 }
 
 /// Which pending-exception helper an `EhHelper` instruction calls.
@@ -835,7 +879,13 @@ impl MachineInstKind {
             | Self::AtomicCmpxchg { .. }
             | Self::AtomicWait32 { .. }
             | Self::AtomicWait64 { .. }
-            | Self::AtomicNotify { .. } => Some(MachineRegOwner::LinearValue),
+            | Self::AtomicNotify { .. }
+            | Self::NativeFrameAddr { .. }
+            | Self::NativeExternGlobalAddr { .. } => Some(MachineRegOwner::LinearValue),
+            Self::NativeCallC { result, .. } => match result {
+                Some(_) => Some(MachineRegOwner::LinearValue),
+                None => None,
+            },
             Self::Store { .. }
             | Self::IndexedStore { .. }
             | Self::TrapIf { .. }
@@ -858,7 +908,9 @@ impl MachineInstKind {
             | Self::ArrayInitElem { .. }
             | Self::AtomicStore { .. }
             | Self::AtomicFence => None,
-            Self::SimdStore { .. } | Self::SimdStoreLane { .. } => None,
+            Self::SimdStore { .. }
+            | Self::SimdStoreLane { .. }
+            | Self::NativeMemcpy { .. } => None,
         }
     }
 
@@ -918,7 +970,14 @@ impl MachineInstKind {
             | Self::AtomicCmpxchg { dst, .. }
             | Self::AtomicWait32 { dst, .. }
             | Self::AtomicWait64 { dst, .. }
-            | Self::AtomicNotify { dst, .. } => f(*dst),
+            | Self::AtomicNotify { dst, .. }
+            | Self::NativeFrameAddr { dst, .. }
+            | Self::NativeExternGlobalAddr { dst, .. } => f(*dst),
+            Self::NativeCallC { result, .. } => {
+                if let Some((dst, _)) = result {
+                    f(*dst);
+                }
+            }
             Self::V128Const { dst, .. }
             | Self::V128FromRaw { dst, .. }
             | Self::V128ToRaw { dst, .. }
@@ -969,7 +1028,9 @@ impl MachineInstKind {
             | Self::ArrayInitElem { .. }
             | Self::AtomicStore { .. }
             | Self::AtomicFence => {}
-            Self::SimdStore { .. } | Self::SimdStoreLane { .. } => {}
+            Self::SimdStore { .. }
+            | Self::SimdStoreLane { .. }
+            | Self::NativeMemcpy { .. } => {}
         }
     }
 }

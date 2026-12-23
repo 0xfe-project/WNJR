@@ -5,6 +5,7 @@ pub(crate) mod enc;
 mod fp_literals;
 mod fusion;
 mod inst;
+mod native;
 mod operands;
 mod preserved;
 pub(crate) mod reg;

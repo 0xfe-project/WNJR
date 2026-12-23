@@ -154,6 +154,33 @@ impl DirectCallPatch {
     }
 }
 
+/// Relocation target emitted by native C-ABI MachineIR lowering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeRelocTarget {
+    LocalFunc(MachineFuncId),
+    ExternFunc(u32),
+    ExternGlobal(u32),
+}
+
+/// Abstract relocation patch emitted by a native C-ABI function.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NativeRelocPatch {
+    pub offset: usize,
+    pub kind: crate::object::RelocKind,
+    pub target: NativeRelocTarget,
+    pub addend: i64,
+}
+
+/// Per-function C-ABI context when compiling a Native64 MachineFunction
+/// through the shared architecture backend.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NativeFunctionEmitContext<'a> {
+    pub meta: &'a crate::machine::NativeMachineFunctionMeta,
+    pub abi_structs: &'a [njvm_ir::AbiStructLayout],
+    pub call_c_sigs: &'a [njvm_ir::CallCSig],
+    pub entry_params: &'a [MachineBlockParam],
+}
+
 /// Output of compiling a single function, before object/module linking.
 #[derive(Debug)]
 pub struct FunctionArtifact {
@@ -162,6 +189,7 @@ pub struct FunctionArtifact {
     pub direct_call_patches: collections::Vec<DirectCallPatch>,
     pub const_pool_patches: collections::Vec<ConstPoolPatch>,
     pub host_symbol_patches: collections::Vec<HostSymbolPatch>,
+    pub native_relocs: collections::Vec<NativeRelocPatch>,
     pub body_local_error_offset: usize,
     pub internal_entry_offset: usize,
     #[cfg(debug_assertions)]

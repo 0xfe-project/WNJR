@@ -397,6 +397,10 @@ impl<'a> ArchBackend<'a> for X86_64Backend<'a> {
     ///
     /// The body's unified Return and `body_local_error_label` both `add
     /// rsp, 8` before popping the call record, mirroring this shim.
+    fn lower_native_prologue(&mut self) -> Result<(), WasmError> {
+        self.lower_native_prologue_x64()
+    }
+
     fn lower_body_prelude(&mut self) {
         let (saves, shim) = self.body_frame_plan();
         for reg in &saves {

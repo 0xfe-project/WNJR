@@ -85,23 +85,25 @@ pub fn compile(target: TargetSpec, input: &Module) -> Result<CompiledObject, Cod
     compile_with_optimization(target, input, OptimizationLevel::O0)
 }
 
-/// Compile a relocatable native object using the selected optimization policy.
-///
-/// STAGE 6 SWITCH POINT:
-/// - Currently lowers and validates shared SSA via `native::lower_module_to_ssa`
-///   when called through `lower_to_ssa`, while retaining the legacy emitter
-///   (`native::compile_module_with_optimization`) here for stage-5/stage-6
-///   differential testing.
-/// - In stage 6 (task #60), once shared MachineIR lowers native memory, frames,
-///   external symbols, and `CallC`/`CallCIndirect`, this function switches from
-///   `native::compile_module_with_optimization` to compiling `NativeSsaModule`
-///   through the shared MachineIR + emitter pipeline.
+/// Lower a verified Native64 NJVM-IR module through the shared SSA-IR -> MachineIR
+/// pipeline (shared middle optimizer + shared MachineIR lowering + shared MachineIR peepholes).
+pub fn lower_to_machine(
+    target: TargetSpec,
+    input: &Module,
+    level: OptimizationLevel,
+) -> Result<codegen_core::machine::LoweredNativeMachineModule, CodegenError> {
+    let ssa = lower_to_ssa(target, input, level)?;
+    codegen_core::machine::lower_native_ssa_module(&ssa, level).map_err(CodegenError::from)
+}
+
+/// Compile a relocatable native object through the unified shared SSA -> MachineIR
+/// -> shared architecture backend pipeline.
 pub fn compile_with_optimization(
     target: TargetSpec,
     input: &Module,
     level: OptimizationLevel,
 ) -> Result<CompiledObject, CodegenError> {
-    let m = prepare_module(input, level)?;
-    native::compile_module_with_optimization(target, &m, level)
+    let lowered = lower_to_machine(target, input, level)?;
+    codegen_core::arch::compile_native_machine_module_to_object(&lowered)
 }
 

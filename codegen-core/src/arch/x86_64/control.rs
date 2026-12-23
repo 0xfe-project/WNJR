@@ -538,6 +538,10 @@ impl<'a> X86_64Backend<'a> {
     /// `C_RET0` (RAX) already holds `NativeCallStatus::Error`, so the
     /// propagation status flows unchanged through the unified Return tail.
     pub(super) fn lower_trap_dispatch(&mut self, kind: MachineTrapKind) {
+        if self.core.native_ctx.is_some() {
+            self.core.text.emit_bytes(&[0x0F, 0x0B]);
+            return;
+        }
         enc::mov_rr_64(&mut self.core.text, C_ARG0, map_fixed_reg(MACHINE_CTX_REG));
         self.materialize_u64(C_ARG1, trap_code(kind));
         let call_scratch = self.gp_scratch.claim_rax().detach();
@@ -569,6 +573,9 @@ impl<'a> X86_64Backend<'a> {
         &mut self,
         value: Option<&MachineReturnValue>,
     ) -> Result<(), WasmError> {
+        if self.core.native_ctx.is_some() {
+            return self.lower_native_return_x64(value);
+        }
         if let Some(value) = value {
             self.lower_return_value_to_lanes(value)?;
         }
@@ -936,6 +943,21 @@ impl<'a> X86_64Backend<'a> {
         if entries.len() == 1 {
             let label = self.core.emit_edge(entries[0].target, &entries[0].args)?;
             self.emit_jmp(label);
+            return Ok(());
+        }
+        if self.core.native_ctx.is_some() {
+            // Native PIC mode: emit PC-relative compare-and-branch chain with zero
+            // Abs64 text relocations (so PIE/shared objects never need textrel).
+            let index_scratch = self.gp_scratch.scoped_alloc().detach();
+            let index_reg = self.materialize_value(*index_scratch, index)?;
+            let default_idx = entries.len() - 1;
+            for (case_idx, entry) in entries[..default_idx].iter().enumerate() {
+                let label = self.core.emit_edge(entry.target, &entry.args)?;
+                enc::cmp_ri_32(&mut self.core.text, index_reg, case_idx as i32);
+                self.emit_jcc(Cc::E, label);
+            }
+            let default_label = self.core.emit_edge(entries[default_idx].target, &entries[default_idx].args)?;
+            self.emit_jmp(default_label);
             return Ok(());
         }
         if let Some(plan) = plan_direct_table(entries) {

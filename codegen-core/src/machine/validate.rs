@@ -839,6 +839,38 @@ impl MachineProgram {
             | MachineInstKind::AtomicWait64 { .. }
             | MachineInstKind::AtomicNotify { .. } => {}
             MachineInstKind::DataDrop { .. } | MachineInstKind::ElemDrop { .. } => {}
+            MachineInstKind::NativeFrameAddr { dst, .. }
+            | MachineInstKind::NativeExternGlobalAddr { dst, .. } => {
+                self.validate_reg(*dst, config)?;
+                self.validate_reg_storage_type(*dst, MachineStorageType::GpWord, config)?;
+            }
+            MachineInstKind::NativeMemcpy { dst_ptr, src_ptr, .. } => {
+                self.validate_value(*dst_ptr, config)?;
+                self.validate_value(*src_ptr, config)?;
+            }
+            MachineInstKind::NativeCallC {
+                target,
+                args,
+                sret_dst,
+                result,
+                ..
+            } => {
+                if let crate::machine::machine_ir::NativeCallCTarget::Indirect(ptr) = target {
+                    self.validate_value(*ptr, config)?;
+                }
+                if let Some(sret) = sret_dst {
+                    self.validate_value(*sret, config)?;
+                }
+                for (arg, _) in args {
+                    if let crate::machine::machine_ir::NativeCallCArg::Value(v) = arg {
+                        self.validate_value(*v, config)?;
+                    }
+                }
+                if let Some((dst, ty)) = result {
+                    self.validate_reg(*dst, config)?;
+                    self.validate_reg_storage_type(*dst, *ty, config)?;
+                }
+            }
         }
         Ok(())
     }

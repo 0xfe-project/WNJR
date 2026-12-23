@@ -422,7 +422,32 @@ pub fn visit_source_values(kind: &MachineInstKind, mut f: impl FnMut(&MachineVal
             f(init_val);
             f(delta);
         }
-        MachineInstKind::DataDrop { .. } | MachineInstKind::ElemDrop { .. } => {}
+        MachineInstKind::DataDrop { .. }
+        | MachineInstKind::ElemDrop { .. }
+        | MachineInstKind::NativeFrameAddr { .. }
+        | MachineInstKind::NativeExternGlobalAddr { .. } => {}
+        MachineInstKind::NativeMemcpy { dst_ptr, src_ptr, .. } => {
+            f(dst_ptr);
+            f(src_ptr);
+        }
+        MachineInstKind::NativeCallC {
+            target,
+            args,
+            sret_dst,
+            ..
+        } => {
+            if let crate::machine::machine_ir::NativeCallCTarget::Indirect(ptr) = target {
+                f(ptr);
+            }
+            if let Some(sret) = sret_dst {
+                f(sret);
+            }
+            for (arg, _) in args {
+                if let crate::machine::machine_ir::NativeCallCArg::Value(v) = arg {
+                    f(v);
+                }
+            }
+        }
     }
 }
 

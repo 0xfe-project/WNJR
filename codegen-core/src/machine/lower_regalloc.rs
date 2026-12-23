@@ -1308,7 +1308,31 @@ fn visit_inst_source_regs(kind: &MachineInstKind, mut visit: impl FnMut(MachineR
         | MachineInstKind::ElemDrop { .. }
         | MachineInstKind::EhThrow { .. }
         | MachineInstKind::EhThrowRef { .. }
-        | MachineInstKind::EhAllocExnRef { .. } => {}
+        | MachineInstKind::EhAllocExnRef { .. }
+        | MachineInstKind::NativeFrameAddr { .. }
+        | MachineInstKind::NativeExternGlobalAddr { .. } => {}
+        MachineInstKind::NativeMemcpy { dst_ptr, src_ptr, .. } => {
+            visit_value_reg(dst_ptr, &mut visit);
+            visit_value_reg(src_ptr, &mut visit);
+        }
+        MachineInstKind::NativeCallC {
+            target,
+            args,
+            sret_dst,
+            ..
+        } => {
+            if let crate::machine::machine_ir::NativeCallCTarget::Indirect(ptr) = target {
+                visit_value_reg(ptr, &mut visit);
+            }
+            if let Some(sret) = sret_dst {
+                visit_value_reg(sret, &mut visit);
+            }
+            for (arg, _) in args {
+                if let crate::machine::machine_ir::NativeCallCArg::Value(v) = arg {
+                    visit_value_reg(v, &mut visit);
+                }
+            }
+        }
     }
 }
 

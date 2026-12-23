@@ -90,6 +90,13 @@ pub(crate) trait ArchBackend<'a>: Sized {
         Ok(false)
     }
     fn lower_body_prelude(&mut self);
+
+    /// Native C-ABI function prologue: save C callee-saved regs, allocate native
+    /// stack frame in MACHINE_FP_REG, and unpack C-ABI arguments into entry params
+    /// or native spill slots.
+    fn lower_native_prologue(&mut self) -> Result<(), WasmError> {
+        Err(WasmError::internal("native C-ABI prologue not implemented for this target"))
+    }
     fn lower_body_local_error_tail(&mut self);
 
     /// Faulting read of one frame address used to validate a guarded wasm

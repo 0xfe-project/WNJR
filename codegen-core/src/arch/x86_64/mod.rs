@@ -12,6 +12,7 @@ mod gp_scratch;
 mod inst;
 mod jump_table;
 mod narrow_equality;
+mod native;
 mod preserved;
 mod reg;
 mod rmw;

@@ -1022,6 +1022,26 @@ impl<'a> super::backend::Arm64Backend<'a> {
             | MachineInstKind::AtomicWait64 { .. }
             | MachineInstKind::AtomicNotify { .. } => self.lower_atomic(inst),
             MachineInstKind::EhHelper { .. } => self.lower_eh_helper(inst),
+            MachineInstKind::NativeFrameAddr { dst, offset } => {
+                self.lower_native_frame_addr_arm64(*dst, *offset)
+            }
+            MachineInstKind::NativeExternGlobalAddr { dst, global_idx } => {
+                self.lower_native_extern_global_addr_arm64(*dst, *global_idx)
+            }
+            MachineInstKind::NativeMemcpy {
+                dst_ptr,
+                src_ptr,
+                size,
+            } => self.lower_native_memcpy_arm64(*dst_ptr, *src_ptr, *size),
+            MachineInstKind::NativeCallC {
+                target,
+                abi,
+                sig_idx,
+                args,
+                sret_dst,
+                result,
+                ..
+            } => self.lower_native_call_c_arm64(target, abi, *sig_idx, args, *sret_dst, *result),
         }
     }
 

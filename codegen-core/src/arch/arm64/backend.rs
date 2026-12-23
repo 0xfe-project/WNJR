@@ -851,6 +851,10 @@ impl<'a> ArchBackend<'a> for Arm64Backend<'a> {
     /// Body entry prelude. Non-leaf bodies push x29/x30 onto the host stack so
     /// nested native calls can freely clobber LR. Leaf bodies with no preserved
     /// dynamic save area skip this prelude and return using the incoming LR.
+    fn lower_native_prologue(&mut self) -> Result<(), WasmError> {
+        self.lower_native_prologue_arm64()
+    }
+
     fn lower_body_prelude(&mut self) {
         if !self.has_body_host_frame() {
             return;

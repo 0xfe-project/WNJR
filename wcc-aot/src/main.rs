@@ -142,9 +142,8 @@ fn compile(input: &[u8]) -> Result<Vec<u8>> {
         _ => return Err("unsupported host".into()),
     };
     let level = level_from_env();
-    // Stage 5: always verify real WCC Native inputs lower cleanly into validated
-    // shared SSA-IR through the production entry point before stage 6 switches
-    // object emission away from the legacy native emitter.
+    // Stage 6: compile real WCC Native inputs through the unified shared SSA -> MachineIR
+    // -> shared architecture backend pipeline (no standalone native emitter bypass).
     let ssa = njvm::lower_to_ssa(target, &m, level).map_err(|e| format!("shared SSA: {e:?}"))?;
     if let Ok(dump_path) = env::var("NJVM_SSA_DUMP") {
         if !dump_path.is_empty() {
@@ -164,9 +163,26 @@ fn compile(input: &[u8]) -> Result<Vec<u8>> {
             fs::write(&dump_path, summary)?;
         }
     }
-    // STAGE 6 SWITCH POINT: retain legacy emitter for differential checks until
-    // MachineIR lowers native memory, frames, extern symbols, and CallC.
-    let mut obj = njvm::compile_with_optimization(target, &m, level)
+    let lowered = codegen_core::machine::lower_native_ssa_module(&ssa, level)
+        .map_err(|e| format!("shared MachineIR: {e:?}"))?;
+    if let Ok(dump_path) = env::var("NJVM_MIR_DUMP") {
+        if !dump_path.is_empty() {
+            let mut summary = String::new();
+            for (mf, meta) in lowered.module.functions.iter().zip(lowered.functions.iter()) {
+                let ops: usize = mf.program.blocks.iter().map(|b| b.ops.len()).sum();
+                summary.push_str(&format!(
+                    "fn {} (idx={}, frame={}B, mir_blocks={}, mir_ops={})\n",
+                    meta.name,
+                    meta.id.0,
+                    meta.total_frame_bytes,
+                    mf.program.blocks.len(),
+                    ops,
+                ));
+            }
+            fs::write(&dump_path, summary)?;
+        }
+    }
+    let mut obj = codegen_core::arch::compile_native_machine_module_to_object(&lowered)
         .map_err(|e| format!("{e:?}"))?;
     // Use ordinary local labels for non-exported C functions.
     for sym in &mut obj.symbols {
