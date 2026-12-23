@@ -429,17 +429,19 @@ impl<'a> Arm64Backend<'a> {
             }
         };
 
-        // Save volatile GP regs X0..X15 (16 * 8 = 128B) and all Q0..Q31 (32 * 16 = 512B).
-        const SAVE_GP_BYTES: u32 = 128;
-        const SAVE_FP_BYTES: u32 = 512;
+        // When whole-function regalloc2 already modeled call clobbers, volatile
+        // GP/FP regs do not need bulk save/restore around every call.
+        let save_volatiles = !ctx.meta.regalloc_handled_call_clobbers;
+        let save_gp_bytes: u32 = if save_volatiles { 128 } else { 0 };
+        let save_fp_bytes: u32 = if save_volatiles { 512 } else { 0 };
 
         let out_stack = plan.frame;
         let result_off = out_stack;
         let sret_off = result_off + 64;
         let target_off = sret_off + 16;
         let save_gp_off = target_off + 16;
-        let save_fp_off = save_gp_off + SAVE_GP_BYTES;
-        let mut frame = save_fp_off + SAVE_FP_BYTES;
+        let save_fp_off = save_gp_off + save_gp_bytes;
+        let mut frame = save_fp_off + save_fp_bytes;
 
         let mut arg_slots = Vec::with_capacity(plan.args.len());
         for a in &plan.args {
@@ -452,18 +454,20 @@ impl<'a> Arm64Backend<'a> {
 
         emit_add_sub_imm64(&mut self.core.text, sp, sp, frame, true);
 
-        for (i, &g) in VOLATILE_GP.iter().enumerate() {
-            emit_mem_gp(&mut self.core.text, false, g, sp, save_gp_off + (i as u32) * 8, 8);
-        }
-        for i in 0..32u8 {
-            emit_mem_fp(
-                &mut self.core.text,
-                false,
-                Arm64FpReg::from_raw(i),
-                sp,
-                save_fp_off + u32::from(i) * 16,
-                16,
-            );
+        if save_volatiles {
+            for (i, &g) in VOLATILE_GP.iter().enumerate() {
+                emit_mem_gp(&mut self.core.text, false, g, sp, save_gp_off + (i as u32) * 8, 8);
+            }
+            for i in 0..32u8 {
+                emit_mem_fp(
+                    &mut self.core.text,
+                    false,
+                    Arm64FpReg::from_raw(i),
+                    sp,
+                    save_fp_off + u32::from(i) * 16,
+                    16,
+                );
+            }
         }
 
         if let NativeCallCTarget::Indirect(ptr_val) = target {
@@ -616,18 +620,20 @@ impl<'a> Arm64Backend<'a> {
             }
         }
 
-        for (i, &g) in VOLATILE_GP.iter().enumerate() {
-            emit_mem_gp(&mut self.core.text, true, g, sp, save_gp_off + (i as u32) * 8, 8);
-        }
-        for i in 0..32u8 {
-            emit_mem_fp(
-                &mut self.core.text,
-                true,
-                Arm64FpReg::from_raw(i),
-                sp,
-                save_fp_off + u32::from(i) * 16,
-                16,
-            );
+        if save_volatiles {
+            for (i, &g) in VOLATILE_GP.iter().enumerate() {
+                emit_mem_gp(&mut self.core.text, true, g, sp, save_gp_off + (i as u32) * 8, 8);
+            }
+            for i in 0..32u8 {
+                emit_mem_fp(
+                    &mut self.core.text,
+                    true,
+                    Arm64FpReg::from_raw(i),
+                    sp,
+                    save_fp_off + u32::from(i) * 16,
+                    16,
+                );
+            }
         }
 
         if let Some((dst_reg, dst_ty)) = result {

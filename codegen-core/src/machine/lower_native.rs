@@ -48,6 +48,10 @@ pub struct NativeMachineFunctionMeta {
     /// Formal parameter spill slot offsets (relative to native frame base) if entry params
     /// were spilled into the native frame during pre-lowering.
     pub param_spill_offsets: Vec<Option<u32>>,
+    /// True when whole-function regalloc2 handled call clobbers directly (via callee-saved
+    /// registers or spill slots), so `NativeCallC` does not need to bulk-save/restore all
+    /// volatile registers around every call site.
+    pub regalloc_handled_call_clobbers: bool,
 }
 
 /// Complete Native64 module lowered through the shared MachineIR pipeline.
@@ -120,6 +124,7 @@ pub fn lower_native_ssa_module(
             user_frame_bytes: func.frame_bytes,
             total_frame_bytes,
             param_spill_offsets,
+            regalloc_handled_call_clobbers: false,
         });
     }
 
@@ -134,8 +139,30 @@ pub fn lower_native_ssa_module(
         &local_plans,
     )?;
 
-    // Run shared MachineIR peepholes and preserved-clobber collection.
-    optimize_module(&mut lowered.module);
+    // Run shared MachineIR peepholes, unified regalloc2 (O0 lightweight, O1 Fastalloc,
+    // O2/O3 Ion), and preserved-clobber collection.
+    let mir_config = lowered.module.config;
+    for (func, meta) in lowered.module.functions.iter_mut().zip(metas.iter_mut()) {
+        let spill_base = (meta.total_frame_bytes + 15) & !15;
+        let outcome = crate::machine::optimize_function_with_regalloc(
+            func,
+            mir_config,
+            crate::machine::RegallocRunConfig {
+                max_gp_regs: None,
+                max_fp_regs: None,
+                spill_area: crate::machine::SpillArea::NativeFrame {
+                    base_offset: spill_base,
+                },
+                is_native: true,
+            },
+        );
+        if outcome.spill_frame_bytes > 0 {
+            meta.total_frame_bytes = spill_base.saturating_add(outcome.spill_frame_bytes);
+        }
+        meta.regalloc_handled_call_clobbers = outcome.record.whole_function;
+    }
+    lowered.module.functions.shrink_to_fit();
+    lowered.module.consts.shrink_to_fit();
 
     Ok(LoweredNativeMachineModule {
         target: native_ssa.target,

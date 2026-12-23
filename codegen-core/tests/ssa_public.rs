@@ -97,8 +97,9 @@ fn public_builder_creates_and_validates_cfg_with_loop_and_merge() {
                 .program
                 .blocks
                 .iter()
-                .map(|block| block.ops.len())
-                .sum::<usize>(),
+                .flat_map(|block| block.ops.iter())
+                .filter(|op| !matches!(op.kind, codegen_core::machine::machine_ir::MachineInstKind::Move { .. }))
+                .count(),
         );
     }
     assert_eq!(

@@ -396,16 +396,17 @@ impl<'a> X86_64Backend<'a> {
             X86Reg::RCX,
             X86Reg::R11,
         ];
-        const SAVE_GP_BYTES: u32 = 64;
-        const SAVE_FP_BYTES: u32 = 14 * 16;
+        let save_volatiles = !ctx.meta.regalloc_handled_call_clobbers;
+        let save_gp_bytes: u32 = if save_volatiles { 64 } else { 0 };
+        let save_fp_bytes: u32 = if save_volatiles { 14 * 16 } else { 0 };
 
         let out_stack = plan.frame;
         let result_off = out_stack;
         let sret_off = result_off + 64;
         let target_off = sret_off + 16;
         let save_gp_off = target_off + 16;
-        let save_fp_off = save_gp_off + SAVE_GP_BYTES;
-        let mut frame = save_fp_off + SAVE_FP_BYTES;
+        let save_fp_off = save_gp_off + save_gp_bytes;
+        let mut frame = save_fp_off + save_fp_bytes;
 
         let mut arg_slots = Vec::with_capacity(plan.args.len());
         for a in &plan.args {
@@ -418,16 +419,18 @@ impl<'a> X86_64Backend<'a> {
 
         emit_sub_rsp(&mut self.core.text, frame);
 
-        for (i, &g) in VOLATILE_GP.iter().enumerate() {
-            enc::store_64(&mut self.core.text, X86Reg::RSP, (save_gp_off + (i as u32) * 8) as i32, g);
-        }
-        for i in 0..14u8 {
-            emit_movdqu_store(
-                &mut self.core.text,
-                X86Reg::RSP,
-                (save_fp_off + u32::from(i) * 16) as i32,
-                i + 2,
-            );
+        if save_volatiles {
+            for (i, &g) in VOLATILE_GP.iter().enumerate() {
+                enc::store_64(&mut self.core.text, X86Reg::RSP, (save_gp_off + (i as u32) * 8) as i32, g);
+            }
+            for i in 0..14u8 {
+                emit_movdqu_store(
+                    &mut self.core.text,
+                    X86Reg::RSP,
+                    (save_fp_off + u32::from(i) * 16) as i32,
+                    i + 2,
+                );
+            }
         }
 
         if let NativeCallCTarget::Indirect(ptr_val) = target {
@@ -629,16 +632,18 @@ impl<'a> X86_64Backend<'a> {
             }
         }
 
-        for (i, &g) in VOLATILE_GP.iter().enumerate() {
-            enc::load_64(&mut self.core.text, g, X86Reg::RSP, (save_gp_off + (i as u32) * 8) as i32);
-        }
-        for i in 0..14u8 {
-            emit_movdqu_load(
-                &mut self.core.text,
-                i + 2,
-                X86Reg::RSP,
-                (save_fp_off + u32::from(i) * 16) as i32,
-            );
+        if save_volatiles {
+            for (i, &g) in VOLATILE_GP.iter().enumerate() {
+                enc::load_64(&mut self.core.text, g, X86Reg::RSP, (save_gp_off + (i as u32) * 8) as i32);
+            }
+            for i in 0..14u8 {
+                emit_movdqu_load(
+                    &mut self.core.text,
+                    i + 2,
+                    X86Reg::RSP,
+                    (save_fp_off + u32::from(i) * 16) as i32,
+                );
+            }
         }
 
         if let Some((dst_reg, dst_ty)) = result {

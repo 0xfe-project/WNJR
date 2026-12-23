@@ -1088,6 +1088,7 @@ fn lower_function(
         // Final optimization is the single authority for this derived ABI
         // metadata because peepholes may add or remove register definitions.
         preserved_clobbers: collections::Vec::new(),
+        regalloc_record: Default::default(),
     })
 }
 
@@ -1258,6 +1259,7 @@ fn stub_machine_function(id: MachineFuncId) -> MachineFunction {
             }],
         },
         preserved_clobbers: collections::Vec::new(),
+        regalloc_record: Default::default(),
     }
 }
 

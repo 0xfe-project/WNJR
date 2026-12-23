@@ -1487,6 +1487,7 @@ mod tests {
                 }],
             },
             preserved_clobbers: collections::Vec::new(),
+            regalloc_record: Default::default(),
         };
         let view = TestCodegenModule {
             backend: abi::compile_backend_config(),

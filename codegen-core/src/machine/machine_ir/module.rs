@@ -34,6 +34,8 @@ pub struct MachineFunction {
     /// derived metadata before backends map the registers to physical lanes
     /// and save/restore exactly this set in the body host-stack frame.
     pub preserved_clobbers: collections::Vec<MachineReg>,
+    /// Real regalloc2 allocation record captured when unified register allocation runs.
+    pub regalloc_record: crate::machine::regalloc::FunctionRegallocRecord,
 }
 
 /// One full machine module.

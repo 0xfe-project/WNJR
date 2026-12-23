@@ -305,6 +305,7 @@ fn rejects_out_of_range_helper_metadata() {
                 }],
             },
             preserved_clobbers: collections::Vec::new(),
+            regalloc_record: Default::default(),
         }],
         consts: collections::vec![MachineConstData {
             id: MachineConstId(0),

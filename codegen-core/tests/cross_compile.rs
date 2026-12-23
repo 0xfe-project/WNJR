@@ -44,6 +44,7 @@ fn sample_two_func_module(spec: TargetSpec) -> (MachineModule, MachineModuleAbi)
             }],
         },
         preserved_clobbers: vec![],
+        regalloc_record: Default::default(),
     };
 
     let func1 = MachineFunction {
@@ -83,6 +84,7 @@ fn sample_two_func_module(spec: TargetSpec) -> (MachineModule, MachineModuleAbi)
             ],
         },
         preserved_clobbers: vec![],
+        regalloc_record: Default::default(),
     };
 
     let abi = MachineModuleAbi {

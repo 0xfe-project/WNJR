@@ -1865,6 +1865,7 @@ mod tests {
                 ],
             },
             preserved_clobbers: collections::Vec::new(),
+            regalloc_record: Default::default(),
         };
 
         let artifact =

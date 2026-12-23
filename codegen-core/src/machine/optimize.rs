@@ -11,17 +11,27 @@ use super::call_abi::collect_preserved_clobbers;
 mod regional;
 
 pub fn optimize_function(function: &mut MachineFunction, config: BackendConfig) {
+    let _ = optimize_function_with_regalloc(
+        function,
+        config,
+        super::regalloc::RegallocRunConfig::default(),
+    );
+}
+
+pub fn optimize_function_with_regalloc(
+    function: &mut MachineFunction,
+    config: BackendConfig,
+    run_cfg: super::regalloc::RegallocRunConfig,
+) -> super::regalloc::RegallocOutcome {
     peephole::optimize(&mut function.program, config);
-    if config.optimization_level != crate::OptimizationLevel::O0 && config.gp_unit_bytes == 8 {
-        for block in &mut function.program.blocks {
-            regional::rewrite(block, config);
-        }
-    }
-    // Derive ABI metadata once from final MachineIR. Peepholes may add or
-    // remove definitions, so a pre-optimization scan would be both stale and
-    // redundant.
+    let outcome = super::regalloc::allocate_machine_program(&mut function.program, config, run_cfg);
+    function.regalloc_record = outcome.record.clone();
+    // Derive ABI metadata once from final MachineIR. Peepholes and regalloc2
+    // may add or remove definitions, so a pre-optimization scan would be both
+    // stale and redundant.
     function.preserved_clobbers = collect_preserved_clobbers(&function.program, config);
     shrink_machine_function_storage(function);
+    outcome
 }
 
 /// Run ISA-agnostic MachineIR optimization passes on every function in a
@@ -108,6 +118,7 @@ mod tests {
                 }],
             },
             preserved_clobbers: collections::Vec::new(),
+            regalloc_record: Default::default(),
         };
 
         optimize_function(&mut function, config);
