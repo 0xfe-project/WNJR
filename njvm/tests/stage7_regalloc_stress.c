@@ -48,6 +48,72 @@ int64_t clobber_and_check_align(int64_t x) {
           "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15",
           "memory"
     );
+#elif defined(__aarch64__)
+    uintptr_t cur_sp = 0;
+    __asm__ volatile ("mov %0, sp" : "=r"(cur_sp));
+    if ((cur_sp & 15) != 0) {
+        fprintf(stderr, "FAIL: AArch64 SP misaligned: %p\n", (void*)cur_sp);
+        abort();
+    }
+    // Trash AAPCS64 caller-saved GP (x1-x15), full caller-saved SIMD (v0-v7, v16-v31),
+    // and the upper 64 bits of v8-v15 (callee-saved only in low 64 bits d8-d15).
+    __asm__ volatile (
+        "movz x1, #0x1111\n\t"
+        "movz x2, #0x2222\n\t"
+        "movz x3, #0x3333\n\t"
+        "movz x4, #0x4444\n\t"
+        "movz x5, #0x5555\n\t"
+        "movz x6, #0x6666\n\t"
+        "movz x7, #0x7777\n\t"
+        "movz x8, #0x8888\n\t"
+        "movz x9, #0x9999\n\t"
+        "movz x10, #0xaaaa\n\t"
+        "movz x11, #0xbbbb\n\t"
+        "movz x12, #0xcccc\n\t"
+        "movz x13, #0xdddd\n\t"
+        "movz x14, #0xeeee\n\t"
+        "movz x15, #0xffff\n\t"
+        "movi v0.16b, #0x5a\n\t"
+        "movi v1.16b, #0x5a\n\t"
+        "movi v2.16b, #0x5a\n\t"
+        "movi v3.16b, #0x5a\n\t"
+        "movi v4.16b, #0x5a\n\t"
+        "movi v5.16b, #0x5a\n\t"
+        "movi v6.16b, #0x5a\n\t"
+        "movi v7.16b, #0x5a\n\t"
+        "mov v8.d[1], x1\n\t"
+        "mov v9.d[1], x2\n\t"
+        "mov v10.d[1], x3\n\t"
+        "mov v11.d[1], x4\n\t"
+        "mov v12.d[1], x5\n\t"
+        "mov v13.d[1], x6\n\t"
+        "mov v14.d[1], x7\n\t"
+        "mov v15.d[1], x8\n\t"
+        "movi v16.16b, #0xa5\n\t"
+        "movi v17.16b, #0xa5\n\t"
+        "movi v18.16b, #0xa5\n\t"
+        "movi v19.16b, #0xa5\n\t"
+        "movi v20.16b, #0xa5\n\t"
+        "movi v21.16b, #0xa5\n\t"
+        "movi v22.16b, #0xa5\n\t"
+        "movi v23.16b, #0xa5\n\t"
+        "movi v24.16b, #0xa5\n\t"
+        "movi v25.16b, #0xa5\n\t"
+        "movi v26.16b, #0xa5\n\t"
+        "movi v27.16b, #0xa5\n\t"
+        "movi v28.16b, #0xa5\n\t"
+        "movi v29.16b, #0xa5\n\t"
+        "movi v30.16b, #0xa5\n\t"
+        "movi v31.16b, #0xa5\n\t"
+        :
+        :
+        : "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
+          "x9", "x10", "x11", "x12", "x13", "x14", "x15",
+          "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+          "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23",
+          "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31",
+          "memory"
+    );
 #endif
     return x * 3 + 7;
 }

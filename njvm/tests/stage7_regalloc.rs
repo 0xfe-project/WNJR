@@ -325,6 +325,77 @@ fn link_and_run_x64(obj: &CompiledObject, c_source: &str, tag: &str) {
     assert!(status.success(), "execution failed for {tag}: {status}");
 }
 
+#[cfg(target_os = "linux")]
+fn link_and_run_arm64_qemu(obj: &CompiledObject, c_source: &str, tag: &str) {
+    let mut asm = String::from(".text\n.balign 4\n");
+    for s in &obj.symbols {
+        asm += &format!(".globl {0}\n.type {0}, %function\n.set {0}, .+{1}\n", s.name, s.offset);
+    }
+    let bytes = &obj.sections[0].bytes;
+    let mut relocs = obj.relocations.clone();
+    relocs.sort_by_key(|r| r.offset);
+    let mut i = 0usize;
+    for r in &relocs {
+        let off = r.offset as usize;
+        for byte in &bytes[i..off] {
+            asm += &format!(".byte {byte}\n");
+        }
+        let name = match r.target {
+            RelocTarget::SectionOffset { .. } => panic!("unexpected section reloc"),
+            RelocTarget::ExternSymbol(id) => &obj.extern_symbols[id.0 as usize].name,
+            RelocTarget::LocalSymbol(id) => &obj.symbols[id.0 as usize].name,
+        };
+        let kind = match r.kind {
+            RelocKind::Arm64Call26 => "R_AARCH64_CALL26",
+            RelocKind::Arm64AdrpPage21 => "R_AARCH64_ADR_PREL_PG_HI21",
+            RelocKind::Arm64AddPageOff12 => "R_AARCH64_ADD_ABS_LO12_NC",
+            RelocKind::Arm64GotAdrpPage21 => "R_AARCH64_ADR_GOT_PAGE",
+            RelocKind::Arm64GotLdPageOff12 => "R_AARCH64_LD64_GOT_LO12_NC",
+            other => panic!("unexpected arm64 reloc: {other:?}"),
+        };
+        let word = u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap());
+        if r.addend != 0 {
+            asm += &format!(".reloc ., {kind}, {name}+{}\n.4byte 0x{word:08x}\n", r.addend);
+        } else {
+            asm += &format!(".reloc ., {kind}, {name}\n.4byte 0x{word:08x}\n");
+        }
+        i = off + 4;
+    }
+    for byte in &bytes[i..] {
+        asm += &format!(".byte {byte}\n");
+    }
+    let dir = std::env::temp_dir().join(format!("njvm-stage7-arm64-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("text.s"), asm).unwrap();
+    let exe = dir.join("check_arm64");
+    let built = Command::new("zig")
+        .args(["cc", "-target", "aarch64-linux-musl", "-static"])
+        .arg(dir.join("text.s"))
+        .args([c_source, "-o"])
+        .arg(&exe)
+        .output()
+        .expect("zig cc must be available for AArch64 cross-linking");
+    assert!(
+        built.status.success(),
+        "zig cc aarch64 link failed for {tag}:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let run = Command::new("qemu-aarch64")
+        .arg(&exe)
+        .output()
+        .expect("qemu-aarch64 must be available for AArch64 execution");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        run.status.success(),
+        "qemu-aarch64 execution failed for {tag}: status={} stdout={} stderr={}",
+        run.status,
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
+
 #[test]
 fn stage7_native_stress_all_opt_levels_x64_and_arm64() {
     use OptimizationLevel::{O0, O1, O2, O3};
@@ -372,59 +443,74 @@ fn stage7_native_stress_all_opt_levels_x64_and_arm64() {
 
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             if target == X64 {
-                link_and_run_x64(&obj, "tests/stage7_regalloc_stress.c", &format!("{level:?}"));
+                link_and_run_x64(&obj, "tests/stage7_regalloc_stress.c", &format!("x64-{level:?}"));
+            }
+            #[cfg(target_os = "linux")]
+            if target == ARM64 {
+                link_and_run_arm64_qemu(&obj, "tests/stage7_regalloc_stress.c", &format!("arm64-{level:?}"));
             }
         }
     }
 }
 
 #[test]
-fn stage7_forced_spill_reload_with_tight_reg_budget_executes_on_x64() {
+fn stage7_forced_spill_reload_with_tight_reg_budget_executes_on_x64_and_arm64() {
     use OptimizationLevel::{O1, O2};
 
-    let module = build_stress_native_module(X64);
-    for level in [O1, O2] {
-        let ssa = njvm::lower_to_ssa(X64, &module, level).unwrap();
-        let mut lowered = lower_native_ssa_module(&ssa, level).unwrap();
+    for target in [X64, ARM64] {
+        let module = build_stress_native_module(target);
+        for level in [O1, O2] {
+            let ssa = njvm::lower_to_ssa(target, &module, level).unwrap();
+            let mut lowered = lower_native_ssa_module(&ssa, level).unwrap();
 
-        // Re-run regalloc2 on stress_spill_reload_int (idx 0) and stress_parallel_move_swap (idx 1)
-        // with an intentionally tight register cap (only 3 GP regs!) to FORCE spills, reloads,
-        // and parallel register moves, then emit and execute the resulting machine code on x86-64!
-        let cfg = lowered.module.config;
-        for (idx, gp_cap, fp_cap) in [(0usize, 4u8, 4u8), (2usize, 3u8, 4u8)] {
-            let spill_base = (lowered.functions[idx].total_frame_bytes + 15) & !15;
-            let outcome = optimize_function_with_regalloc(
-                &mut lowered.module.functions[idx],
-                cfg,
-                RegallocRunConfig {
-                    max_gp_regs: Some(gp_cap),
-                    max_fp_regs: Some(fp_cap),
-                    spill_area: SpillArea::NativeFrame {
-                        base_offset: spill_base,
+            // Re-run regalloc2 on stress_spill_reload_int (idx 0) and
+            // stress_call_clobber_int_fp_v128 (idx 2) with an intentionally tight register cap
+            // to FORCE real spills, reloads, and call-clobber preservation, then execute on both
+            // x86-64 (native) and AArch64 (qemu-aarch64).
+            let cfg = lowered.module.config;
+            for (idx, gp_cap, fp_cap) in [(0usize, 4u8, 4u8), (2usize, 3u8, 4u8)] {
+                let spill_base = (lowered.functions[idx].total_frame_bytes + 15) & !15;
+                let outcome = optimize_function_with_regalloc(
+                    &mut lowered.module.functions[idx],
+                    cfg,
+                    RegallocRunConfig {
+                        max_gp_regs: Some(gp_cap),
+                        max_fp_regs: Some(fp_cap),
+                        spill_area: SpillArea::NativeFrame {
+                            base_offset: spill_base,
+                        },
+                        is_native: true,
                     },
-                    is_native: true,
-                },
-            );
-            assert!(outcome.record.used_regalloc2);
-            assert!(
-                outcome.record.num_spillslots > 0 && outcome.record.num_spills > 0 && outcome.record.num_reloads > 0,
-                "{level:?} fn {} with tight cap ({gp_cap} GP, {fp_cap} FP) must force real spills/reloads: {:?}",
-                lowered.functions[idx].name,
-                outcome.record
-            );
-            println!(
-                "STAGE7_FORCED_SPILL level={level:?} fn={} rec={:?}",
-                lowered.functions[idx].name,
-                outcome.record
-            );
-            lowered.functions[idx].total_frame_bytes =
-                spill_base.saturating_add(outcome.spill_frame_bytes);
-            lowered.functions[idx].regalloc_handled_call_clobbers = outcome.record.whole_function;
-        }
+                );
+                assert!(outcome.record.used_regalloc2);
+                assert!(
+                    outcome.record.num_spillslots > 0
+                        && outcome.record.num_spills > 0
+                        && outcome.record.num_reloads > 0,
+                    "{target:?} {level:?} fn {} with tight cap ({gp_cap} GP, {fp_cap} FP) must force real spills/reloads: {:?}",
+                    lowered.functions[idx].name,
+                    outcome.record
+                );
+                println!(
+                    "STAGE7_FORCED_SPILL target={target:?} level={level:?} fn={} rec={:?}",
+                    lowered.functions[idx].name,
+                    outcome.record
+                );
+                lowered.functions[idx].total_frame_bytes =
+                    spill_base.saturating_add(outcome.spill_frame_bytes);
+                lowered.functions[idx].regalloc_handled_call_clobbers = outcome.record.whole_function;
+            }
 
-        let obj = compile_native_machine_module_to_object(&lowered).unwrap();
-        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-        link_and_run_x64(&obj, "tests/stage7_regalloc_stress.c", &format!("tight-{level:?}"));
+            let obj = compile_native_machine_module_to_object(&lowered).unwrap();
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            if target == X64 {
+                link_and_run_x64(&obj, "tests/stage7_regalloc_stress.c", &format!("tight-x64-{level:?}"));
+            }
+            #[cfg(target_os = "linux")]
+            if target == ARM64 {
+                link_and_run_arm64_qemu(&obj, "tests/stage7_regalloc_stress.c", &format!("tight-arm64-{level:?}"));
+            }
+        }
     }
 }
 
@@ -602,4 +688,3 @@ fn stage7_sum_loop_disassembly_and_instruction_stack_counts() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
-
