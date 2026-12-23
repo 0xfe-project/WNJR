@@ -101,6 +101,44 @@ pub fn free_executable(base: *mut u8, capacity: usize) {
     unsafe { munmap(base, capacity) };
 }
 
+pub fn alloc_data(capacity: usize) -> Result<*mut u8, &'static str> {
+    if capacity == 0 {
+        return Ok(ptr::null_mut());
+    }
+    let base = unsafe {
+        mmap(
+            ptr::null_mut(),
+            capacity,
+            PROT_READ | PROT_WRITE,
+            MAP_PRIVATE | MAP_ANONYMOUS,
+            -1,
+            0,
+        )
+    };
+    if base == MAP_FAILED || base.is_null() {
+        return Err("mmap failed for JIT data region");
+    }
+    Ok(base)
+}
+
+pub fn free_data(base: *mut u8, capacity: usize) {
+    if base.is_null() || base == MAP_FAILED || capacity == 0 {
+        return;
+    }
+    unsafe { munmap(base, capacity) };
+}
+
+pub unsafe fn protect_readonly(base: *mut u8, capacity: usize) -> Result<(), &'static str> {
+    if base.is_null() || capacity == 0 {
+        return Ok(());
+    }
+    let rc = unsafe { mprotect(base, capacity, PROT_READ) };
+    if rc != 0 {
+        return Err("mprotect RO failed for JIT rodata region");
+    }
+    Ok(())
+}
+
 #[inline]
 pub unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
     unsafe {

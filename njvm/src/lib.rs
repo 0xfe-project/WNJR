@@ -1,7 +1,9 @@
 //! Native NJVM v2 frontend. No Wasm representation or runtime is involved.
 #![no_std]
 pub use codegen_core::native::{NativeSsaFunction, NativeSsaModule};
-pub use codegen_core::OptimizationLevel;
+pub use codegen_core::{
+    CompileInput, CompiledArtifact, NjvmCompileInput, OptimizationLevel, StaticDataInput,
+};
 use codegen_core::{native, CodegenError, CompiledObject, TargetSpec};
 use njvm_ir::{AbiType, CallCSig, ExternFunc, Module, Op};
 
@@ -96,14 +98,30 @@ pub fn lower_to_machine(
     codegen_core::machine::lower_native_ssa_module(&ssa, level).map_err(CodegenError::from)
 }
 
-/// Compile a relocatable native object through the unified shared SSA -> MachineIR
-/// -> shared architecture backend pipeline.
+/// Compile a verified Native64 NJVM-IR module through the unified `codegen-core`
+/// compilation entry point (`compile_artifact`), returning a `CompiledArtifact`
+/// carrying sections, symbols, extern symbols, relocations, trap sites, and metadata.
+pub fn compile_artifact(
+    target: TargetSpec,
+    input: &Module,
+    level: OptimizationLevel,
+    static_data: Option<StaticDataInput>,
+) -> Result<CompiledArtifact, CodegenError> {
+    let ssa = lower_to_ssa(target, input, level)?;
+    codegen_core::compile_artifact(CompileInput::NjvmNative(NjvmCompileInput {
+        module: ssa,
+        level,
+        static_data,
+    }))
+}
+
+/// Compile a relocatable native object through the unified `codegen-core`
+/// `compile_artifact` pipeline.
 pub fn compile_with_optimization(
     target: TargetSpec,
     input: &Module,
     level: OptimizationLevel,
 ) -> Result<CompiledObject, CodegenError> {
-    let lowered = lower_to_machine(target, input, level)?;
-    codegen_core::arch::compile_native_machine_module_to_object(&lowered)
+    Ok(compile_artifact(target, input, level, None)?.object)
 }
 

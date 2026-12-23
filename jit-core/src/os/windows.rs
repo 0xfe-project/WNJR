@@ -51,6 +51,44 @@ pub fn free_executable(base: *mut u8, _capacity: usize) {
     unsafe { VirtualFree(base, 0, MEM_RELEASE) };
 }
 
+pub fn alloc_data(capacity: usize) -> Result<*mut u8, &'static str> {
+    if capacity == 0 {
+        return Ok(ptr::null_mut());
+    }
+    let base = unsafe {
+        VirtualAlloc(
+            ptr::null_mut(),
+            capacity,
+            MEM_COMMIT | MEM_RESERVE,
+            PAGE_READWRITE,
+        )
+    };
+    if base.is_null() {
+        return Err("VirtualAlloc failed for JIT data region");
+    }
+    Ok(base)
+}
+
+pub fn free_data(base: *mut u8, _capacity: usize) {
+    if base.is_null() {
+        return;
+    }
+    unsafe { VirtualFree(base, 0, MEM_RELEASE) };
+}
+
+pub unsafe fn protect_readonly(base: *mut u8, capacity: usize) -> Result<(), &'static str> {
+    if base.is_null() || capacity == 0 {
+        return Ok(());
+    }
+    const PAGE_READONLY: u32 = 0x02;
+    let mut old: u32 = 0;
+    let rc = unsafe { VirtualProtect(base, capacity, PAGE_READONLY, &mut old) };
+    if rc == 0 {
+        return Err("VirtualProtect RO failed for JIT rodata region");
+    }
+    Ok(())
+}
+
 #[inline]
 pub unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
     unsafe {

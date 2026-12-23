@@ -158,6 +158,116 @@ pub struct Relocation {
     pub addend: i64,
 }
 
+/// Frontend origin recorded in `ArtifactMetadata`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum ArtifactFrontend {
+    NjvmNative,
+    Wasm,
+}
+
+/// Per-function metadata attached to a `CompiledArtifact`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FunctionMetadata {
+    pub func_index: u32,
+    pub symbol: SymbolId,
+    pub name: String,
+    pub text_offset: u64,
+    pub text_size: u64,
+    pub frame_bytes: u32,
+    pub exported: bool,
+}
+
+/// Compiler metadata attached to every `CompiledArtifact`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArtifactMetadata {
+    pub frontend: ArtifactFrontend,
+    pub optimization_level: crate::optimization::OptimizationLevel,
+    pub functions: collections::Vec<FunctionMetadata>,
+}
+
+/// Unified compiled artifact produced by `codegen-core` and consumed by
+/// `jit-core` (memory, symbol resolution, relocations, permissions, lifecycle)
+/// and `aot-core` (ELF object serialization and native linking).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CompiledArtifact {
+    pub object: CompiledObject,
+    pub metadata: ArtifactMetadata,
+}
+
+impl CompiledArtifact {
+    pub fn target(&self) -> TargetSpec {
+        self.object.target
+    }
+
+    pub fn sections(&self) -> &[SectionData] {
+        &self.object.sections
+    }
+
+    pub fn symbols(&self) -> &[SymbolDef] {
+        &self.object.symbols
+    }
+
+    pub fn extern_symbols(&self) -> &[ExternSymbol] {
+        &self.object.extern_symbols
+    }
+
+    pub fn relocations(&self) -> &[Relocation] {
+        &self.object.relocations
+    }
+
+    pub fn trap_sites(&self) -> &[TrapSite] {
+        &self.object.trap_sites
+    }
+
+    pub fn find_symbol(&self, name: &str) -> Option<&SymbolDef> {
+        self.object.symbols.iter().find(|s| s.name.as_str() == name)
+    }
+
+    /// Attach a static initialized data section (e.g. WCC `__wcc_data`) and
+    /// rewrite any external symbol relocations naming `bind_extern_name` to
+    /// point at that section's offset 0.
+    pub fn attach_data_section(
+        &mut self,
+        name: &str,
+        align: u32,
+        bytes: collections::Vec<u8>,
+        bind_extern_name: Option<&str>,
+    ) -> SectionId {
+        let next_id = self
+            .object
+            .sections
+            .iter()
+            .map(|s| s.id.0)
+            .max()
+            .map_or(0, |m| m + 1);
+        let section = SectionId(next_id);
+        self.object.sections.push(SectionData {
+            id: section,
+            kind: SectionKind::Data,
+            name: String::from(name),
+            align: align.max(1).next_power_of_two(),
+            bytes,
+            bss_size: 0,
+        });
+        if let Some(ext_name) = bind_extern_name {
+            if let Some(i) = self
+                .object
+                .extern_symbols
+                .iter()
+                .position(|s| s.name.as_str() == ext_name)
+            {
+                let id = self.object.extern_symbols.remove(i).id;
+                for r in &mut self.object.relocations {
+                    if r.target == RelocTarget::ExternSymbol(id) {
+                        r.target = RelocTarget::SectionOffset { section, offset: 0 };
+                    }
+                }
+            }
+        }
+        section
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompiledObject {
     pub target: TargetSpec,

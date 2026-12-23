@@ -48,12 +48,15 @@ pub fn run() -> Result<i32, String> {
         "3" => njvm::OptimizationLevel::O3,
         _ => njvm::OptimizationLevel::O0,
     };
-    let obj = njvm::compile_with_optimization(target, &m, level).map_err(|e| format!("{e:?}"))?;
+    let artifact = njvm::compile_artifact(target, &m, level, None).map_err(|e| format!("{e:?}"))?;
     let host = jit_core::dlsym::HostProcess::open().ok_or("dlopen(NULL) failed")?;
-    let code = link::load(&obj, &host)?;
-    let offset = obj.symbols[main].offset as usize;
+    let loaded = link::load(&artifact, &host)?;
+    let main_sym = artifact
+        .symbols()
+        .get(main)
+        .ok_or("missing main symbol in compiled artifact")?;
     // The module has the same privileges as a native executable. Keep its image,
-    // text and writable argv storage live until main returns.
+    // loaded artifact and writable argv storage live until main returns.
     if argv_main {
         let mut storage: Vec<_> = args
             .iter()
@@ -61,10 +64,18 @@ pub fn run() -> Result<i32, String> {
             .collect();
         let mut argv: Vec<_> = storage.iter_mut().map(|s| s.as_mut_ptr()).collect();
         argv.push(std::ptr::null_mut());
-        let entry: unsafe extern "C" fn(i32, *mut *mut u8) -> i32 = unsafe { code.fn_ptr(offset) };
+        let entry: unsafe extern "C" fn(i32, *mut *mut u8) -> i32 = unsafe {
+            loaded
+                .fn_ptr_by_def(main_sym)
+                .ok_or("failed to resolve main entry in loaded artifact")?
+        };
         Ok(unsafe { entry(args.len() as i32, argv.as_mut_ptr()) })
     } else {
-        let entry: unsafe extern "C" fn() -> i32 = unsafe { code.fn_ptr(offset) };
+        let entry: unsafe extern "C" fn() -> i32 = unsafe {
+            loaded
+                .fn_ptr_by_def(main_sym)
+                .ok_or("failed to resolve main entry in loaded artifact")?
+        };
         Ok(unsafe { entry() })
     }
 }

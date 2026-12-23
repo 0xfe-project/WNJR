@@ -1648,6 +1648,70 @@ pub(crate) fn ensure_module_compiled(store: &JitInstance) -> Result<(), WasmErro
     )
 }
 
+/// Compile every local Wasm function in `store` through the unified
+/// `codegen_core::compile_artifact(CompileInput::Wasm(...))` entry point,
+/// returning a relocatable `codegen_core::CompiledArtifact` suitable for
+/// object emission (`aot_core::emit_artifact_elf`) or `jit_core::LoadedArtifact`.
+pub(crate) fn compile_module_to_artifact(
+    store: &JitInstance,
+    target: codegen_core::TargetSpec,
+    level: codegen_core::OptimizationLevel,
+) -> Result<codegen_core::CompiledArtifact, WasmError> {
+    let module = store.module();
+    let mut backend = target.backend_config();
+    backend.optimization_level = level;
+
+    let is_local_func: collections::Vec<bool> = module
+        .functions
+        .iter()
+        .map(|func| func.spec().is_some())
+        .collect();
+    let mut prepared_functions: collections::Vec<LowerFunctionInput> = collections::Vec::new();
+    for (func_idx, func) in module.functions.iter().enumerate() {
+        let Some(spec) = func.spec() else {
+            continue;
+        };
+        let semantic = decode_function_semantic(module, store, spec, backend)?;
+        let prepared = prepare_function(
+            PrepareInput {
+                config: backend,
+                function_index: Some(func_idx as u32),
+            },
+            ModuleFacts {
+                is_local_func: &is_local_func,
+            },
+            semantic,
+        )?;
+        let func_id = MachineFuncId(func_idx as u32);
+        let result_count = spec.func_type().results().len() as u16;
+        prepared_functions.push(LowerFunctionInput {
+            id: func_id,
+            frame: prepared.frame,
+            ssa: prepared.ssa,
+            result_count,
+        });
+    }
+
+    let table_dispatch_modes: collections::Vec<codegen_core::runtime_abi::TableDispatchMode> =
+        module.table_dispatch_modes().iter().copied().collect();
+
+    codegen_core::compile_artifact(codegen_core::CompileInput::Wasm(
+        codegen_core::WasmCompileInput {
+            target,
+            level,
+            module: LowerModuleInput {
+                backend,
+                functions: prepared_functions,
+                use_guard_pages: false,
+                use_stack_guard_pages: false,
+            },
+            table_dispatch_modes,
+            self_absolute_range: store.self_absolute_range(),
+        },
+    ))
+    .map_err(|err| WasmError::from(err))
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(debug_assertions)]

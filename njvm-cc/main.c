@@ -365,9 +365,10 @@ int main(int argc, char **argv) {
   parse_args(argc, argv);
   init_target(opt_target);
 #if defined(__linux__)
-  // Preserve the .mp convention used by existing IR consumers.
+  // Preserve the .mp and .njvm conventions used by existing IR consumers.
   native_link = opt_emit_njvm && !explicit_ir && opt_target && !strcmp(opt_target, "native") &&
-                !(opt_o && strlen(opt_o) >= 3 && !strcmp(opt_o + strlen(opt_o) - 3, ".mp"));
+                !(opt_o && strlen(opt_o) >= 3 && !strcmp(opt_o + strlen(opt_o) - 3, ".mp")) &&
+                !(opt_o && strlen(opt_o) >= 5 && !strcmp(opt_o + strlen(opt_o) - 5, ".njvm"));
   if (native_link && !opt_o)
     opt_o = "a.out";
 #endif

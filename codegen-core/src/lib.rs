@@ -7,6 +7,7 @@ extern crate alloc;
 extern crate std;
 
 pub mod collections;
+pub mod compile;
 pub mod error;
 pub mod native;
 pub mod object;
@@ -25,10 +26,15 @@ pub mod sir;
 
 pub use backend::BackendConfig;
 pub use error::{CodegenError, CodegenErrorKind};
+pub use compile::{
+    compile_artifact, validate_artifact_sections, CompileInput, NjvmCompileInput, StaticDataInput,
+    WasmCompileInput,
+};
 pub use object::{
-    CompiledObject, ExternSymbol, ExternSymbolId, ExternSymbolKind, RelocKind, RelocTarget,
-    Relocation, RuntimeHelperKind, SectionData, SectionId, SectionKind, SymbolDef, SymbolId,
-    SymbolKind, SymbolLinkage, TrapSite,
+    ArtifactFrontend, ArtifactMetadata, CompiledArtifact, CompiledObject, ExternSymbol,
+    ExternSymbolId, ExternSymbolKind, FunctionMetadata, RelocKind, RelocTarget, Relocation,
+    RuntimeHelperKind, SectionData, SectionId, SectionKind, SymbolDef, SymbolId, SymbolKind,
+    SymbolLinkage, TrapSite,
 };
 pub use optimization::{
     OptimizationLevel, Pass, PassSchedule, PassSet, PgoProfile, RegisterAllocator,

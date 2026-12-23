@@ -1215,7 +1215,7 @@ static E *gen_addr(Node *node) {
       Obj data = {.name = "__wcc_data", .align = 16};
       return e_addr(e_extern_global_addr(intern_extern_global(&data)), def->offset);
     }
-    return e_ptr(def->offset);
+    return image_addr(def->offset);
 
   case ND_DEREF:
     return as_type(gen_expr(node->lhs), PTR_TY);

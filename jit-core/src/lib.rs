@@ -11,9 +11,14 @@ pub mod tiered;
 pub mod code_buf;
 pub mod dlsym;
 pub mod error;
+pub mod loader;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 pub mod guard_pages;
 pub mod os;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 pub mod trap_signal;
 pub use error::JitError;
+pub use loader::{
+    live_loaded_artifact_count, ChainedResolver, FnResolver, LoadedArtifact, LoadedSectionInfo,
+    SymbolResolver,
+};

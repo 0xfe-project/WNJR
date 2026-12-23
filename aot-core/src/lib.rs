@@ -148,6 +148,13 @@ fn reloc_type(arch: TargetArch, kind: RelocKind, site: &[u8]) -> Result<u32> {
     })
 }
 
+/// Serialize a `codegen_core::CompiledArtifact` as little-endian ELF64 bytes
+/// for `ld` or `lld`.
+pub fn emit_artifact_elf(artifact: &CompiledArtifact) -> Result<Vec<u8>> {
+    validate_artifact_sections(artifact).map_err(|_| "invalid compiled artifact")?;
+    emit_elf(&artifact.object)
+}
+
 /// Serialize a Linux CompiledObject as little-endian ELF64 bytes for ld or lld.
 /// IDs need not be dense. External references remain undefined until link time.
 pub fn emit_elf(obj: &CompiledObject) -> Result<Vec<u8>> {

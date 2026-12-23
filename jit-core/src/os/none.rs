@@ -53,6 +53,24 @@ pub fn free_executable(base: *mut u8, capacity: usize) {
     unsafe { wnjr_os_free_executable(base, capacity) };
 }
 
+pub fn alloc_data(capacity: usize) -> Result<*mut u8, &'static str> {
+    if capacity == 0 {
+        return Ok(core::ptr::null_mut());
+    }
+    alloc_executable(capacity)
+}
+
+pub fn free_data(base: *mut u8, capacity: usize) {
+    if base.is_null() || capacity == 0 {
+        return;
+    }
+    free_executable(base, capacity);
+}
+
+pub unsafe fn protect_readonly(_base: *mut u8, _capacity: usize) -> Result<(), &'static str> {
+    Ok(())
+}
+
 #[inline]
 pub unsafe fn begin_write_executable(base: *mut u8, capacity: usize) {
     unsafe { wnjr_os_begin_write_executable(base, capacity) };

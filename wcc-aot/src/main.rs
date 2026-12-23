@@ -142,76 +142,23 @@ fn compile(input: &[u8]) -> Result<Vec<u8>> {
         _ => return Err("unsupported host".into()),
     };
     let level = level_from_env();
-    // Stage 6: compile real WCC Native inputs through the unified shared SSA -> MachineIR
-    // -> shared architecture backend pipeline (no standalone native emitter bypass).
-    let ssa = njvm::lower_to_ssa(target, &m, level).map_err(|e| format!("shared SSA: {e:?}"))?;
-    if let Ok(dump_path) = env::var("NJVM_SSA_DUMP") {
-        if !dump_path.is_empty() {
-            let mut summary = String::new();
-            for f in &ssa.functions {
-                summary.push_str(&format!(
-                    "fn {} (idx={}, exported={}, frame={}B, blocks={}, values={}, calls={})\n",
-                    f.name,
-                    f.func_index,
-                    f.exported,
-                    f.frame_bytes,
-                    f.program.blocks.len(),
-                    f.program.value_types.len(),
-                    f.program.call_ops.len(),
-                ));
-            }
-            fs::write(&dump_path, summary)?;
-        }
-    }
-    let lowered = codegen_core::machine::lower_native_ssa_module(&ssa, level)
-        .map_err(|e| format!("shared MachineIR: {e:?}"))?;
-    if let Ok(dump_path) = env::var("NJVM_MIR_DUMP") {
-        if !dump_path.is_empty() {
-            let mut summary = String::new();
-            for (mf, meta) in lowered.module.functions.iter().zip(lowered.functions.iter()) {
-                let ops: usize = mf.program.blocks.iter().map(|b| b.ops.len()).sum();
-                summary.push_str(&format!(
-                    "fn {} (idx={}, frame={}B, mir_blocks={}, mir_ops={})\n",
-                    meta.name,
-                    meta.id.0,
-                    meta.total_frame_bytes,
-                    mf.program.blocks.len(),
-                    ops,
-                ));
-            }
-            fs::write(&dump_path, summary)?;
-        }
-    }
-    let mut obj = codegen_core::arch::compile_native_machine_module_to_object(&lowered)
-        .map_err(|e| format!("{e:?}"))?;
+    // Stage 8: compile real WCC Native inputs through the unified `codegen-core`
+    // `compile_artifact` entry point and emit ELF via `aot_core::emit_artifact_elf`.
+    let static_data = Some(StaticDataInput {
+        section_name: ".data".into(),
+        align: 16,
+        bytes: data,
+        bind_extern_symbol: Some("__wcc_data".into()),
+    });
+    let mut artifact = njvm::compile_artifact(target, &m, level, static_data)
+        .map_err(|e| format!("compile_artifact: {e:?}"))?;
     // Use ordinary local labels for non-exported C functions.
-    for sym in &mut obj.symbols {
-        if sym.linkage == SymbolLinkage::Local {
+    for sym in &mut artifact.object.symbols {
+        if sym.linkage == SymbolLinkage::Local && sym.kind == SymbolKind::Function {
             sym.name = format!(".Lfunc{}", sym.id.0);
         }
     }
-    let section = SectionId(1);
-    obj.sections.push(SectionData {
-        id: section,
-        kind: SectionKind::Data,
-        name: ".data".into(),
-        align: 16,
-        bytes: data,
-        bss_size: 0,
-    });
-    if let Some(i) = obj
-        .extern_symbols
-        .iter()
-        .position(|s| s.name == "__wcc_data")
-    {
-        let id = obj.extern_symbols.remove(i).id;
-        for r in &mut obj.relocations {
-            if r.target == RelocTarget::ExternSymbol(id) {
-                r.target = RelocTarget::SectionOffset { section, offset: 0 };
-            }
-        }
-    }
-    Ok(aot_core::emit_elf(&obj)?)
+    Ok(aot_core::emit_artifact_elf(&artifact)?)
 }
 fn main() -> Result<()> {
     let out = env::args_os().nth(1).ok_or("missing output")?;

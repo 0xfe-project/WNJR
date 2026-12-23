@@ -9,6 +9,7 @@ codegen-core = { path = "../codegen-core" }
 njvm-ir = { path = "../njvm-ir" }
 
 [dev-dependencies]
+aot-core = { path = "../aot-core" }
 tracked_alloc = { package = "njvm-tracked-alloc", path = "../tools/tracked-alloc" }
 
 [features]

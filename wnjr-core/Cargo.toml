@@ -20,6 +20,7 @@ wasm-encoder = { version = "0.246.2", default-features = false }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc", "rc"] }
 
 [dev-dependencies]
+aot-core = { path = "../aot-core" }
 wat = "1.246.2"
 wasmparser = "0.246.2"
 wnjr-wasi = { path = "../wnjr-wasi" }

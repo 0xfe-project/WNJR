@@ -575,6 +575,20 @@ impl Instance {
             Inner::Jit(inst) => inst.function_has_native_code(name),
         }
     }
+
+    /// Compile this Wasm module instance through the unified `codegen-core`
+    /// `compile_artifact` entry point into a relocatable `CompiledArtifact`.
+    pub fn compile_to_artifact(
+        &self,
+        target: codegen_core::TargetSpec,
+        level: codegen_core::OptimizationLevel,
+    ) -> Result<codegen_core::CompiledArtifact, WasmError> {
+        match &self.inner {
+            Inner::Jit(inst) => {
+                crate::vm::jit::build::compile_module_to_artifact(inst.store(), target, level)
+            }
+        }
+    }
 }
 
 impl RuntimeWorld {
