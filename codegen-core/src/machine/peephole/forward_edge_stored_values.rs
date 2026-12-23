@@ -43,6 +43,7 @@ pub(super) fn forward_stored_values_across_edges(
     blocks: &mut [MachineBlock],
     entry: MachineBlockId,
 ) {
+    let frame_address_taken = super::helpers::blocks_take_frame_addr(blocks);
     let only_predecessor = only_predecessors(blocks);
     // Stores still valid at the end of each predecessor, computed once: a
     // jump-table block can be the only predecessor of many successors.
@@ -85,7 +86,7 @@ pub(super) fn forward_stored_values_across_edges(
         let end_state = end_states[predecessor].get_or_insert_with(|| {
             let mut state = collections::Vec::new();
             for inst in &blocks[predecessor].ops {
-                track_store_effects(&inst.kind, &mut state);
+                track_store_effects(&inst.kind, &mut state, frame_address_taken);
             }
             state.retain(|entry| {
                 entry.addr.base == MACHINE_FP_REG
@@ -142,7 +143,7 @@ pub(super) fn forward_stored_values_across_edges(
                     continue;
                 }
             }
-            track_store_effects(&inst.kind, &mut tracked);
+            track_store_effects(&inst.kind, &mut tracked, frame_address_taken);
         }
         if carried.is_empty() {
             continue;

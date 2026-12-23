@@ -521,6 +521,23 @@ fn c_abi_int_fp_v128_stack_align_and_callee_saved() {
             name: "c_check_align_helper".into(),
             sig: helper_sig,
         });
+        let mutate_sig = m.call_c_sigs.len() as u32;
+        m.call_c_sigs.push(CallCSig {
+            params: vec![AbiType::Ptr],
+            ret: AbiType::Void,
+            fixed_args: None,
+        });
+        m.extern_funcs.push(ExternFunc {
+            name: "c_mutate_i32".into(),
+            sig: mutate_sig,
+        });
+        m.extern_globals.push(ExternGlobal {
+            name: "__wcc_frame_16".into(),
+            ty: Ptr,
+            mutable: true,
+            size: 16,
+            align: 16,
+        });
 
         // 1. check_int_stack_args(8 x I64) -> I64
         m.exports.push(Export {
@@ -612,6 +629,127 @@ fn c_abi_int_fp_v128_stack_align_and_callee_saved() {
                     ret_local: Some(1),
                 },
                 ret(get(1)),
+            ],
+        });
+
+        let store_i32 = |ptr: Expr, val: Expr| Op::Store {
+            ty: MemType::I32,
+            ptr,
+            val,
+            offset: 0,
+            align: 4,
+        };
+        let load_i32 = |ptr: Expr| Expr::Load {
+            ty: MemType::I32,
+            ptr: ptr.boxed(),
+            offset: 0,
+            align: 4,
+        };
+
+        // 5. check_store_callc_load(p: Ptr) -> I32:
+        //    *p = 7; c_mutate_i32(p); return *p;  (expected 107, must not forward 7)
+        m.exports.push(Export {
+            name: "check_store_callc_load".into(),
+            index: 4,
+            kind: ExportKind::Function,
+        });
+        m.functions.push(Function {
+            params: vec![Ptr],
+            locals: vec![],
+            results: vec![I32],
+            body: vec![
+                store_i32(get(0), num(7)),
+                Op::CallC {
+                    func_idx: 1,
+                    sig_override: None,
+                    args: vec![get(0)],
+                    sret_dst: None,
+                    ret_local: None,
+                },
+                ret(load_i32(get(0))),
+            ],
+        });
+
+        // 6. check_load_callc_load(p: Ptr) -> I32:
+        //    a = *p; c_mutate_i32(p); b = *p; return a + b; (expected 12 + 112 = 124)
+        m.exports.push(Export {
+            name: "check_load_callc_load".into(),
+            index: 5,
+            kind: ExportKind::Function,
+        });
+        m.functions.push(Function {
+            params: vec![Ptr],
+            locals: vec![I32],
+            results: vec![I32],
+            body: vec![
+                Op::LocalSet {
+                    idx: 1,
+                    val: load_i32(get(0)),
+                },
+                Op::CallC {
+                    func_idx: 1,
+                    sig_override: None,
+                    args: vec![get(0)],
+                    sret_dst: None,
+                    ret_local: None,
+                },
+                ret(Expr::binary(BinaryOp::Add, get(1), load_i32(get(0)), I32)),
+            ],
+        });
+
+        // 7. check_store_memcpy_load(dst: Ptr, src: Ptr) -> I32:
+        //    *dst = 5; memcpy(dst, src, 4); return *dst; (expected 99, must not forward 5)
+        m.exports.push(Export {
+            name: "check_store_memcpy_load".into(),
+            index: 6,
+            kind: ExportKind::Function,
+        });
+        m.functions.push(Function {
+            params: vec![Ptr, Ptr],
+            locals: vec![],
+            results: vec![I32],
+            body: vec![
+                store_i32(get(0), num(5)),
+                Op::MemoryCopy {
+                    dest: get(0),
+                    src: get(1),
+                    len: num(4),
+                },
+                ret(load_i32(get(0))),
+            ],
+        });
+
+        // 8. check_frame_addr_alias() -> I32:
+        //    fp = __wcc_frame_16; *fp = 1; p = fp + 0; *p = 2; return *fp; (expected 2)
+        m.exports.push(Export {
+            name: "check_frame_addr_alias".into(),
+            index: 7,
+            kind: ExportKind::Function,
+        });
+        m.functions.push(Function {
+            params: vec![],
+            locals: vec![Ptr, Ptr],
+            results: vec![I32],
+            body: vec![
+                Op::LocalSet {
+                    idx: 0,
+                    val: Expr::ExternGlobalAddr(0),
+                },
+                store_i32(get(0), num(1)),
+                Op::LocalSet {
+                    idx: 1,
+                    val: Expr::binary(
+                        BinaryOp::Add,
+                        get(0),
+                        Expr::Const {
+                            ty: Ptr,
+                            val: ConstVal::I64(0),
+                        },
+                        Ptr,
+                    ),
+                },
+                store_i32(get(1), num(2)),
+                ret(load_i32(get(0))),
             ],
         });
 

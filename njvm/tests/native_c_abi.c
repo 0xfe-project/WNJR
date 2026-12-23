@@ -8,6 +8,14 @@ extern int64_t check_int_stack_args(int64_t a, int64_t b, int64_t c, int64_t d, 
 extern double check_fp_args(float a, double b, float c, double d, float e, double f, float g, double h, double i);
 extern v4i32 check_v128_add(v4i32 a, v4i32 b);
 extern int check_stack_align_and_callee_saved(int x);
+extern int check_store_callc_load(int *p);
+extern int check_load_callc_load(int *p);
+extern int check_store_memcpy_load(int *dst, const int *src);
+extern int check_frame_addr_alias(void);
+
+void c_mutate_i32(int *p) {
+    *p = *p + 100;
+}
 
 // Called by JIT/AOT code: verifies RSP is 16-byte aligned before call (so RSP % 16 == 8 on entry,
 // and local aligned __m128i spill via movaps will SIGSEGV if misaligned).
@@ -73,5 +81,20 @@ int main(void) {
     assert(r13_after == r13_before);
     assert(r14_after == r14_before);
     assert(r15_after == r15_before);
+
+    // 5. Peephole barrier & alias regressions (register-passthrough Native functions)
+    int cell1 = 7;
+    assert(check_store_callc_load(&cell1) == 107);
+    assert(cell1 == 107);
+
+    int cell2 = 12;
+    assert(check_load_callc_load(&cell2) == 124);
+    assert(cell2 == 112);
+
+    int dst_val = 5, src_val = 99;
+    assert(check_store_memcpy_load(&dst_val, &src_val) == 99);
+    assert(dst_val == 99);
+
+    assert(check_frame_addr_alias() == 2);
     return 0;
 }

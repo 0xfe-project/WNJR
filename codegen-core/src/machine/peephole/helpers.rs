@@ -4,6 +4,7 @@ use crate::collections;
 
 use crate::backend::BackendConfig;
 use crate::machine::machine_ir::{
+    MachineBlock,
     is_fp_reg, is_gp_reg, MachineAddr, MachineArgSrc, MachineBranchCond, MachineCallArgs,
     MachineCallLaneArg, MachineCallResults, MachineCallTarget, MachineEdge, MachineInst,
     MachineInstKind, MachineIntUnaryOp, MachineMemWidth, MachineReg, MachineResultDst,
@@ -714,33 +715,65 @@ pub(super) fn addrs_overlap(
 
 /// True if `base` is a runtime-owned address space that a Wasm-visible store
 /// (linear memory, table) can never write: the frame and the runtime context.
-fn is_runtime_owned_base(base: MachineReg) -> bool {
-    base == MACHINE_FP_REG || base == MACHINE_CTX_REG
+/// When `frame_address_taken` is true (e.g. Native mode with `NativeFrameAddr`),
+/// `MACHINE_FP_REG` is addressable through ordinary GP pointers and is NOT
+/// disjoint from general GP bases.
+fn is_runtime_owned_base(base: MachineReg, frame_address_taken: bool) -> bool {
+    base == MACHINE_CTX_REG || (!frame_address_taken && base == MACHINE_FP_REG)
+}
+
+pub(super) fn block_takes_frame_addr(block: &MachineBlock) -> bool {
+    block
+        .ops
+        .iter()
+        .any(|inst| matches!(inst.kind, MachineInstKind::NativeFrameAddr { .. }))
+}
+
+pub(super) fn blocks_take_frame_addr(blocks: &[MachineBlock]) -> bool {
+    blocks.iter().any(block_takes_frame_addr)
 }
 
 /// Conservative may-alias between a tracked entry and a plain `Store`.
 ///
 /// Same base register: precise range overlap. Different base registers: two
-/// Wasm-side bases (e.g. the linear-memory base and a computed pointer into
-/// it) can address the same bytes, so they conservatively alias; a
-/// runtime-owned base on either side cannot alias the other.
+/// non-runtime-owned bases can address the same bytes, so they conservatively
+/// alias. When `frame_address_taken` is true, `MACHINE_FP_REG` also aliases
+/// general GP bases (only `MACHINE_CTX_REG` remains disjoint).
+pub(super) fn store_may_alias_with_frame(
+    entry_addr: MachineAddr,
+    entry_width: MachineMemWidth,
+    store_addr: MachineAddr,
+    store_width: MachineMemWidth,
+    frame_address_taken: bool,
+) -> bool {
+    if entry_addr.base == store_addr.base {
+        return addrs_overlap(entry_addr, entry_width, store_addr, store_width);
+    }
+    !is_runtime_owned_base(entry_addr.base, frame_address_taken)
+        && !is_runtime_owned_base(store_addr.base, frame_address_taken)
+}
+
 pub(super) fn store_may_alias(
     entry_addr: MachineAddr,
     entry_width: MachineMemWidth,
     store_addr: MachineAddr,
     store_width: MachineMemWidth,
 ) -> bool {
-    if entry_addr.base == store_addr.base {
-        return addrs_overlap(entry_addr, entry_width, store_addr, store_width);
-    }
-    !is_runtime_owned_base(entry_addr.base) && !is_runtime_owned_base(store_addr.base)
+    store_may_alias_with_frame(entry_addr, entry_width, store_addr, store_width, false)
 }
 
 /// Conservative may-alias between a tracked entry and a store whose target
 /// range is unknown (indexed store, bulk-memory op, table write). Only
 /// runtime-owned bases are provably out of reach.
+pub(super) fn unknown_store_may_alias_with_frame(
+    entry_base: MachineReg,
+    frame_address_taken: bool,
+) -> bool {
+    !is_runtime_owned_base(entry_base, frame_address_taken)
+}
+
 pub(super) fn unknown_store_may_alias(entry_base: MachineReg) -> bool {
-    !is_runtime_owned_base(entry_base)
+    unknown_store_may_alias_with_frame(entry_base, false)
 }
 
 // --- Tracker invalidation ---

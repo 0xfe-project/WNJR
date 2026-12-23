@@ -177,7 +177,10 @@ fn advance_clean_state(kind: &MachineInstKind, clean: &mut CleanRegs) {
     // Runtime calls are semantically opaque here. Native backends preserve
     // live MachineIR values around them, but clearing the proof is the safer
     // contract for this address-specific optimization.
-    if matches!(kind, MachineInstKind::CallRuntime(_)) {
+    if matches!(
+        kind,
+        MachineInstKind::CallRuntime(_) | MachineInstKind::NativeCallC { .. }
+    ) {
         clean.clear();
         return;
     }
@@ -208,7 +211,10 @@ fn advance_clean_state(kind: &MachineInstKind, clean: &mut CleanRegs) {
 fn advance_entry_dependence(kind: &MachineInstKind, dependent: &mut CleanRegs) {
     // The clean-state transfer forgets every incoming fact at a runtime call,
     // so no later obligation can depend on a block-entry fact through it.
-    if matches!(kind, MachineInstKind::CallRuntime(_)) {
+    if matches!(
+        kind,
+        MachineInstKind::CallRuntime(_) | MachineInstKind::NativeCallC { .. }
+    ) {
         dependent.clear();
         return;
     }

@@ -9,7 +9,8 @@ use crate::backend::BackendConfig;
 use crate::machine::machine_ir::{MachineBlock, MachineInstKind, MachineValue};
 
 use super::helpers::{
-    kill_tracked_loads_by_reg, rewrite_move_storage_type, store_may_alias, unknown_store_may_alias,
+    kill_tracked_loads_by_reg, rewrite_move_storage_type, store_may_alias_with_frame,
+    unknown_store_may_alias_with_frame,
 };
 use super::TrackedLoad;
 
@@ -17,6 +18,7 @@ pub(super) fn reuse_loaded_values(
     block: &mut MachineBlock,
     config: BackendConfig,
     tracked: &mut collections::Vec<TrackedLoad>,
+    frame_address_taken: bool,
 ) {
     if block.ops.is_empty() {
         return;
@@ -78,7 +80,15 @@ pub(super) fn reuse_loaded_values(
                 }
             }
             MachineInstKind::Store { addr, width, .. } => {
-                tracked.retain(|entry| !store_may_alias(entry.addr, entry.width, *addr, *width));
+                tracked.retain(|entry| {
+                    !store_may_alias_with_frame(
+                        entry.addr,
+                        entry.width,
+                        *addr,
+                        *width,
+                        frame_address_taken,
+                    )
+                });
             }
             MachineInstKind::IndexedStore { .. }
             | MachineInstKind::MemoryFill { .. }
@@ -88,9 +98,13 @@ pub(super) fn reuse_loaded_values(
             | MachineInstKind::TableCopy { .. }
             | MachineInstKind::TableInit { .. }
             | MachineInstKind::TableGrow { .. } => {
-                tracked.retain(|entry| !unknown_store_may_alias(entry.addr.base));
+                tracked.retain(|entry| {
+                    !unknown_store_may_alias_with_frame(entry.addr.base, frame_address_taken)
+                });
             }
             MachineInstKind::CallRuntime(_)
+            | MachineInstKind::NativeCallC { .. }
+            | MachineInstKind::NativeMemcpy { .. }
             | MachineInstKind::RefFunc { .. }
             | MachineInstKind::RefAsNonNull { .. }
             | MachineInstKind::RefAbsolutize { .. }

@@ -25,7 +25,14 @@ pub(super) fn has_gp_register_return(block: &MachineBlock) -> bool {
     )
 }
 
-pub(super) fn eliminate_overwritten_frame_stores(block: &mut MachineBlock, gp_bytes: u8) {
+pub(super) fn eliminate_overwritten_frame_stores(
+    block: &mut MachineBlock,
+    gp_bytes: u8,
+    frame_address_taken: bool,
+) {
+    if frame_address_taken {
+        return;
+    }
     let mut pending: Option<(MachineAddr, MachineMemWidth, usize)> = None;
     let mut removed = collections::Vec::new();
     for (index, inst) in block.ops.iter().enumerate() {
@@ -167,7 +174,7 @@ mod tests {
                 }
                 let arithmetic = block.ops[1].clone();
                 let final_store = block.ops[3].clone();
-                eliminate_overwritten_frame_stores(&mut block, bytes);
+                eliminate_overwritten_frame_stores(&mut block, bytes, false);
                 assert_eq!(block.ops, collections::vec![arithmetic, final_store]);
             }
         }
@@ -212,7 +219,7 @@ mod tests {
             block.ops.truncate(3);
             block.ops[1].kind = barrier;
             let expected = block.clone();
-            eliminate_overwritten_frame_stores(&mut block, 8);
+            eliminate_overwritten_frame_stores(&mut block, 8, false);
             assert_eq!(block, expected);
         }
     }
@@ -233,7 +240,7 @@ mod tests {
                 }
             }
             let expected = block.clone();
-            eliminate_overwritten_frame_stores(&mut block, 8);
+            eliminate_overwritten_frame_stores(&mut block, 8, false);
             assert_eq!(block, expected);
         }
         let mut guest = stores(8);
@@ -243,7 +250,7 @@ mod tests {
             }
         }
         let expected = guest.clone();
-        eliminate_overwritten_frame_stores(&mut guest, 8);
+        eliminate_overwritten_frame_stores(&mut guest, 8, false);
         assert_eq!(guest, expected);
     }
 
@@ -273,7 +280,7 @@ mod tests {
                 } else {
                     block.ops.clone()
                 };
-                eliminate_overwritten_frame_stores(&mut block, bytes);
+                eliminate_overwritten_frame_stores(&mut block, bytes, false);
                 assert_eq!(block.ops, expected);
             }
         }
@@ -324,7 +331,7 @@ mod tests {
                 },
             };
             let expected = block.clone();
-            eliminate_overwritten_frame_stores(&mut block, 8);
+            eliminate_overwritten_frame_stores(&mut block, 8, false);
             assert_eq!(block, expected);
         }
     }
@@ -350,7 +357,7 @@ mod tests {
                 },
             };
             let expected = block.clone();
-            eliminate_overwritten_frame_stores(&mut block, 8);
+            eliminate_overwritten_frame_stores(&mut block, 8, false);
             assert_eq!(block, expected);
         }
     }

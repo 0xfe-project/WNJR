@@ -72,6 +72,7 @@ pub(super) fn copy_propagate(
         if matches!(
             inst.kind,
             MachineInstKind::CallRuntime(_)
+                | MachineInstKind::NativeCallC { .. }
                 | MachineInstKind::RefFunc { .. }
                 | MachineInstKind::RefAsNonNull { .. }
                 | MachineInstKind::RefAbsolutize { .. }
@@ -177,6 +178,7 @@ fn can_elide_reg_move(
         if matches!(
             inst.kind,
             MachineInstKind::CallRuntime(_)
+                | MachineInstKind::NativeCallC { .. }
                 | MachineInstKind::RefFunc { .. }
                 | MachineInstKind::RefAsNonNull { .. }
                 | MachineInstKind::RefAbsolutize { .. }

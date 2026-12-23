@@ -529,7 +529,9 @@ fn loop_can_change_memory_base(blocks: &[MachineBlock], loop_nodes: &[usize]) ->
         block.ops.iter().any(|inst| {
             matches!(
                 inst.kind,
-                MachineInstKind::MemoryGrow { .. } | MachineInstKind::CallRuntime(_)
+                MachineInstKind::MemoryGrow { .. }
+                    | MachineInstKind::CallRuntime(_)
+                    | MachineInstKind::NativeCallC { .. }
             )
         }) || matches!(
             block.terminator,

@@ -128,6 +128,7 @@ struct TrackedLoad {
 pub(crate) struct BlockOptCtx {
     pub config: BackendConfig,
     defer_index_extend_relaxation: bool,
+    frame_address_taken: bool,
     first_fp_reg: u16,
     total_reg_count: usize,
     cp_scratch: copy_propagate::CopyPropagateScratch,
@@ -143,6 +144,7 @@ impl BlockOptCtx {
         Self {
             config,
             defer_index_extend_relaxation: false,
+            frame_address_taken: false,
             first_fp_reg: config.first_fp_reg(),
             total_reg_count,
             cp_scratch: copy_propagate::CopyPropagateScratch::new(total_reg_count),
@@ -165,6 +167,8 @@ pub(crate) fn optimize_block(ctx: &mut BlockOptCtx, block: &mut MachineBlock) {
     #[cfg(any(debug_assertions, test))]
     let mut unconditional_oracle = block.clone();
 
+    let frame_address_taken =
+        ctx.frame_address_taken || helpers::block_takes_frame_addr(block);
     let features = deduplicate_constants::deduplicate_constants(
         block,
         ctx.first_fp_reg,
@@ -176,16 +180,31 @@ pub(crate) fn optimize_block(ctx: &mut BlockOptCtx, block: &mut MachineBlock) {
         features.has_address_add && (features.store_count != 0 || features.load_count != 0);
 
     if may_forward_store {
-        forward_stored_values::forward_stored_values(block, ctx.config, &mut ctx.tracked_stores);
+        forward_stored_values::forward_stored_values(
+            block,
+            ctx.config,
+            &mut ctx.tracked_stores,
+            frame_address_taken,
+        );
     }
     if may_reuse_load {
-        reuse_loaded_values::reuse_loaded_values(block, ctx.config, &mut ctx.tracked_loads);
+        reuse_loaded_values::reuse_loaded_values(
+            block,
+            ctx.config,
+            &mut ctx.tracked_loads,
+            frame_address_taken,
+        );
     }
     if may_fuse_indexed {
         fuse_indexed_memory::fuse_indexed_memory(block);
     }
     if may_reuse_load {
-        reuse_loaded_values::reuse_loaded_values(block, ctx.config, &mut ctx.tracked_loads);
+        reuse_loaded_values::reuse_loaded_values(
+            block,
+            ctx.config,
+            &mut ctx.tracked_loads,
+            frame_address_taken,
+        );
     }
     if features.has_move || may_forward_store || may_reuse_load {
         copy_propagate::copy_propagate(block, ctx.config, &mut ctx.cp_scratch);
@@ -194,7 +213,12 @@ pub(crate) fn optimize_block(ctx: &mut BlockOptCtx, block: &mut MachineBlock) {
     // values identical. Re-run forwarding so those newly exposed store/load
     // pairs do not survive into code emission.
     if may_forward_store {
-        forward_stored_values::forward_stored_values(block, ctx.config, &mut ctx.tracked_stores);
+        forward_stored_values::forward_stored_values(
+            block,
+            ctx.config,
+            &mut ctx.tracked_stores,
+            frame_address_taken,
+        );
     }
     if features.may_fuse_isel {
         fuse_isel::fuse_isel(block, ctx.config);
@@ -208,6 +232,7 @@ pub(crate) fn optimize_block(ctx: &mut BlockOptCtx, block: &mut MachineBlock) {
         eliminate_overwritten_frame_stores::eliminate_overwritten_frame_stores(
             block,
             ctx.config.gp_unit_bytes,
+            frame_address_taken,
         );
     }
     if features.has_bitwise {
@@ -237,28 +262,33 @@ pub(crate) fn optimize_block(ctx: &mut BlockOptCtx, block: &mut MachineBlock) {
             &mut unconditional_oracle,
             ctx.config,
             &mut ctx.tracked_stores,
+            frame_address_taken,
         );
         reuse_loaded_values::reuse_loaded_values(
             &mut unconditional_oracle,
             ctx.config,
             &mut ctx.tracked_loads,
+            frame_address_taken,
         );
         fuse_indexed_memory::fuse_indexed_memory(&mut unconditional_oracle);
         reuse_loaded_values::reuse_loaded_values(
             &mut unconditional_oracle,
             ctx.config,
             &mut ctx.tracked_loads,
+            frame_address_taken,
         );
         copy_propagate::copy_propagate(&mut unconditional_oracle, ctx.config, &mut ctx.cp_scratch);
         forward_stored_values::forward_stored_values(
             &mut unconditional_oracle,
             ctx.config,
             &mut ctx.tracked_stores,
+            frame_address_taken,
         );
         fuse_isel::fuse_isel(&mut unconditional_oracle, ctx.config);
         eliminate_overwritten_frame_stores::eliminate_overwritten_frame_stores(
             &mut unconditional_oracle,
             ctx.config.gp_unit_bytes,
+            frame_address_taken,
         );
         simplify_demanded_bits::simplify_demanded_bits(
             &mut unconditional_oracle,
@@ -298,6 +328,7 @@ pub(crate) fn optimize(program: &mut MachineProgram, config: BackendConfig) {
     // final analysis could restore. Standalone streaming block optimization
     // has no later MachineIR rewrites and retains its local relaxation.
     ctx.defer_index_extend_relaxation = true;
+    ctx.frame_address_taken = helpers::blocks_take_frame_addr(&program.blocks);
     for block in &mut program.blocks {
         optimize_block(&mut ctx, block);
     }

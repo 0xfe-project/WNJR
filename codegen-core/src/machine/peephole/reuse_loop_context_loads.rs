@@ -152,6 +152,8 @@ fn preserves_load(kind: &MachineInstKind, load: ContextLoad) -> bool {
             !store_may_alias(load.addr, load.width, *addr, *width)
         }
         MachineInstKind::CallRuntime(_)
+        | MachineInstKind::NativeCallC { .. }
+        | MachineInstKind::NativeMemcpy { .. }
         | MachineInstKind::MemoryGrow { .. }
         | MachineInstKind::TableGrow { .. }
         | MachineInstKind::RefFunc { .. }

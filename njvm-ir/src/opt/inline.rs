@@ -23,14 +23,33 @@ const MAX_BODY: usize = 12;
 const MAX_PARAMS: usize = 4;
 
 /// Can this function be copied into its callers?
-fn inlinable(f: &Function) -> bool {
+fn inlinable(f: &Function, m: &Module) -> bool {
     if f.body.len() > MAX_BODY || f.params.len() > MAX_PARAMS || f.results.len() > 1 {
         return false;
+    }
+    // Functions with a per-call native stack frame (`__wcc_frame_<N>`) cannot
+    // be spliced into a caller body: the convention requires the binding to be
+    // the leading op of the function and each callee needs its own frame.
+    if let Some(Op::LocalSet {
+        val: Expr::ExternGlobalAddr(id),
+        ..
+    }) = f.body.first()
+    {
+        if let Some(g) = m.extern_globals.get(*id as usize) {
+            if g.name.starts_with("__wcc_frame_") {
+                return false;
+            }
+        }
     }
     let mut calls = false;
     for o in f.body.iter() {
         match o {
-            Op::Call { .. } | Op::CallIndirect { .. } => calls = true,
+            Op::Call { .. }
+            | Op::CallIndirect { .. }
+            | Op::CallC { .. }
+            | Op::CallCIndirect { .. }
+            | Op::Setjmp { .. }
+            | Op::Longjmp { .. } => calls = true,
             _ => for_each_expr_mut(&mut o.clone(), &mut |e| {
                 visit_expr_mut(e, &mut |x| {
                     if matches!(x, Expr::Call { .. } | Expr::CallIndirect { .. }) {
@@ -102,6 +121,7 @@ fn expand(
     args: &[Expr],
     dest: Option<u32>,
     locals: &mut Vec<Type>,
+    next_label: &mut LabelId,
     out: &mut Vec<Op>,
 ) {
     let base = locals.len() as u32;
@@ -115,8 +135,9 @@ fn expand(
             val: a.clone(),
         });
     }
-    let label_base = highest_label(out) + 1;
+    let label_base = *next_label;
     let join = label_base + highest_label(&callee.body) + 1;
+    *next_label = join + 1;
     let map = |l: LabelId| l + label_base;
     for o in callee.body.iter() {
         let mut o = o.clone();
@@ -149,7 +170,7 @@ pub(crate) fn module(m: &mut Module) -> bool {
     let snapshot: Vec<Option<Function>> = m
         .functions
         .iter()
-        .map(|f| if inlinable(f) { Some(f.clone()) } else { None })
+        .map(|f| if inlinable(f, m) { Some(f.clone()) } else { None })
         .collect();
     if snapshot.iter().all(|f| f.is_none()) {
         return false;
@@ -163,6 +184,7 @@ pub(crate) fn module(m: &mut Module) -> bool {
             .chain(m.functions[caller].locals.iter())
             .copied()
             .collect();
+        let mut next_label = highest_label(&m.functions[caller].body) + 1;
         let mut out: Vec<Op> = Vec::with_capacity(m.functions[caller].body.len());
         for op in core::mem::take(&mut m.functions[caller].body) {
             let expanded = match &op {
@@ -171,7 +193,7 @@ pub(crate) fn module(m: &mut Module) -> bool {
                     val: Expr::Call { func_idx, args },
                 } => match snapshot.get(*func_idx as usize).and_then(|f| f.as_ref()) {
                     Some(callee) if callee.params.len() == args.len() => {
-                        expand(callee, args, Some(*idx), &mut locals, &mut out);
+                        expand(callee, args, Some(*idx), &mut locals, &mut next_label, &mut out);
                         true
                     }
                     _ => false,
@@ -179,7 +201,7 @@ pub(crate) fn module(m: &mut Module) -> bool {
                 Op::Call { func_idx, args } => {
                     match snapshot.get(*func_idx as usize).and_then(|f| f.as_ref()) {
                         Some(callee) if callee.params.len() == args.len() => {
-                            expand(callee, args, None, &mut locals, &mut out);
+                            expand(callee, args, None, &mut locals, &mut next_label, &mut out);
                             true
                         }
                         _ => false,

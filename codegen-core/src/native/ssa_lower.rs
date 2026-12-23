@@ -888,6 +888,23 @@ impl<'a> FunctionLowerer<'a> {
                     .map_err(|_| bad("failed to set Return terminator"))?;
                 Ok(true)
             }
+            Op::MemoryCopy { dest, src, len } => {
+                let (dst_v, _) = self.lower_expr(dest)?;
+                let (src_v, _) = self.lower_expr(src)?;
+                let size = match len {
+                    Expr::Const {
+                        val: ConstVal::I32(n),
+                        ..
+                    } if *n >= 0 => *n as u32,
+                    Expr::Const {
+                        val: ConstVal::I64(n),
+                        ..
+                    } if *n >= 0 && *n <= i64::from(u32::MAX) => *n as u32,
+                    _ => return Err(bad("native MemoryCopy requires constant non-negative len")),
+                };
+                self.emit_prim_void(P::NativeMemcpy { size }, &[dst_v, src_v])?;
+                Ok(false)
+            }
             Op::Unreachable => {
                 self.builder
                     .set_terminator(SsaTerminator::TrapUnreachable)

@@ -23,7 +23,7 @@ use crate::machine::machine_ir::{
 
 use super::helpers::{
     inst_defines, inst_uses_value, kill_tracked_stores_by_reg, rewrite_move_storage_type,
-    store_may_alias, unknown_store_may_alias,
+    store_may_alias_with_frame, unknown_store_may_alias_with_frame,
 };
 use super::TrackedStore;
 
@@ -36,6 +36,7 @@ pub(super) fn forward_stored_values(
     block: &mut MachineBlock,
     config: BackendConfig,
     tracked: &mut collections::Vec<TrackedStore>,
+    frame_address_taken: bool,
 ) {
     if block.ops.is_empty() {
         return;
@@ -79,7 +80,7 @@ pub(super) fn forward_stored_values(
         }
 
         if keep_inst {
-            track_store_effects(&inst.kind, tracked);
+            track_store_effects(&inst.kind, tracked, frame_address_taken);
         }
 
         keep_inst
@@ -94,6 +95,7 @@ pub(super) fn forward_stored_values(
 pub(super) fn track_store_effects(
     kind: &MachineInstKind,
     tracked: &mut collections::Vec<TrackedStore>,
+    frame_address_taken: bool,
 ) {
     match kind {
         MachineInstKind::Store {
@@ -102,7 +104,15 @@ pub(super) fn track_store_effects(
             width,
             src,
         } => {
-            tracked.retain(|entry| !store_may_alias(entry.addr, entry.width, *addr, *width));
+            tracked.retain(|entry| {
+                !store_may_alias_with_frame(
+                    entry.addr,
+                    entry.width,
+                    *addr,
+                    *width,
+                    frame_address_taken,
+                )
+            });
             if is_forwardable_width(*width) {
                 tracked.push(TrackedStore {
                     addr: *addr,
@@ -120,9 +130,13 @@ pub(super) fn track_store_effects(
         | MachineInstKind::TableCopy { .. }
         | MachineInstKind::TableInit { .. }
         | MachineInstKind::TableGrow { .. } => {
-            tracked.retain(|entry| !unknown_store_may_alias(entry.addr.base));
+            tracked.retain(|entry| {
+                !unknown_store_may_alias_with_frame(entry.addr.base, frame_address_taken)
+            });
         }
         MachineInstKind::CallRuntime(_)
+        | MachineInstKind::NativeCallC { .. }
+        | MachineInstKind::NativeMemcpy { .. }
         | MachineInstKind::RefFunc { .. }
         | MachineInstKind::RefAsNonNull { .. }
         | MachineInstKind::RefAbsolutize { .. }
@@ -354,5 +368,152 @@ mod tests {
             preserve_frame_value_before_clobber(&mut block, config);
             assert_eq!(block, original, "unsafe case {case}");
         }
+    }
+
+    #[test]
+    fn native_call_c_and_memcpy_invalidate_tracked_stores_and_loads() {
+        use crate::machine::machine_ir::{
+            MachineBlockId, MachineInst, MachineReg, MachineRegOwner, MachineTerminator,
+            NativeCallCArg, NativeCallCTarget,
+        };
+        let config = BackendConfig::new(8, 6, 4, 0);
+        let ptr = MachineReg(4);
+        let src_ptr = MachineReg(5);
+        let val = MachineReg(6);
+        let dst = MachineReg(7);
+
+        let mut call_block = MachineBlock {
+            id: MachineBlockId(0),
+            params: collections::Vec::new(),
+            ops: collections::vec![
+                MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty: MachineStorageType::GpWord,
+                        addr: MachineAddr { base: ptr, offset: 0 },
+                        width: MachineMemWidth::U32,
+                        src: MachineValue::Reg(val),
+                    },
+                },
+                MachineInst {
+                    kind: MachineInstKind::NativeCallC {
+                        target: NativeCallCTarget::ExternFunc(0),
+                        abi: crate::native::Plan {
+                            args: collections::Vec::new(),
+                            result: collections::Vec::new(),
+                            frame: 0,
+                            xmm: None,
+                        },
+                        sig_idx: 0,
+                        fixed_args: None,
+                        args: collections::vec![(
+                            NativeCallCArg::Value(MachineValue::Reg(ptr)),
+                            MachineStorageType::GpWord,
+                        )],
+                        sret_dst: None,
+                        result: None,
+                    },
+                },
+                MachineInst {
+                    kind: MachineInstKind::Load {
+                        owner: MachineRegOwner::LinearValue,
+                        ty: MachineStorageType::GpWord,
+                        dst,
+                        addr: MachineAddr { base: ptr, offset: 0 },
+                        width: MachineMemWidth::U32,
+                        extension: MachineLoadExtension::None,
+                    },
+                },
+            ],
+            terminator: MachineTerminator::Return,
+        };
+        let mut tracked = collections::Vec::new();
+        forward_stored_values(&mut call_block, config, &mut tracked, false);
+        assert!(
+            matches!(call_block.ops[2].kind, MachineInstKind::Load { .. }),
+            "Store->NativeCallC->Load must not forward stale stored value"
+        );
+
+        let mut memcpy_block = MachineBlock {
+            id: MachineBlockId(0),
+            params: collections::Vec::new(),
+            ops: collections::vec![
+                MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty: MachineStorageType::GpWord,
+                        addr: MachineAddr { base: ptr, offset: 0 },
+                        width: MachineMemWidth::U32,
+                        src: MachineValue::Reg(val),
+                    },
+                },
+                MachineInst {
+                    kind: MachineInstKind::NativeMemcpy {
+                        dst_ptr: MachineValue::Reg(ptr),
+                        src_ptr: MachineValue::Reg(src_ptr),
+                        size: 4,
+                    },
+                },
+                MachineInst {
+                    kind: MachineInstKind::Load {
+                        owner: MachineRegOwner::LinearValue,
+                        ty: MachineStorageType::GpWord,
+                        dst,
+                        addr: MachineAddr { base: ptr, offset: 0 },
+                        width: MachineMemWidth::U32,
+                        extension: MachineLoadExtension::None,
+                    },
+                },
+            ],
+            terminator: MachineTerminator::Return,
+        };
+        forward_stored_values(&mut memcpy_block, config, &mut tracked, false);
+        assert!(
+            matches!(memcpy_block.ops[2].kind, MachineInstKind::Load { .. }),
+            "Store->NativeMemcpy->Load must not forward stale stored value"
+        );
+
+        let mut alias_block = MachineBlock {
+            id: MachineBlockId(0),
+            params: collections::Vec::new(),
+            ops: collections::vec![
+                MachineInst {
+                    kind: MachineInstKind::NativeFrameAddr {
+                        dst: ptr,
+                        offset: 0,
+                    },
+                },
+                MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty: MachineStorageType::GpWord,
+                        addr: MachineAddr { base: MACHINE_FP_REG, offset: 0 },
+                        width: MachineMemWidth::U32,
+                        src: MachineValue::Imm64(1),
+                    },
+                },
+                MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty: MachineStorageType::GpWord,
+                        addr: MachineAddr { base: ptr, offset: 0 },
+                        width: MachineMemWidth::U32,
+                        src: MachineValue::Imm64(2),
+                    },
+                },
+                MachineInst {
+                    kind: MachineInstKind::Load {
+                        owner: MachineRegOwner::LinearValue,
+                        ty: MachineStorageType::GpWord,
+                        dst,
+                        addr: MachineAddr { base: MACHINE_FP_REG, offset: 0 },
+                        width: MachineMemWidth::U32,
+                        extension: MachineLoadExtension::None,
+                    },
+                },
+            ],
+            terminator: MachineTerminator::Return,
+        };
+        forward_stored_values(&mut alias_block, config, &mut tracked, true);
+        assert!(
+            matches!(alias_block.ops[3].kind, MachineInstKind::Load { .. }),
+            "Store [fp+0] -> Store [NativeFrameAddr] -> Load [fp+0] must not forward stale 1"
+        );
     }
 }

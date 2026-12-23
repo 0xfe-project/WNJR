@@ -37,6 +37,7 @@ pub(super) fn deduplicate_constants(
         if matches!(
             inst.kind,
             MachineInstKind::CallRuntime(_)
+                | MachineInstKind::NativeCallC { .. }
                 | MachineInstKind::RefFunc { .. }
                 | MachineInstKind::RefAsNonNull { .. }
                 | MachineInstKind::RefAbsolutize { .. }

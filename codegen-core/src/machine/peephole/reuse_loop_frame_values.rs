@@ -18,7 +18,7 @@ use crate::machine::machine_ir::{
     MachineTerminator, MachineValue, MACHINE_FP_REG,
 };
 
-use super::helpers::store_may_alias;
+use super::helpers::{blocks_take_frame_addr, store_may_alias_with_frame};
 use super::hoist_loop_address_bases::{
     block_index_for_id, block_mentions_reg, natural_loop_nodes, visit_edges, visit_edges_mut,
     LoopGraph,
@@ -235,13 +235,22 @@ fn loop_preserves_frame_value(
     loop_nodes: &[usize],
     load: FrameLoad,
 ) -> bool {
+    let frame_address_taken = blocks_take_frame_addr(blocks);
     loop_nodes.iter().all(|&index| {
         let block = &blocks[index];
         block.ops.iter().all(|inst| match inst.kind {
             MachineInstKind::Store { addr, width, .. } => {
-                !store_may_alias(load.addr, load.width, addr, width)
+                !store_may_alias_with_frame(
+                    load.addr,
+                    load.width,
+                    addr,
+                    width,
+                    frame_address_taken,
+                )
             }
-            MachineInstKind::CallRuntime(_) => false,
+            MachineInstKind::CallRuntime(_)
+            | MachineInstKind::NativeCallC { .. }
+            | MachineInstKind::NativeMemcpy { .. } => false,
             _ => true,
         }) && !matches!(
             block.terminator,

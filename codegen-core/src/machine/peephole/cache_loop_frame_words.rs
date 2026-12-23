@@ -51,10 +51,11 @@ pub(super) fn cache_loop_frame_words(
     entry: MachineBlockId,
     ctx: &mut BlockOptCtx,
 ) {
-    if graph
-        .latches_by_header
-        .iter()
-        .all(|latches| latches.is_empty())
+    if super::helpers::blocks_take_frame_addr(blocks)
+        || graph
+            .latches_by_header
+            .iter()
+            .all(|latches| latches.is_empty())
     {
         return;
     }
