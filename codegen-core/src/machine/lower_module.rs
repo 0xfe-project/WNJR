@@ -785,6 +785,11 @@ fn lower_function(
                             lower.begin_continuation_block_selective()?;
                         }
                     }
+                    SsaCallOp::CallC { .. } | SsaCallOp::CallCIndirect { .. } => {
+                        return Err(WasmError::internal(
+                            "native CallC/CallCIndirect lowering into MachineIR is scheduled for stage 6",
+                        ));
+                    }
                 },
                 _ => lower.lower_inst(&inst)?,
             }
@@ -5010,6 +5015,12 @@ fn is_direct_local_ssa_call(
             .get(*callee as usize)
             .copied()
             .unwrap_or(false),
-        Some(SsaCallOp::CallIndirect { .. } | SsaCallOp::CallRef { .. }) | None => false,
+        Some(
+            SsaCallOp::CallIndirect { .. }
+            | SsaCallOp::CallRef { .. }
+            | SsaCallOp::CallC { .. }
+            | SsaCallOp::CallCIndirect { .. },
+        )
+        | None => false,
     }
 }

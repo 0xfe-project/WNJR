@@ -179,6 +179,23 @@ impl SsaBuilder {
         Ok(())
     }
 
+    /// Append extra operands for a primitive with more than two inputs and return the start index.
+    pub fn push_extra_args(
+        &mut self,
+        extra: &[super::ir::SsaOperand],
+    ) -> Result<u16, crate::error::WasmError> {
+        let block = self
+            .current_block
+            .ok_or_else(|| crate::error::WasmError::invalid("SSA builder has no current block"))?;
+        let start = self.program.blocks[block].extra_args.len();
+        let start_u16 = u16::try_from(start)
+            .map_err(|_| crate::error::WasmError::internal("SSA block extra_args overflow"))?;
+        self.program.blocks[block]
+            .extra_args
+            .extend_from_slice(extra);
+        Ok(start_u16)
+    }
+
     /// Add or reuse a primitive operation in the public SSA pool.
     pub fn add_primitive(&mut self, kind: PrimitiveOpKind) -> Result<u32, WasmError> {
         self.intern_primitive(&kind)

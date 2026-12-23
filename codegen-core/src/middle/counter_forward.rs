@@ -1269,6 +1269,15 @@ fn call_op_uses_value(call: &crate::middle::ssa_ir::ir::SsaCallOp, value: SsaVal
         SsaCallOp::CallRef {
             args, callee_ref, ..
         } => args_use(args) || loc_uses(callee_ref),
+        SsaCallOp::CallC { args, abi, .. } => {
+            args_use(args) || abi.sret_dst == Some(value)
+        }
+        SsaCallOp::CallCIndirect {
+            args,
+            callee_ptr,
+            abi,
+            ..
+        } => args_use(args) || loc_uses(callee_ptr) || abi.sret_dst == Some(value),
     }
 }
 

@@ -373,7 +373,12 @@ pub(super) fn is_local_jit_call(
             table_dispatch_modes.get(*table_idx as usize).copied(),
             Some(TableDispatchMode::FixedLocalOnly { .. })
         ),
-        Some(SsaCallOp::CallRef { .. }) | None => false,
+        Some(
+            SsaCallOp::CallRef { .. }
+            | SsaCallOp::CallC { .. }
+            | SsaCallOp::CallCIndirect { .. },
+        )
+        | None => false,
     }
 }
 

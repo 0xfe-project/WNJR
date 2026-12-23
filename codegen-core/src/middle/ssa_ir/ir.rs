@@ -652,6 +652,19 @@ pub enum SsaScalarResultLoc {
     },
 }
 
+/// Native C ABI metadata attached to a direct or indirect C call in shared SSA.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SsaCallCAbi {
+    /// Index into the module's `call_c_sigs` table (after any `sig_override`).
+    pub sig_idx: u32,
+    /// Number of fixed parameters before the variadic tail, if variadic.
+    pub fixed_args: Option<u32>,
+    /// Target-classified ABI plan (register/stack pieces, sret, indirect copy, xmm count).
+    pub plan: crate::native::Plan,
+    /// Optional hidden sret destination pointer evaluated before call arguments.
+    pub sret_dst: Option<SsaValue>,
+}
+
 /// Prepared call operations.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SsaCallOp {
@@ -674,6 +687,22 @@ pub enum SsaCallOp {
     CallRef {
         type_idx: u32,
         callee_ref: SsaCallOperandLoc,
+        args: SsaCallArgs,
+        results: SlotRange,
+        result_types: collections::Vec<Type>,
+    },
+    /// Native direct C ABI call (extern function symbol).
+    CallC {
+        extern_func_idx: u32,
+        abi: SsaCallCAbi,
+        args: SsaCallArgs,
+        results: SlotRange,
+        result_types: collections::Vec<Type>,
+    },
+    /// Native indirect C ABI call through a native function pointer.
+    CallCIndirect {
+        callee_ptr: SsaCallOperandLoc,
+        abi: SsaCallCAbi,
         args: SsaCallArgs,
         results: SlotRange,
         result_types: collections::Vec<Type>,

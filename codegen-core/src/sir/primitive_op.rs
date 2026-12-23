@@ -197,8 +197,33 @@ macro_rules! for_each_primitive_op {
             SimdMemStoreLaneV128 { opcode: u32, lane: u8, offset: u32, memidx: u32 } => (2, 0),
             V128Load { offset: u32, memidx: u32 } => (1, 1),
             V128Store { offset: u32, memidx: u32 } => (2, 0),
+            NativeLoadI8S { offset: i32 } => (1, 1),
+            NativeLoadI8U { offset: i32 } => (1, 1),
+            NativeLoadI16S { offset: i32 } => (1, 1),
+            NativeLoadI16U { offset: i32 } => (1, 1),
             NativeLoadI32 { offset: i32 } => (1, 1),
+            NativeLoadI64 { offset: i32 } => (1, 1),
+            NativeLoadF32 { offset: i32 } => (1, 1),
+            NativeLoadF64 { offset: i32 } => (1, 1),
+            NativeLoadPtr { offset: i32 } => (1, 1),
+            NativeLoadV128 { offset: i32 } => (1, 1),
+            NativeLoadLaneV128 { width_bits: u8, lane: u8, offset: i32 } => (2, 1),
+            NativeStoreI8 { offset: i32 } => (2, 0),
+            NativeStoreI16 { offset: i32 } => (2, 0),
             NativeStoreI32 { offset: i32 } => (2, 0),
+            NativeStoreI64 { offset: i32 } => (2, 0),
+            NativeStoreF32 { offset: i32 } => (2, 0),
+            NativeStoreF64 { offset: i32 } => (2, 0),
+            NativeStorePtr { offset: i32 } => (2, 0),
+            NativeStoreV128 { offset: i32 } => (2, 0),
+            NativeStoreLaneV128 { width_bits: u8, lane: u8, offset: i32 } => (2, 0),
+            NativeFrameAddr { offset: u32 } => (0, 1),
+            NativeExternGlobalAddr { global_idx: u32 } => (0, 1),
+            NativePtrAdd => (2, 1),
+            NativePtrSub => (2, 1),
+            NativePtrToInt => (1, 1),
+            NativeIntToPtr => (1, 1),
+            NativeMemcpy { size: u32 } => (2, 0),
             I32Load { offset: u32, memidx: u32 } => (1, 1),
             I64Load { offset: u32, memidx: u32 } => (1, 1),
             F32Load { offset: u32, memidx: u32 } => (1, 1),
@@ -560,14 +585,26 @@ pub(crate) fn result_type(kind: &PrimitiveOpKind) -> Option<ValueType> {
         | PrimitiveOpKind::I64x2Bitmask => ValueType::I32,
 
         // Loads — result type matches the load type
-        PrimitiveOpKind::NativeLoadI32 { .. }
+        PrimitiveOpKind::NativeLoadI8S { .. }
+        | PrimitiveOpKind::NativeLoadI8U { .. }
+        | PrimitiveOpKind::NativeLoadI16S { .. }
+        | PrimitiveOpKind::NativeLoadI16U { .. }
+        | PrimitiveOpKind::NativeLoadI32 { .. }
         | PrimitiveOpKind::I32Load { .. }
         | PrimitiveOpKind::I32Load8S { .. }
         | PrimitiveOpKind::I32Load8U { .. }
         | PrimitiveOpKind::I32Load16S { .. }
         | PrimitiveOpKind::I32Load16U { .. } => ValueType::I32,
 
-        PrimitiveOpKind::I64Load { .. }
+        PrimitiveOpKind::NativeLoadI64 { .. }
+        | PrimitiveOpKind::NativeLoadPtr { .. }
+        | PrimitiveOpKind::NativeFrameAddr { .. }
+        | PrimitiveOpKind::NativeExternGlobalAddr { .. }
+        | PrimitiveOpKind::NativePtrAdd
+        | PrimitiveOpKind::NativePtrSub
+        | PrimitiveOpKind::NativePtrToInt
+        | PrimitiveOpKind::NativeIntToPtr
+        | PrimitiveOpKind::I64Load { .. }
         | PrimitiveOpKind::I64Load8S { .. }
         | PrimitiveOpKind::I64Load8U { .. }
         | PrimitiveOpKind::I64Load16S { .. }
@@ -575,14 +612,27 @@ pub(crate) fn result_type(kind: &PrimitiveOpKind) -> Option<ValueType> {
         | PrimitiveOpKind::I64Load32S { .. }
         | PrimitiveOpKind::I64Load32U { .. } => ValueType::I64,
 
-        PrimitiveOpKind::F32Load { .. } => ValueType::F32,
-        PrimitiveOpKind::F64Load { .. } => ValueType::F64,
+        PrimitiveOpKind::NativeLoadF32 { .. } | PrimitiveOpKind::F32Load { .. } => ValueType::F32,
+        PrimitiveOpKind::NativeLoadF64 { .. } | PrimitiveOpKind::F64Load { .. } => ValueType::F64,
+        PrimitiveOpKind::NativeLoadV128 { .. } | PrimitiveOpKind::NativeLoadLaneV128 { .. } => {
+            ValueType::V128
+        }
 
         // Stores — no result
-        PrimitiveOpKind::V128Store { .. } | PrimitiveOpKind::SimdMemStoreLaneV128 { .. } => {
+        PrimitiveOpKind::V128Store { .. }
+        | PrimitiveOpKind::SimdMemStoreLaneV128 { .. }
+        | PrimitiveOpKind::NativeStoreV128 { .. }
+        | PrimitiveOpKind::NativeStoreLaneV128 { .. }
+        | PrimitiveOpKind::NativeMemcpy { .. } => {
             return None
         }
-        PrimitiveOpKind::NativeStoreI32 { .. }
+        PrimitiveOpKind::NativeStoreI8 { .. }
+        | PrimitiveOpKind::NativeStoreI16 { .. }
+        | PrimitiveOpKind::NativeStoreI32 { .. }
+        | PrimitiveOpKind::NativeStoreI64 { .. }
+        | PrimitiveOpKind::NativeStoreF32 { .. }
+        | PrimitiveOpKind::NativeStoreF64 { .. }
+        | PrimitiveOpKind::NativeStorePtr { .. }
         | PrimitiveOpKind::I32Store { .. }
         | PrimitiveOpKind::I64Store { .. }
         | PrimitiveOpKind::F32Store { .. }

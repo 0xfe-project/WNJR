@@ -16,14 +16,14 @@ pub struct Piece {
     pub offset: u32,
     pub bytes: u32,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Argument {
     pub pieces: Vec<Piece>,
     /// AAPCS64 caller-owned copy, addressed relative to outgoing SP.
     pub copy: Option<u32>,
     pub size: u32,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
     pub args: Vec<Argument>,
     pub result: Vec<Piece>,

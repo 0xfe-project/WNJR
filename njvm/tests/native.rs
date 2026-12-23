@@ -501,3 +501,19 @@ fn regalloc_native_calls() {
         }
     }
 }
+
+#[test]
+fn fixture_lowers_to_validated_shared_ssa_on_both_targets_and_all_opt_levels() {
+    use njvm::OptimizationLevel::{O0, O1, O2, O3};
+    for target in [X, A] {
+        let module = fixture(target);
+        for level in [O0, O1, O2, O3] {
+            let ssa = njvm::lower_to_ssa(target, &module, level).unwrap();
+            assert_eq!(ssa.functions.len(), module.functions.len());
+            for func in &ssa.functions {
+                codegen_core::middle::ssa_ir::validate_program(&func.program).unwrap();
+                assert!(!func.program.blocks.is_empty());
+            }
+        }
+    }
+}

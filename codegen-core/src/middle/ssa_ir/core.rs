@@ -95,7 +95,17 @@ impl Effect {
     pub(crate) fn for_primitive(op: &crate::sir::primitive_op::PrimitiveOpKind) -> Self {
         use crate::sir::primitive_op::PrimitiveOpKind as P;
         match op {
-            P::NativeLoadI32 { .. }
+            P::NativeLoadI8S { .. }
+            | P::NativeLoadI8U { .. }
+            | P::NativeLoadI16S { .. }
+            | P::NativeLoadI16U { .. }
+            | P::NativeLoadI32 { .. }
+            | P::NativeLoadI64 { .. }
+            | P::NativeLoadF32 { .. }
+            | P::NativeLoadF64 { .. }
+            | P::NativeLoadPtr { .. }
+            | P::NativeLoadV128 { .. }
+            | P::NativeLoadLaneV128 { .. }
             | P::I32Load { .. }
             | P::I32Load8S { .. }
             | P::I32Load8U { .. }
@@ -113,7 +123,15 @@ impl Effect {
             | P::V128Load { .. }
             | P::SimdMemLoadV128 { .. }
             | P::SimdMemLoadLaneV128 { .. } => Self::TRAPPING_READ,
-            P::NativeStoreI32 { .. }
+            P::NativeStoreI8 { .. }
+            | P::NativeStoreI16 { .. }
+            | P::NativeStoreI32 { .. }
+            | P::NativeStoreI64 { .. }
+            | P::NativeStoreF32 { .. }
+            | P::NativeStoreF64 { .. }
+            | P::NativeStorePtr { .. }
+            | P::NativeStoreV128 { .. }
+            | P::NativeStoreLaneV128 { .. }
             | P::I32Store { .. }
             | P::I32Store8 { .. }
             | P::I32Store16 { .. }
@@ -133,7 +151,8 @@ impl Effect {
             },
             P::AtomicFence | P::Atomic { .. } => Self::atomic(AtomicOrder::SeqCst),
             P::OrderedFence { order } => Self::atomic(*order),
-            P::MemoryFill { .. }
+            P::NativeMemcpy { .. }
+            | P::MemoryFill { .. }
             | P::MemoryCopy { .. }
             | P::MemoryInit { .. }
             | P::MemoryGrow { .. } => Self {

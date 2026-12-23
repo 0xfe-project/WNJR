@@ -464,6 +464,37 @@ fn render_call(bop: &SsaCallOp) -> String {
             results.start.0,
             results.start.0 + results.count,
         ),
+        SsaCallOp::CallC {
+            extern_func_idx,
+            abi,
+            args,
+            results,
+            ..
+        } => format!(
+            "call_c extern={extern_func_idx} sig={} fixed={:?} sret={:?} args={} results=fp[{}..{})",
+            abi.sig_idx,
+            abi.fixed_args,
+            abi.sret_dst,
+            render_ssa_call_args(args),
+            results.start.0,
+            results.start.0 + results.count,
+        ),
+        SsaCallOp::CallCIndirect {
+            callee_ptr,
+            abi,
+            args,
+            results,
+            ..
+        } => format!(
+            "call_c_indirect ptr={} sig={} fixed={:?} sret={:?} args={} results=fp[{}..{})",
+            render_ssa_call_operand_loc(callee_ptr),
+            abi.sig_idx,
+            abi.fixed_args,
+            abi.sret_dst,
+            render_ssa_call_args(args),
+            results.start.0,
+            results.start.0 + results.count,
+        ),
     }
 }
 

@@ -1,21 +1,17 @@
 //! Native NJVM v2 frontend. No Wasm representation or runtime is involved.
 #![no_std]
+pub use codegen_core::native::{NativeSsaFunction, NativeSsaModule};
 pub use codegen_core::OptimizationLevel;
 use codegen_core::{native, CodegenError, CompiledObject, TargetSpec};
 use njvm_ir::{AbiType, CallCSig, ExternFunc, Module, Op};
 
-/// Compile a flat module to a single relocatable text section. Entry points use
-/// the target C ABI. The caller owns the libc jmp_buf passed to Setjmp/Longjmp.
-pub fn compile(target: TargetSpec, input: &Module) -> Result<CompiledObject, CodegenError> {
-    compile_with_optimization(target, input, OptimizationLevel::O0)
-}
-
-/// Compile a relocatable native object using the selected optimization policy.
-pub fn compile_with_optimization(
-    target: TargetSpec,
+/// Run pre-lowering transforms (computed-goto lowering, setjmp/longjmp libc
+/// expansion, and NJVM-IR optimization) shared by both the new shared-SSA
+/// frontend and the legacy emitter.
+pub fn prepare_module(
     input: &Module,
     level: OptimizationLevel,
-) -> Result<CompiledObject, CodegenError> {
+) -> Result<Module, CodegenError> {
     let mut m = njvm_ir::computed_goto::lower_module(input)
         .map_err(|_| CodegenError::invalid("invalid computed goto"))?;
     njvm_ir::verify_module(&m).map_err(|_| CodegenError::invalid("invalid NJVM module"))?;
@@ -70,6 +66,42 @@ pub fn compile_with_optimization(
         OptimizationLevel::O3 => njvm_ir::opt::Level::O3,
     };
     njvm_ir::opt::optimize_module(&mut m, opt_level);
+    Ok(m)
+}
+
+/// Lower a verified Native64 NJVM-IR module directly to validated shared SSA-IR.
+pub fn lower_to_ssa(
+    target: TargetSpec,
+    input: &Module,
+    level: OptimizationLevel,
+) -> Result<NativeSsaModule, CodegenError> {
+    let m = prepare_module(input, level)?;
+    native::lower_module_to_ssa(target, &m, level)
+}
+
+/// Compile a flat module to a single relocatable text section. Entry points use
+/// the target C ABI. The caller owns the libc jmp_buf passed to Setjmp/Longjmp.
+pub fn compile(target: TargetSpec, input: &Module) -> Result<CompiledObject, CodegenError> {
+    compile_with_optimization(target, input, OptimizationLevel::O0)
+}
+
+/// Compile a relocatable native object using the selected optimization policy.
+///
+/// STAGE 6 SWITCH POINT:
+/// - Currently lowers and validates shared SSA via `native::lower_module_to_ssa`
+///   when called through `lower_to_ssa`, while retaining the legacy emitter
+///   (`native::compile_module_with_optimization`) here for stage-5/stage-6
+///   differential testing.
+/// - In stage 6 (task #60), once shared MachineIR lowers native memory, frames,
+///   external symbols, and `CallC`/`CallCIndirect`, this function switches from
+///   `native::compile_module_with_optimization` to compiling `NativeSsaModule`
+///   through the shared MachineIR + emitter pipeline.
+pub fn compile_with_optimization(
+    target: TargetSpec,
+    input: &Module,
+    level: OptimizationLevel,
+) -> Result<CompiledObject, CodegenError> {
+    let m = prepare_module(input, level)?;
     native::compile_module_with_optimization(target, &m, level)
 }
 

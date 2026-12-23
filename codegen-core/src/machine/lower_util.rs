@@ -172,6 +172,24 @@ fn count_call_uses(call: &SsaCallOp, uses: &mut collections::Vec<UseCount>) {
             count_call_args_uses(args, uses);
             count_call_operand_loc_use(callee_ref, uses);
         }
+        SsaCallOp::CallC { args, abi, .. } => {
+            count_call_args_uses(args, uses);
+            if let Some(sret) = abi.sret_dst {
+                record_use(sret, uses);
+            }
+        }
+        SsaCallOp::CallCIndirect {
+            args,
+            callee_ptr,
+            abi,
+            ..
+        } => {
+            count_call_args_uses(args, uses);
+            count_call_operand_loc_use(callee_ptr, uses);
+            if let Some(sret) = abi.sret_dst {
+                record_use(sret, uses);
+            }
+        }
     }
 }
 

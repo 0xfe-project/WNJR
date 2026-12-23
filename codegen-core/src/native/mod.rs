@@ -5,6 +5,7 @@ mod arithmetic;
 mod cfg;
 mod emit;
 mod registers;
+pub mod ssa_lower;
 use crate::{
     collections::{vec, Vec},
     object::*,
@@ -13,6 +14,10 @@ use crate::{
 };
 pub use abi::{classify, Argument, Piece, Place, Plan};
 pub use cfg::{compile_module, compile_module_with_optimization};
+pub use ssa_lower::{
+    lower_block_to_ssa, lower_function_to_ssa, lower_module_to_ssa, njvm_type_to_ssa,
+    NativeSsaFunction, NativeSsaModule,
+};
 use emit::Base::*;
 use njvm_ir::{AbiType, ConstVal, Expr, MemType, Module, Op, TargetLayout};
 fn bad(msg: &'static str) -> CodegenError {

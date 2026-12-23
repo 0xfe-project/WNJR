@@ -358,42 +358,158 @@ fn validate_value_dominance(
                                     ));
                                 }
                             }
-                            P::NativeLoadI32 { .. } | P::NativeStoreI32 { .. } => {
+                            P::NativeLoadI8S { .. }
+                            | P::NativeLoadI8U { .. }
+                            | P::NativeLoadI16S { .. }
+                            | P::NativeLoadI16U { .. }
+                            | P::NativeLoadI32 { .. }
+                            | P::NativeLoadI64 { .. }
+                            | P::NativeLoadF32 { .. }
+                            | P::NativeLoadF64 { .. }
+                            | P::NativeLoadPtr { .. }
+                            | P::NativeLoadV128 { .. }
+                            | P::NativeLoadLaneV128 { .. }
+                            | P::NativeStoreI8 { .. }
+                            | P::NativeStoreI16 { .. }
+                            | P::NativeStoreI32 { .. }
+                            | P::NativeStoreI64 { .. }
+                            | P::NativeStoreF32 { .. }
+                            | P::NativeStoreF64 { .. }
+                            | P::NativeStorePtr { .. }
+                            | P::NativeStoreV128 { .. }
+                            | P::NativeStoreLaneV128 { .. } => {
                                 use super::core::AddressSpace;
+                                let is_native_ptr = |ty: Option<&Type>| {
+                                    matches!(
+                                        ty,
+                                        Some(Type::Ptr {
+                                            address_space: AddressSpace::Native,
+                                            bits: 32 | 64
+                                        })
+                                    )
+                                };
                                 let mut operands = args.iter();
                                 let address = operands
                                     .next()
                                     .and_then(|a| a.as_value())
                                     .and_then(|v| program.value_types.get(v.0 as usize));
+                                if !is_native_ptr(address) {
+                                    return Err(WasmError::invalid(
+                                        "SSA block instruction native memory requires a native pointer",
+                                    ));
+                                }
+                                let expected_ty = match op {
+                                    P::NativeLoadI8S { .. }
+                                    | P::NativeLoadI8U { .. }
+                                    | P::NativeLoadI16S { .. }
+                                    | P::NativeLoadI16U { .. }
+                                    | P::NativeLoadI32 { .. }
+                                    | P::NativeStoreI8 { .. }
+                                    | P::NativeStoreI16 { .. }
+                                    | P::NativeStoreI32 { .. } => Some(Type::I32),
+                                    P::NativeLoadI64 { .. } | P::NativeStoreI64 { .. } => {
+                                        Some(Type::I64)
+                                    }
+                                    P::NativeLoadF32 { .. } | P::NativeStoreF32 { .. } => {
+                                        Some(Type::F32)
+                                    }
+                                    P::NativeLoadF64 { .. } | P::NativeStoreF64 { .. } => {
+                                        Some(Type::F64)
+                                    }
+                                    P::NativeLoadV128 { .. }
+                                    | P::NativeLoadLaneV128 { .. }
+                                    | P::NativeStoreV128 { .. }
+                                    | P::NativeStoreLaneV128 { .. } => Some(Type::V128),
+                                    P::NativeLoadPtr { .. } | P::NativeStorePtr { .. } => None,
+                                    _ => unreachable!(),
+                                };
+                                let is_load = matches!(
+                                    op,
+                                    P::NativeLoadI8S { .. }
+                                        | P::NativeLoadI8U { .. }
+                                        | P::NativeLoadI16S { .. }
+                                        | P::NativeLoadI16U { .. }
+                                        | P::NativeLoadI32 { .. }
+                                        | P::NativeLoadI64 { .. }
+                                        | P::NativeLoadF32 { .. }
+                                        | P::NativeLoadF64 { .. }
+                                        | P::NativeLoadPtr { .. }
+                                        | P::NativeLoadV128 { .. }
+                                        | P::NativeLoadLaneV128 { .. }
+                                );
+                                if is_load {
+                                    let res_ty = program.value_types.get(result.0 as usize);
+                                    let ok = match expected_ty {
+                                        Some(t) => res_ty == Some(&t),
+                                        None => is_native_ptr(res_ty),
+                                    };
+                                    if !ok {
+                                        return Err(WasmError::invalid(
+                                            "SSA block instruction native load result type mismatch",
+                                        ));
+                                    }
+                                    if matches!(op, P::NativeLoadLaneV128 { .. }) {
+                                        let vec_ty = operands
+                                            .next()
+                                            .and_then(|a| a.as_value())
+                                            .and_then(|v| program.value_types.get(v.0 as usize));
+                                        if vec_ty != Some(&Type::V128) {
+                                            return Err(WasmError::invalid(
+                                                "SSA block instruction native load lane requires v128 vector",
+                                            ));
+                                        }
+                                    }
+                                } else {
+                                    let val_ty = operands
+                                        .next()
+                                        .and_then(|a| a.as_value())
+                                        .and_then(|v| program.value_types.get(v.0 as usize));
+                                    let ok = match expected_ty {
+                                        Some(t) => val_ty == Some(&t),
+                                        None => is_native_ptr(val_ty),
+                                    };
+                                    if result.is_some() || !ok {
+                                        return Err(WasmError::invalid(
+                                            "SSA block instruction native store operand type mismatch",
+                                        ));
+                                    }
+                                }
+                            }
+                            P::NativeFrameAddr { .. } | P::NativeExternGlobalAddr { .. } => {
                                 if !matches!(
-                                    address,
+                                    program.value_types.get(result.0 as usize),
                                     Some(Type::Ptr {
-                                        address_space: AddressSpace::Native,
+                                        address_space: super::core::AddressSpace::Native,
                                         bits: 32 | 64
                                     })
                                 ) {
                                     return Err(WasmError::invalid(
-                                    "SSA block instruction native memory requires a native pointer",
-                                ));
-                                }
-                                if matches!(op, P::NativeLoadI32 { .. }) {
-                                    if program.value_types.get(result.0 as usize)
-                                        != Some(&Type::I32)
-                                    {
-                                        return Err(WasmError::invalid(
-                                        "SSA block instruction native load result type mismatch",
+                                        "SSA block instruction native address must produce native pointer",
                                     ));
-                                    }
-                                } else if result.is_some()
-                                    || !operands.next().and_then(|a| a.as_value()).is_some_and(
-                                        |v| {
-                                            program.value_types.get(v.0 as usize)
-                                                == Some(&Type::I32)
-                                        },
+                                }
+                            }
+                            P::NativeMemcpy { .. } => {
+                                let is_native_ptr = |ty: Option<&Type>| {
+                                    matches!(
+                                        ty,
+                                        Some(Type::Ptr {
+                                            address_space: super::core::AddressSpace::Native,
+                                            bits: 32 | 64
+                                        })
                                     )
-                                {
+                                };
+                                let mut operands = args.iter();
+                                let dst = operands
+                                    .next()
+                                    .and_then(|a| a.as_value())
+                                    .and_then(|v| program.value_types.get(v.0 as usize));
+                                let src = operands
+                                    .next()
+                                    .and_then(|a| a.as_value())
+                                    .and_then(|v| program.value_types.get(v.0 as usize));
+                                if result.is_some() || !is_native_ptr(dst) || !is_native_ptr(src) {
                                     return Err(WasmError::invalid(
-                                        "SSA block instruction native store operand type mismatch",
+                                        "SSA block instruction native memcpy requires native pointers",
                                     ));
                                 }
                             }
@@ -429,7 +545,9 @@ fn validate_value_dominance(
                         let args = match call {
                             super::ir::SsaCallOp::CallDirect { args, .. }
                             | super::ir::SsaCallOp::CallIndirect { args, .. }
-                            | super::ir::SsaCallOp::CallRef { args, .. } => args,
+                            | super::ir::SsaCallOp::CallRef { args, .. }
+                            | super::ir::SsaCallOp::CallC { args, .. }
+                            | super::ir::SsaCallOp::CallCIndirect { args, .. } => args,
                         };
                         let (results, result_types) = match call {
                             super::ir::SsaCallOp::CallDirect {
@@ -443,6 +561,16 @@ fn validate_value_dominance(
                                 ..
                             }
                             | super::ir::SsaCallOp::CallRef {
+                                results,
+                                result_types,
+                                ..
+                            }
+                            | super::ir::SsaCallOp::CallC {
+                                results,
+                                result_types,
+                                ..
+                            }
+                            | super::ir::SsaCallOp::CallCIndirect {
                                 results,
                                 result_types,
                                 ..
@@ -505,6 +633,54 @@ fn validate_value_dominance(
                             super::ir::SsaCallOp::CallIndirect { index, .. } => check_loc(index)?,
                             super::ir::SsaCallOp::CallRef { callee_ref, .. } => {
                                 check_loc(callee_ref)?
+                            }
+                            super::ir::SsaCallOp::CallC { abi, .. } => {
+                                if let Some(sret) = abi.sret_dst {
+                                    check(sret, b, i)?;
+                                    if !matches!(
+                                        program.value_types.get(sret.0 as usize),
+                                        Some(Type::Ptr {
+                                            address_space: super::core::AddressSpace::Native,
+                                            bits: 32 | 64
+                                        })
+                                    ) {
+                                        return Err(WasmError::invalid(
+                                            "SSA CallC sret destination must be a native pointer",
+                                        ));
+                                    }
+                                }
+                            }
+                            super::ir::SsaCallOp::CallCIndirect {
+                                callee_ptr, abi, ..
+                            } => {
+                                check_loc(callee_ptr)?;
+                                if let super::ir::SsaCallOperandLoc::Live { ty, .. } = callee_ptr {
+                                    if !matches!(
+                                        ty,
+                                        Type::Ptr {
+                                            address_space: super::core::AddressSpace::Native,
+                                            bits: 32 | 64
+                                        }
+                                    ) {
+                                        return Err(WasmError::invalid(
+                                            "SSA CallCIndirect callee must be a native pointer",
+                                        ));
+                                    }
+                                }
+                                if let Some(sret) = abi.sret_dst {
+                                    check(sret, b, i)?;
+                                    if !matches!(
+                                        program.value_types.get(sret.0 as usize),
+                                        Some(Type::Ptr {
+                                            address_space: super::core::AddressSpace::Native,
+                                            bits: 32 | 64
+                                        })
+                                    ) {
+                                        return Err(WasmError::invalid(
+                                            "SSA CallCIndirect sret destination must be a native pointer",
+                                        ));
+                                    }
+                                }
                             }
                             _ => {}
                         }

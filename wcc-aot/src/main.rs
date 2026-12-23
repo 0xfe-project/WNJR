@@ -141,7 +141,32 @@ fn compile(input: &[u8]) -> Result<Vec<u8>> {
         "aarch64" => TargetSpec::linux_arm64_native(),
         _ => return Err("unsupported host".into()),
     };
-    let mut obj = njvm::compile_with_optimization(target, &m, level_from_env())
+    let level = level_from_env();
+    // Stage 5: always verify real WCC Native inputs lower cleanly into validated
+    // shared SSA-IR through the production entry point before stage 6 switches
+    // object emission away from the legacy native emitter.
+    let ssa = njvm::lower_to_ssa(target, &m, level).map_err(|e| format!("shared SSA: {e:?}"))?;
+    if let Ok(dump_path) = env::var("NJVM_SSA_DUMP") {
+        if !dump_path.is_empty() {
+            let mut summary = String::new();
+            for f in &ssa.functions {
+                summary.push_str(&format!(
+                    "fn {} (idx={}, exported={}, frame={}B, blocks={}, values={}, calls={})\n",
+                    f.name,
+                    f.func_index,
+                    f.exported,
+                    f.frame_bytes,
+                    f.program.blocks.len(),
+                    f.program.value_types.len(),
+                    f.program.call_ops.len(),
+                ));
+            }
+            fs::write(&dump_path, summary)?;
+        }
+    }
+    // STAGE 6 SWITCH POINT: retain legacy emitter for differential checks until
+    // MachineIR lowers native memory, frames, extern symbols, and CallC.
+    let mut obj = njvm::compile_with_optimization(target, &m, level)
         .map_err(|e| format!("{e:?}"))?;
     // Use ordinary local labels for non-exported C functions.
     for sym in &mut obj.symbols {

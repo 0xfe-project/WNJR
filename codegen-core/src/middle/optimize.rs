@@ -193,6 +193,24 @@ fn rewrite_call(call: &mut SsaCallOp, aliases: &[Option<SsaValue>]) {
             rewrite_call_operand(callee_ref, aliases);
             rewrite_call_args(args, aliases);
         }
+        SsaCallOp::CallC { abi, args, .. } => {
+            if let Some(sret) = &mut abi.sret_dst {
+                rewrite_value(sret, aliases);
+            }
+            rewrite_call_args(args, aliases);
+        }
+        SsaCallOp::CallCIndirect {
+            callee_ptr,
+            abi,
+            args,
+            ..
+        } => {
+            rewrite_call_operand(callee_ptr, aliases);
+            if let Some(sret) = &mut abi.sret_dst {
+                rewrite_value(sret, aliases);
+            }
+            rewrite_call_args(args, aliases);
+        }
     }
 }
 fn rewrite_terminator(term: &mut SsaTerminator, aliases: &[Option<SsaValue>]) {
@@ -1362,6 +1380,24 @@ fn visit_call_uses(call: &SsaCallOp, mark: &mut impl FnMut(SsaValue)) {
             callee_ref, args, ..
         } => {
             visit_loc(callee_ref, mark);
+            visit_args(args, mark);
+        }
+        SsaCallOp::CallC { abi, args, .. } => {
+            if let Some(sret) = abi.sret_dst {
+                mark(sret);
+            }
+            visit_args(args, mark);
+        }
+        SsaCallOp::CallCIndirect {
+            callee_ptr,
+            abi,
+            args,
+            ..
+        } => {
+            visit_loc(callee_ptr, mark);
+            if let Some(sret) = abi.sret_dst {
+                mark(sret);
+            }
             visit_args(args, mark);
         }
     }
