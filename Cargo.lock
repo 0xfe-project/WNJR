@@ -877,7 +877,6 @@ dependencies = [
  "njvm-tracked-alloc",
  "parking_lot",
  "serde",
- "wasm-encoder 0.246.2",
  "wasmparser 0.246.2",
  "wat",
  "wnjr-wasi",

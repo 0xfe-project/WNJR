@@ -1800,7 +1800,7 @@ static E *gen_call(Node *node) {
 
   int i = 0;
   if (rb)
-    args[i++] = native_link ? frame_addr(rb->offset) : as_type(e_i32(rb->offset), PTR_TY);
+    args[i++] = (native_link || target.ptr_size == 8) ? frame_addr(rb->offset) : as_type(e_i32(rb->offset), PTR_TY);
   for (Node *arg = node->args; arg; arg = arg->next) {
     // A struct argument is passed as the address of the argument object; the
     // callee copies it into its own frame, so by-value semantics hold without a
@@ -1857,7 +1857,7 @@ static E *gen_call(Node *node) {
       OP(nj_op_call(out, idx, args, narg));
     else
       OP(nj_op_callindirect(out, type_idx, 0, callee_e, args, narg));
-    result = native_link ? frame_addr(rb->offset) : as_type(e_i32(rb->offset), PTR_TY);
+    result = (native_link || target.ptr_size == 8) ? frame_addr(rb->offset) : as_type(e_i32(rb->offset), PTR_TY);
   } else if ((fnty ? fnty->return_ty : node->ty)->kind == TY_VOID) {
     if (direct)
       OP(nj_op_call(out, idx, args, narg));

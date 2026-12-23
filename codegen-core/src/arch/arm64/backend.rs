@@ -118,7 +118,7 @@ struct Arm64BodyAnalysis {
 }
 
 #[derive(Debug)]
-pub(crate) struct Arm64Backend<'a> {
+pub struct Arm64Backend<'a> {
     pub core: CompilerCore<'a>,
     pub(super) fixups: collections::Vec<BranchFixup>,
     pub(super) gp_scratch: ScratchPool<Arm64Reg, 2>,

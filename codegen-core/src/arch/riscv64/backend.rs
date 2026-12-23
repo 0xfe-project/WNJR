@@ -143,7 +143,7 @@ impl RiscvTruncSpec {
 }
 
 #[derive(Debug)]
-pub(crate) struct Riscv64Backend<'a> {
+pub struct Riscv64Backend<'a> {
     pub core: CompilerCore<'a>,
     pub(super) fixups: collections::Vec<BranchFixup>,
     pub(super) gp_scratch: ScratchPool<RiscvReg, 3>,

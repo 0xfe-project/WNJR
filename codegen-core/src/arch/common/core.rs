@@ -30,7 +30,7 @@ use super::types::{
 /// streams directly from wasm and only needs the function id for ABI metadata,
 /// patches, and runtime lookups.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum FunctionBody<'a> {
+pub enum FunctionBody<'a> {
     Mir(&'a MachineFunction),
     Template { func_id: MachineFuncId },
 }
@@ -58,7 +58,7 @@ impl<'a> FunctionBody<'a> {
 /// events come from.
 /// Each arch backend embeds this as `pub core: CompilerCore<'a>`.
 #[derive(Debug)]
-pub(crate) struct CompilerCore<'a> {
+pub struct CompilerCore<'a> {
     pub compiled: &'a dyn CodegenModuleView,
     pub body: FunctionBody<'a>,
     pub func_id: MachineFuncId,

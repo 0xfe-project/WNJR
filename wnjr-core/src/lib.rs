@@ -42,6 +42,7 @@ pub use vm::entities::SharedMemHandle;
 pub use vm::entities::{Caller, HostFn};
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 pub use vm::handle::MemHandle;
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 pub use vm::jit::runtime::guard_pages::GrowListener;
 pub use vm::imports::{Extern, ExternKind, Import};
 pub use vm::instance::{Func, Instance, InstanceInstantiationError, RuntimeWorld};

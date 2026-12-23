@@ -256,7 +256,7 @@ pub fn lower_function_to_ssa(
         }
     }
 
-    let sig = cfg::signature(func);
+    let sig = super::function_signature(func);
     let abi_plan = classify(target.abi, &[], &sig)?;
     let frame_bytes = frame_storage.map_or(0, |(_, size)| size);
 

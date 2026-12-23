@@ -16,7 +16,6 @@ jit-core = { version = "0.9.3", path = "../jit-core" }
 tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../tools/tracked-alloc" }
 parking_lot = "0.12"
 
-wasm-encoder = { version = "0.246.2", default-features = false }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc", "rc"] }
 
 [dev-dependencies]

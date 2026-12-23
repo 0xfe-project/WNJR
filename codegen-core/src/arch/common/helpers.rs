@@ -27,7 +27,7 @@ pub(crate) fn trap_kind_index(kind: MachineTrapKind) -> usize {
     trap_code(kind) as usize
 }
 
-pub(crate) fn trap_error(kind: MachineTrapKind) -> WasmError {
+pub fn trap_error(kind: MachineTrapKind) -> WasmError {
     match kind {
         MachineTrapKind::Unreachable => WasmError::trap("unreachable executed"),
         MachineTrapKind::MemoryOutOfBounds => WasmError::trap("out of bounds memory access"),
@@ -109,7 +109,7 @@ pub(crate) fn is_fallthrough_edge(
 /// 2. Page-boundary avoidance: if the function fits within one 16 KB page
 ///    but would straddle a boundary, bump to the next page (up to 1 KB pad).
 #[inline]
-pub(crate) fn page_align_function(offset: usize, func_size: usize) -> usize {
+pub fn page_align_function(offset: usize, func_size: usize) -> usize {
     let aligned = (offset + 63) & !63;
 
     if func_size == 0 {

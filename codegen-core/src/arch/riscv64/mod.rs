@@ -5,6 +5,6 @@
 //! scalar FP and SIMD are layered in separately.
 
 pub(crate) mod abi;
-pub(crate) mod backend;
+pub mod backend;
 mod preserved;
 mod template;

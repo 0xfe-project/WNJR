@@ -397,7 +397,7 @@ pub(crate) fn compile_native_function<'a, A: ArchBackend<'a>>(
     )
 }
 
-pub(crate) fn compile_template_function<'a, A, F>(
+pub fn compile_template_function<'a, A, F>(
     compiled: &'a dyn CodegenModuleView,
     func_id: MachineFuncId,
         emit_body: F,

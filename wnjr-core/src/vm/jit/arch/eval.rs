@@ -20,7 +20,7 @@ use crate::{
 };
 
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-use super::helpers::trap_error;
+use codegen_core::arch::common::helpers::trap_error;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use crate::vm::jit::machine::machine_ir::MachineTrapKind;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
@@ -168,8 +168,8 @@ pub(crate) fn eval(
         #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
         if ctx.trap_kind != 0 {
             let error = match ctx.trap_kind {
-                trap_signal::TRAP_STACK_OVERFLOW => trap_error(MachineTrapKind::StackOverflow),
-                _ => trap_error(MachineTrapKind::MemoryOutOfBounds),
+                trap_signal::TRAP_STACK_OVERFLOW => trap_error(MachineTrapKind::StackOverflow).into(),
+                _ => trap_error(MachineTrapKind::MemoryOutOfBounds).into(),
             };
             #[cfg(debug_assertions)]
             function_trace::native_trap_current(&mut ctx, &error);

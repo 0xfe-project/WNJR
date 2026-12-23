@@ -3,52 +3,40 @@ use crate::collections;
 use crate::{
     error::WasmError,
     vm::{
-        jit::arch::common::{
-            backend::ArchBackend, helpers::page_align_function, pipeline::compile_function,
-        },
+        jit::arch::{resolve_host_symbol, CompiledArchEntry},
         jit::entities::ModuleInst,
         jit::runtime::{
-            code::CompiledNativeModule, code_buf::CodeBuffer, dispatch_view::NativeLocalCallInfo64,
+            code::{CompiledNativeModule, NativeRootEntry},
+            dispatch_view::NativeLocalCallInfo64,
         },
     },
 };
 
+use codegen_core::arch::common::helpers::page_align_function;
 #[cfg(debug_assertions)]
-use crate::vm::jit::arch::common::types::DebugRegion;
+use codegen_core::arch::common::types::DebugRegion;
 #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 use crate::vm::jit::runtime::trap_signal;
 
-/// Metadata needed by the shared 64-bit module linker for each emitted function.
-pub(crate) struct EmittedFunction64 {
-    pub text_offset: usize,
-    pub text_len: usize,
-    /// Offset of `body_local_error_label` within the function's text. Used
-    /// by the guard-page signal handler to redirect a faulting PC to the
-    /// trap propagation tail.
+struct EmittedFunction64 {
+    text_offset: usize,
+    text_len: usize,
     #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-    pub body_local_error_offset: usize,
+    body_local_error_offset: usize,
     #[cfg(debug_assertions)]
-    pub debug_regions: collections::Vec<DebugRegion>,
-}
-
-/// 64-bit backends that use the shared module linker.
-pub(crate) trait ModuleLinkBackend64<'a>: ArchBackend<'a> {
-    type CompiledEntry: Clone + core::fmt::Debug;
-
-    fn make_entry(buf: &CodeBuffer, emitted: &EmittedFunction64) -> Self::CompiledEntry;
+    debug_regions: collections::Vec<DebugRegion>,
 }
 
 type NativeFunctionInfo64 = NativeLocalCallInfo64;
-
 const NATIVE_FUNCTION_INFO64_SIZE: usize = core::mem::size_of::<NativeFunctionInfo64>();
 
-pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
+pub(crate) fn compile_module_64(
     module: &ModuleInst,
-    compiled: &'a CompiledNativeModule,
-) -> Result<collections::Vec<Option<A::CompiledEntry>>, WasmError> {
+    compiled: &CompiledNativeModule,
+) -> Result<collections::Vec<Option<CompiledArchEntry>>, WasmError> {
     let mut artifacts = collections::Vec::with_capacity(compiled.module().functions.len());
     for function in &compiled.module().functions {
-        artifacts.push(compile_function::<A>(compiled, function)?);
+        artifacts.push(codegen_core::arch::compile_function(compiled, function)?);
     }
 
     let mut base_offsets = collections::Vec::with_capacity(artifacts.len());
@@ -60,8 +48,6 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
     }
     let function_info_table_offset = running_offset;
 
-    // The whole layout is known while it is still integers: reject a
-    // module the arena cannot hold before any offset becomes a pointer.
     let base_ptr = {
         let executable = module
             .native_code_buffer()
@@ -93,8 +79,7 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
         for patch in &artifact.direct_call_patches {
             let callee_addr = *internal_entry_addrs
                 .get(patch.callee.0 as usize)
-                .ok_or_else(|| WasmError::internal("direct callee address is out of range"))?
-                as usize;
+                .ok_or_else(|| WasmError::internal("direct callee address is out of range"))?;
             let function_addr_base = (base_ptr as usize)
                 .checked_add(function_base)
                 .ok_or_else(|| WasmError::internal("direct-call function base overflow"))?;
@@ -105,6 +90,10 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
                 patch.site,
                 callee_addr,
             )?;
+        }
+        for patch in &artifact.host_symbol_patches {
+            let addr = resolve_host_symbol(patch.symbol);
+            artifact.text.patch_u64(patch.literal_offset, addr);
         }
     }
 
@@ -138,7 +127,7 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
         debug_assert!(expected >= current);
         let padding = expected - current;
         if padding > 0 {
-            A::emit_nop_padding(&mut executable, padding);
+            crate::vm::jit::arch::dispatch_emit_nop_padding(&mut executable, padding);
         }
         let text_bytes = artifact.text.finish();
         let text_len = text_bytes.len();
@@ -160,7 +149,12 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
 
     let mut entries = collections::Vec::with_capacity(emitted.len());
     for ef in &emitted {
-        entries.push(Some(A::make_entry(&executable, ef)));
+        entries.push(Some(CompiledArchEntry {
+            entry: unsafe { executable.fn_ptr::<NativeRootEntry>(ef.text_offset) },
+            text_len: ef.text_len,
+            #[cfg(debug_assertions)]
+            debug_regions: ef.debug_regions.clone(),
+        }));
     }
 
     #[cfg(debug_assertions)]
@@ -205,16 +199,4 @@ pub(crate) fn compile_module_64<'a, A: ModuleLinkBackend64<'a>>(
     }
 
     Ok(entries)
-}
-
-impl jit_core::reloc::PatchText for crate::vm::jit::arch::common::text_emitter::TextEmitter {
-    fn write32(&mut self, offset: usize, value: u32) {
-        #[cfg(target_arch = "x86_64")]
-        self.patch_i32(offset, value as i32);
-        #[cfg(not(target_arch = "x86_64"))]
-        self.patch_u32(offset, value);
-    }
-    fn write64(&mut self, offset: usize, value: u64) {
-        self.patch_u64(offset, value);
-    }
 }

@@ -1,5 +1,5 @@
 use crate::error::WasmError;
-use crate::vm::jit::arch::common::helpers::trap_error;
+use codegen_core::arch::common::helpers::trap_error;
 use crate::vm::jit::machine::machine_ir::MachineTrapKind;
 
 use super::{
@@ -17,18 +17,18 @@ pub(crate) unsafe extern "C" fn raise_trap(ctx: *mut NativeContext, kind: u64) -
     let Some(ctx) = (unsafe { ctx.as_mut() }) else {
         return NativeCallStatus::Error as u32;
     };
-    let error = match kind {
-        0 => trap_error(MachineTrapKind::Unreachable),
-        1 => trap_error(MachineTrapKind::MemoryOutOfBounds),
-        2 => trap_error(MachineTrapKind::TableOutOfBounds),
-        3 => trap_error(MachineTrapKind::InvalidFunctionReference),
-        4 => trap_error(MachineTrapKind::IndirectCallTypeMismatch),
-        5 => trap_error(MachineTrapKind::IntegerDivideByZero),
-        6 => trap_error(MachineTrapKind::IntegerOverflow),
-        7 => trap_error(MachineTrapKind::InvalidConversion),
-        8 => trap_error(MachineTrapKind::StackOverflow),
-        9 => trap_error(MachineTrapKind::UndefinedElement),
-        10 => trap_error(MachineTrapKind::UninitializedElement),
+    let error: WasmError = match kind {
+        0 => trap_error(MachineTrapKind::Unreachable).into(),
+        1 => trap_error(MachineTrapKind::MemoryOutOfBounds).into(),
+        2 => trap_error(MachineTrapKind::TableOutOfBounds).into(),
+        3 => trap_error(MachineTrapKind::InvalidFunctionReference).into(),
+        4 => trap_error(MachineTrapKind::IndirectCallTypeMismatch).into(),
+        5 => trap_error(MachineTrapKind::IntegerDivideByZero).into(),
+        6 => trap_error(MachineTrapKind::IntegerOverflow).into(),
+        7 => trap_error(MachineTrapKind::InvalidConversion).into(),
+        8 => trap_error(MachineTrapKind::StackOverflow).into(),
+        9 => trap_error(MachineTrapKind::UndefinedElement).into(),
+        10 => trap_error(MachineTrapKind::UninitializedElement).into(),
         _ => WasmError::trap("native call failed"),
     };
     set_ctx_error(ctx, error);

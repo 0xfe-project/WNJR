@@ -17,16 +17,7 @@ use crate::{
 /// Native entry point: identical signature across all architectures.
 pub(crate) type NativeRootEntry = unsafe extern "C" fn(*mut NativeContext, *mut u64) -> u32;
 
-pub(crate) trait CodegenModuleView: core::fmt::Debug {
-    fn backend(&self) -> BackendConfig;
-    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-    fn memory0_is64(&self) -> Option<bool>;
-    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-    fn memory0_is_shared(&self) -> Option<bool>;
-
-    fn runtime_for(&self, id: MachineFuncId) -> Option<&MachineFunctionAbi>;
-    fn const_ptr(&self, id: MachineConstId) -> Option<*const u8>;
-}
+pub(crate) use codegen_core::runtime_abi::CodegenModuleView;
 
 #[derive(Clone, Debug)]
 pub(crate) struct AlignedConstData {
@@ -257,16 +248,24 @@ impl CompiledNativeModule {
 
 impl CodegenModuleView for CompiledNativeModule {
     #[inline]
+    fn target(&self) -> codegen_core::TargetSpec {
+        crate::vm::jit::arch::host_wasm_target(
+            self.abi.as_ref().and_then(|abi| abi.memory0_is64),
+            self.abi.as_ref().and_then(|abi| abi.memory0_shared),
+        )
+    }
+
+    #[inline]
     fn backend(&self) -> BackendConfig {
         self.backend
     }
 
-    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    #[inline]
     fn memory0_is64(&self) -> Option<bool> {
         self.abi.as_ref().and_then(|abi| abi.memory0_is64)
     }
 
-    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    #[inline]
     fn memory0_is_shared(&self) -> Option<bool> {
         self.abi.as_ref().and_then(|abi| abi.memory0_shared)
     }

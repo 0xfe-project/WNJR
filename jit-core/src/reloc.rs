@@ -14,6 +14,14 @@ impl PatchText for CodeBuffer {
         self.patch_u64(offset, value);
     }
 }
+impl PatchText for codegen_core::arch::common::text_emitter::TextEmitter {
+    fn write32(&mut self, offset: usize, value: u32) {
+        self.patch_u32(offset, value);
+    }
+    fn write64(&mut self, offset: usize, value: u64) {
+        self.patch_u64(offset, value);
+    }
+}
 
 fn add(base: usize, offset: usize) -> Result<usize, JitError> {
     base.checked_add(offset)

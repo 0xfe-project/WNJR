@@ -16,10 +16,10 @@ use crate::{
 
 use super::backend::ArchBackend;
 
-pub(crate) const TEMPLATE_PATCH_CHAIN_END: usize = usize::MAX;
+pub const TEMPLATE_PATCH_CHAIN_END: usize = usize::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum TemplateBranchSense {
+pub enum TemplateBranchSense {
     IfTrue,
     IfFalse,
 }
@@ -46,7 +46,7 @@ pub(crate) fn template_i32_delta(from: usize, to: usize) -> Result<i32, WasmErro
     i32::try_from(delta).map_err(|_| WasmError::internal("template jit branch out of range"))
 }
 
-pub(crate) trait TemplateBackend<'a>: ArchBackend<'a> {
+pub trait TemplateBackend<'a>: ArchBackend<'a> {
     const TEMPLATE_JUMP_BYTES: usize;
 
     /// Emit code that skips over the following `skip_bytes` bytes unless

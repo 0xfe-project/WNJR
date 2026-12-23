@@ -92,16 +92,20 @@ pub(crate) fn compile_template_for_backend<'a, A: TemplateBackend<'a>>(
     compiled: &'a dyn CodegenModuleView,
     spec: &'a FunctionSpec,
     func_id: MachineFuncId,
-    executable: &mut CodeBuffer,
     has_memory: bool,
 ) -> Result<FunctionArtifact, WasmError> {
     let mut emitter = TemplateEmitter::new(compiled.backend(), spec, has_memory)?;
-    pipeline::compile_template_function_into_buffer::<A, _>(
-        compiled,
-        func_id,
-        executable,
-        move |backend| emitter.emit(backend),
-    )
+    let mut emit_err: Option<WasmError> = None;
+    let res = pipeline::compile_template_function::<A, _>(compiled, func_id, |backend| {
+        emitter.emit(backend).map_err(|err| {
+            emit_err = Some(err);
+            codegen_core::CodegenError::internal("template emit error")
+        })
+    });
+    if let Some(err) = emit_err {
+        return Err(err);
+    }
+    Ok(res?)
 }
 
 fn template_shape(
@@ -611,7 +615,7 @@ impl TemplateLabel {
 
     fn emit_jump<'a, A: TemplateBackend<'a>>(&mut self, backend: &mut A) -> Result<(), WasmError> {
         if self.bound_offset != usize::MAX {
-            return backend.emit_template_jump_to_offset(self.bound_offset);
+            return Ok(backend.emit_template_jump_to_offset(self.bound_offset)?);
         }
         self.unresolved_head = backend.emit_template_jump_placeholder(self.unresolved_head)?;
         Ok(())
@@ -1058,7 +1062,7 @@ impl<'a> TemplateEmitter<'a> {
             self.load_slot(backend, ty, self.operand_slot(index)?, self.gp0())?;
             self.store_reg(backend, ty, index, self.gp0())?;
         }
-        backend.emit_template_return()
+        Ok(backend.emit_template_return()?)
     }
 
     fn emit_template_tails<A: TemplateBackend<'a>>(
@@ -1194,7 +1198,7 @@ impl<'a> TemplateEmitter<'a> {
         self.load_slot(backend, ValueType::I32, addr_slot, self.gp0())?;
         self.emit_mem0_i32_access_addr(backend)?;
         self.load_slot(backend, ValueType::I32, value_slot, self.gp1())?;
-        backend.emit_template_store(
+        Ok(backend.emit_template_store(
             MachineStorageType::GpWord,
             MachineAddr {
                 base: self.gp0(),
@@ -1202,7 +1206,7 @@ impl<'a> TemplateEmitter<'a> {
             },
             MachineMemWidth::U32,
             MachineValue::Reg(self.gp1()),
-        )
+        )?)
     }
 
     fn emit_mem0_i32_access_addr<A: TemplateBackend<'a>>(
@@ -1253,13 +1257,13 @@ impl<'a> TemplateEmitter<'a> {
             &mut oob_label,
         )?;
         self.memory_oob_label = oob_label;
-        backend.emit_template_int_binary(
+        Ok(backend.emit_template_int_binary(
             self.word_int_width(),
             MachineIntBinaryOp::Add,
             self.gp0(),
             MachineValue::Reg(MACHINE_MEM0_BASE_REG),
             MachineValue::Reg(self.gp0()),
-        )
+        )?)
     }
 
     fn emit_int_binary<A: TemplateBackend<'a>>(
@@ -1350,14 +1354,14 @@ impl<'a> TemplateEmitter<'a> {
         slot: u16,
         reg: MachineReg,
     ) -> Result<(), WasmError> {
-        backend.emit_template_load(
+        Ok(backend.emit_template_load(
             MachineRegOwner::LinearValue,
             self.storage_type(ty),
             reg,
             self.frame_addr(slot)?,
             MachineMemWidth::U64,
             MachineLoadExtension::None,
-        )
+        )?)
     }
 
     fn store_reg<A: TemplateBackend<'a>>(
@@ -1367,12 +1371,12 @@ impl<'a> TemplateEmitter<'a> {
         slot: u16,
         reg: MachineReg,
     ) -> Result<(), WasmError> {
-        backend.emit_template_store(
+        Ok(backend.emit_template_store(
             self.storage_type(ty),
             self.frame_addr(slot)?,
             MachineMemWidth::U64,
             MachineValue::Reg(reg),
-        )
+        )?)
     }
 
     fn push_reg<A: TemplateBackend<'a>>(

@@ -83,18 +83,7 @@ fn load(
 }
 
 fn host_symbol_address(symbol: HostSymbol) -> Option<u64> {
-    Some(match symbol {
-        HostSymbol::RaiseTrap => {
-            crate::vm::jit::runtime::trap::raise_trap as *const () as usize as u64
-        }
-        HostSymbol::RuntimeCallEntry => {
-            crate::vm::jit::runtime::runtime_call::call_runtime_entry_ptr() as usize as u64
-        }
-        HostSymbol::PreservedEntry => {
-            crate::vm::jit::runtime::preserved::preserved_entry as *const () as usize as u64
-        }
-        _ => return None,
-    })
+    Some(crate::vm::jit::arch::resolve_host_symbol(symbol))
 }
 
 pub(crate) fn module(name: &str, wasm: &[u8], config: &Config) -> Result<Module, WasmError> {

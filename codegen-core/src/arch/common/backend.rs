@@ -28,7 +28,7 @@ use super::types::ParallelSource;
 ///
 /// The backend MUST have a `pub core: CompilerCore<'a>` field.
 /// Pipeline functions access it directly for shared state.
-pub(crate) trait ArchBackend<'a>: Sized {
+pub trait ArchBackend<'a>: Sized {
     /// Architecture name for error messages (e.g. "arm64").
     const NAME: &'static str;
 

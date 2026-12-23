@@ -71,7 +71,7 @@ pub(super) struct FpLiteralFixup {
     pub literal_index: usize,
 }
 
-pub(crate) struct X86_64Backend<'a> {
+pub struct X86_64Backend<'a> {
     pub core: CompilerCore<'a>,
     pub(super) fixups: collections::Vec<BranchFixup>,
     pub(super) gp_scratch: GpScratchPool,

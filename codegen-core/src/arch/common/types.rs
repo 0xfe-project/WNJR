@@ -20,7 +20,7 @@ pub struct DebugRegion {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct EdgeStub {
+pub struct EdgeStub {
     pub label: usize,
     pub target: MachineBlockId,
     pub params: collections::Vec<MachineBlockParam>,
@@ -35,7 +35,7 @@ pub struct LocalPtrPatch {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PendingLocalPtrPatch {
+pub struct PendingLocalPtrPatch {
     pub literal_offset: usize,
     pub target_label: usize,
 }
@@ -174,7 +174,7 @@ pub struct NativeRelocPatch {
 /// Per-function C-ABI context when compiling a Native64 MachineFunction
 /// through the shared architecture backend.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct NativeFunctionEmitContext<'a> {
+pub struct NativeFunctionEmitContext<'a> {
     pub meta: &'a crate::machine::NativeMachineFunctionMeta,
     pub abi_structs: &'a [njvm_ir::AbiStructLayout],
     pub call_c_sigs: &'a [njvm_ir::CallCSig],
@@ -197,7 +197,7 @@ pub struct FunctionArtifact {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum ParallelSource {
+pub enum ParallelSource {
     Reg {
         reg: MachineReg,
         float_width: Option<MachineFloatWidth>,

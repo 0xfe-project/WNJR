@@ -749,7 +749,11 @@ impl GlobalInst {
             HostValue::F32(v) => f32::to_bits(v) as u64,
             HostValue::F64(v) => f64::to_bits(v),
             HostValue::Ref(r, _) => r.raw.encoded() as u64,
-            HostValue::V128(_) | HostValue::Unknown => {
+            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+            HostValue::V128(_) => {
+                return Err(WasmError::invalid("global value has the wrong type"));
+            }
+            HostValue::Unknown => {
                 return Err(WasmError::invalid("global value has the wrong type"));
             }
         };

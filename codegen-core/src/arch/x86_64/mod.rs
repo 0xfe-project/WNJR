@@ -1,5 +1,5 @@
 pub(crate) mod abi;
-pub(crate) mod backend;
+pub mod backend;
 mod bulk;
 mod callconv;
 mod control;

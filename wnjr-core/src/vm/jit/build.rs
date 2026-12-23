@@ -286,6 +286,10 @@ impl StreamingCompiledModule {
 }
 
 impl CodegenModuleView for StreamingCompiledModule {
+    fn target(&self) -> codegen_core::TargetSpec {
+        crate::vm::jit::arch::host_wasm_target(self.abi.memory0_is64, self.abi.memory0_shared)
+    }
+
     fn backend(&self) -> BackendConfig {
         self.backend
     }
@@ -356,8 +360,11 @@ impl OwnedFunctionArtifact {
             direct_call_patches: self.direct_call_patches,
             const_pool_patches: self.const_pool_patches,
             host_symbol_patches: self.host_symbol_patches,
+            native_relocs: collections::Vec::new(),
             #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             body_local_error_offset: self.body_local_error_offset,
+            #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+            body_local_error_offset: 0,
             internal_entry_offset: self.internal_entry_offset,
             #[cfg(debug_assertions)]
             debug_regions: self.debug_regions,
@@ -948,7 +955,7 @@ fn link_streaming_artifact(
         direct_call_patches,
         const_pool_patches,
         host_symbol_patches,
-        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+        native_relocs: _,
         body_local_error_offset,
         internal_entry_offset,
         #[cfg(debug_assertions)]
@@ -991,6 +998,11 @@ fn link_streaming_artifact(
             base_ptr as usize + function_base,
             *patch,
         )?;
+    }
+
+    for patch in &host_symbol_patches {
+        let addr = crate::vm::jit::arch::resolve_host_symbol(patch.symbol);
+        executable.patch_u64(function_base + patch.literal_offset, addr);
     }
 
     let internal_entry_addr =
