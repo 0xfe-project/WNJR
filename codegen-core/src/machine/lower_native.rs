@@ -74,11 +74,29 @@ pub fn lower_native_ssa_module(
     native_ssa: &NativeSsaModule,
     level: crate::OptimizationLevel,
 ) -> Result<LoweredNativeMachineModule, WasmError> {
-    let mut backend = native_ssa.target.backend_config();
-    backend.optimization_level = level;
+    let mut physical_backend = native_ssa.target.backend_config();
+    physical_backend.optimization_level = level;
 
-    let gp_budget = usize::from(backend.allocatable_gp_dynamic_budget());
-    let fp_budget = usize::from(backend.allocatable_fp_dynamic_budget());
+    // Virtual-register backend config for Native64 lowering: gives lower_module a large
+    // virtual GP/FP bank so SSA-to-MachineIR lowering never has to pre-spill values to
+    // the stack. Real physical register assignment and selective spilling are then
+    // performed by unified regalloc2 (Fastalloc at O0/O1, Ion at O2/O3).
+    let mut virtual_backend = physical_backend;
+    let use_virtual_regalloc =
+        physical_backend.gp_unit_bytes == 8 && level != crate::OptimizationLevel::O0;
+    if use_virtual_regalloc {
+        // Reserve 128 virtual GP regs and 64 virtual FP regs (well within u8/u16 limits).
+        virtual_backend.gp_volatile_dynamic = 120;
+        virtual_backend.gp_preserved_dynamic = 8;
+        virtual_backend.gp_internal_scratch = 2;
+        virtual_backend.gp_dynamic_budget = 130;
+        virtual_backend.fp_volatile_dynamic = 56;
+        virtual_backend.fp_preserved_dynamic = 8;
+        virtual_backend.fp_dynamic_budget = 64;
+    }
+
+    let gp_budget = usize::from(virtual_backend.allocatable_gp_dynamic_budget());
+    let fp_budget = usize::from(virtual_backend.allocatable_fp_dynamic_budget());
 
     let mut inputs = Vec::with_capacity(native_ssa.functions.len());
     let mut metas = Vec::with_capacity(native_ssa.functions.len());
@@ -100,6 +118,8 @@ pub fn lower_native_ssa_module(
         crate::middle::optimize_ssa_program_for_machine(&mut program, level);
         validate_program(&program)?;
 
+        // Only fall back to pre-lowering spilling if a gigantic function exceeds even
+        // the expanded virtual register bank (128 GP / 64 FP live simultaneously).
         let (spilled_program, total_frame_bytes, param_spill_offsets) =
             legalize_native_ssa_for_reg_budget(
                 program,
@@ -142,7 +162,7 @@ pub fn lower_native_ssa_module(
     let local_plans: Vec<Plan> = metas.iter().map(|m| m.abi_plan.clone()).collect();
     let mut lowered = crate::machine::lower_module::lower_module_with_native_local_calls(
         LowerModuleInput {
-            backend,
+            backend: virtual_backend,
             functions: inputs,
             use_guard_pages: false,
             use_stack_guard_pages: false,
@@ -150,14 +170,14 @@ pub fn lower_native_ssa_module(
         &local_plans,
     )?;
 
-    // Run shared MachineIR peepholes, unified regalloc2 (O0 lightweight, O1 Fastalloc,
-    // O2/O3 Ion), and preserved-clobber collection.
-    let mir_config = lowered.module.config;
+    // Run shared MachineIR peepholes, unified regalloc2 (virtual -> real physical regs,
+    // Fastalloc at O0/O1, Ion at O2/O3), and preserved-clobber collection.
+    lowered.module.config = physical_backend;
     for (func, meta) in lowered.module.functions.iter_mut().zip(metas.iter_mut()) {
         let spill_base = (meta.total_frame_bytes + 15) & !15;
         let outcome = crate::machine::optimize_function_with_regalloc(
             func,
-            mir_config,
+            physical_backend,
             crate::machine::RegallocRunConfig {
                 max_gp_regs: None,
                 max_fp_regs: None,
@@ -165,10 +185,27 @@ pub fn lower_native_ssa_module(
                     base_offset: spill_base,
                 },
                 is_native: true,
+                input_config: use_virtual_regalloc.then_some(virtual_backend),
             },
         );
+        if use_virtual_regalloc && !outcome.record.whole_function {
+            return Err(WasmError::internal(
+                "whole-function regalloc2 failed on virtual-register native function",
+            ));
+        }
         if outcome.spill_frame_bytes > 0 {
             meta.total_frame_bytes = spill_base.saturating_add(outcome.spill_frame_bytes);
+        }
+        if !outcome.entry_param_spills.is_empty() {
+            for (dst, src) in meta
+                .param_spill_offsets
+                .iter_mut()
+                .zip(outcome.entry_param_spills.iter())
+            {
+                if dst.is_none() && src.is_some() {
+                    *dst = *src;
+                }
+            }
         }
         meta.regalloc_handled_call_clobbers = outcome.record.whole_function;
     }

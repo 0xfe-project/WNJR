@@ -75,6 +75,10 @@ pub struct RegallocRunConfig {
     pub spill_area: SpillArea,
     /// Whether this function is a Native64 function (uses `NativeCallC` / native frame).
     pub is_native: bool,
+    /// When set, the input `MachineProgram` uses virtual registers laid out according to
+    /// `input_config` (with expanded GP/FP dynamic budgets), while regalloc2 allocates into
+    /// the real physical `config`.
+    pub input_config: Option<BackendConfig>,
 }
 
 /// Result of running unified regalloc2 on one `MachineProgram`.
@@ -83,6 +87,9 @@ pub struct RegallocOutcome {
     pub record: FunctionRegallocRecord,
     /// Total bytes consumed in `SpillArea::NativeFrame` (rounded up to 16 bytes).
     pub spill_frame_bytes: u32,
+    /// Per-entry-parameter native spill offset (Some(offset) if regalloc2 assigned that
+    /// entry parameter directly to a spill slot instead of a physical register).
+    pub entry_param_spills: Vec<Option<u32>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -402,16 +409,23 @@ pub fn allocate_machine_program(
 ) -> RegallocOutcome {
     let algorithm = match config.optimization_level.requested_allocator() {
         RegisterAllocator::Legacy => {
-            return RegallocOutcome {
-                record: FunctionRegallocRecord {
-                    allocator: Some(RegisterAllocator::Legacy),
-                    used_regalloc2: false,
-                    num_blocks: program.blocks.len(),
-                    num_insts: program.blocks.iter().map(|b| b.ops.len()).sum(),
-                    ..FunctionRegallocRecord::default()
-                },
-                spill_frame_bytes: 0,
-            };
+            if run_cfg.input_config.is_some() {
+                // Virtual-register input MUST be allocated into real physical regs even at O0
+                // (Fastalloc is linear-time and lightweight).
+                Algorithm::Fastalloc
+            } else {
+                return RegallocOutcome {
+                    record: FunctionRegallocRecord {
+                        allocator: Some(RegisterAllocator::Legacy),
+                        used_regalloc2: false,
+                        num_blocks: program.blocks.len(),
+                        num_insts: program.blocks.iter().map(|b| b.ops.len()).sum(),
+                        ..FunctionRegallocRecord::default()
+                    },
+                    spill_frame_bytes: 0,
+                    entry_param_spills: Vec::new(),
+                };
+            }
         }
         RegisterAllocator::Fastalloc => Algorithm::Fastalloc,
         RegisterAllocator::Ion => Algorithm::Ion,
@@ -427,6 +441,7 @@ pub fn allocate_machine_program(
                 ..FunctionRegallocRecord::default()
             },
             spill_frame_bytes: 0,
+            entry_param_spills: Vec::new(),
         };
     }
 
@@ -446,13 +461,114 @@ pub fn allocate_machine_program(
 /// Supports multi-block CFGs (Jump, Branch, JumpTable, Return, ReturnScalar, Trap),
 /// block parameters, integer/pointer/float/V128 values, `NativeCallC` clobbers,
 /// and full edit materialization (moves, spills, reloads).
+/// Split any critical edges (and duplicate-target branch edges) in `program` by inserting
+/// empty trampoline blocks so regalloc2's no-critical-edge invariant always holds.
+fn split_critical_edges_in_place(program: &mut MachineProgram) {
+    let orig_n = program.blocks.len();
+    let mut pred_count = vec![0usize; orig_n];
+    for block in &program.blocks {
+        match &block.terminator {
+            MachineTerminator::Jump(e) => {
+                if let Some(c) = pred_count.get_mut(e.target.as_usize()) {
+                    *c += 1;
+                }
+            }
+            MachineTerminator::Branch { then_edge, else_edge, .. } => {
+                if let Some(c) = pred_count.get_mut(then_edge.target.as_usize()) {
+                    *c += 1;
+                }
+                if let Some(c) = pred_count.get_mut(else_edge.target.as_usize()) {
+                    *c += 1;
+                }
+            }
+            MachineTerminator::JumpTable { entries, .. } => {
+                for e in entries {
+                    if let Some(c) = pred_count.get_mut(e.target.as_usize()) {
+                        *c += 1;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // Snapshot target block param types so trampolines can forward live regs cleanly.
+    let target_param_types: Vec<Vec<(MachineStorageType, MachineRegOwner)>> = program
+        .blocks
+        .iter()
+        .map(|b| b.params.iter().map(|p| (p.ty, p.owner)).collect())
+        .collect();
+
+    let make_trampoline = |edge: &mut MachineEdge,
+                           next_id: &mut u32,
+                           trampolines: &mut Vec<MachineBlock>| {
+        let tramp_id = MachineBlockId(*next_id);
+        *next_id += 1;
+        let orig_target = edge.target.as_usize();
+        let target_tys = target_param_types.get(orig_target);
+        let mut tramp_params: Vec<MachineBlockParam> = Vec::new();
+        let mut incoming_args: Vec<MachineValue> = Vec::new();
+        for (ai, arg) in edge.args.iter().enumerate() {
+            if let MachineValue::Reg(r) = *arg {
+                if !tramp_params.iter().any(|p| p.reg == r) {
+                    let (ty, owner) = target_tys
+                        .and_then(|tys| tys.get(ai).copied())
+                        .unwrap_or((MachineStorageType::GpI64, MachineRegOwner::LinearValue));
+                    tramp_params.push(MachineBlockParam { reg: r, ty, owner });
+                    incoming_args.push(MachineValue::Reg(r));
+                }
+            }
+        }
+        let fwd = core::mem::replace(
+            edge,
+            MachineEdge {
+                target: tramp_id,
+                args: incoming_args,
+            },
+        );
+        trampolines.push(MachineBlock {
+            id: tramp_id,
+            params: tramp_params,
+            ops: Vec::new(),
+            terminator: MachineTerminator::Jump(fwd),
+        });
+    };
+
+    let mut new_trampolines: Vec<MachineBlock> = Vec::new();
+    for bi in 0..orig_n {
+        let mut next_id = (orig_n + new_trampolines.len()) as u32;
+        match &mut program.blocks[bi].terminator {
+            MachineTerminator::Branch { then_edge, else_edge, .. } => {
+                let same_target = then_edge.target == else_edge.target;
+                let split_then = same_target || pred_count.get(then_edge.target.as_usize()).copied().unwrap_or(0) > 1;
+                let split_else = same_target || pred_count.get(else_edge.target.as_usize()).copied().unwrap_or(0) > 1;
+                if split_then {
+                    make_trampoline(then_edge, &mut next_id, &mut new_trampolines);
+                }
+                if split_else {
+                    make_trampoline(else_edge, &mut next_id, &mut new_trampolines);
+                }
+            }
+            MachineTerminator::JumpTable { entries, .. } => {
+                // Always split every JumpTable entry into its own trampoline block so that
+                // duplicate targets and critical edges are impossible for regalloc2.
+                for e in entries.iter_mut() {
+                    make_trampoline(e, &mut next_id, &mut new_trampolines);
+                }
+            }
+            _ => {}
+        }
+    }
+    program.blocks.extend(new_trampolines);
+}
+
 fn try_allocate_whole_function(
     program: &mut MachineProgram,
     config: BackendConfig,
     run_cfg: RegallocRunConfig,
     algorithm: Algorithm,
 ) -> Option<RegallocOutcome> {
-    let nblocks = program.blocks.len();
+    let in_cfg = run_cfg.input_config.unwrap_or(config);
     // Whole-function mode requires entry == 0 and no Wasm Call/TailCall terminators
     // (which carry implicit ABI lane shuffles handled by the block-region path).
     if program.entry.as_usize() != 0 {
@@ -462,11 +578,11 @@ fn try_allocate_whole_function(
         match &block.terminator {
             MachineTerminator::Jump(_)
             | MachineTerminator::Branch { .. }
+            | MachineTerminator::JumpTable { .. }
             | MachineTerminator::Return
             | MachineTerminator::ReturnScalar { .. }
             | MachineTerminator::Trap { .. } => {}
-            MachineTerminator::JumpTable { .. }
-            | MachineTerminator::Call { .. }
+            MachineTerminator::Call { .. }
             | MachineTerminator::TailCall { .. } => return None,
         }
         // Check that all instructions are rewritable by our generic operand visitor.
@@ -488,11 +604,20 @@ fn try_allocate_whole_function(
                 else_edge,
                 ..
             } if has_reserved(then_edge) || has_reserved(else_edge) => return None,
+            MachineTerminator::JumpTable { entries, .. }
+                if entries.iter().any(has_reserved) =>
+            {
+                return None;
+            }
             _ => {}
         }
     }
 
-    // Build CFG successors & predecessors; check for critical edges or duplicate succs.
+    // Split any critical edges so regalloc2 always accepts loops/diamonds/switches.
+    split_critical_edges_in_place(program);
+    let nblocks = program.blocks.len();
+
+    // Build CFG successors & predecessors.
     let mut succs: Vec<Vec<Block>> = vec![Vec::new(); nblocks];
     let mut preds: Vec<Vec<Block>> = vec![Vec::new(); nblocks];
     for (bi, block) in program.blocks.iter().enumerate() {
@@ -502,11 +627,9 @@ fn try_allocate_whole_function(
                 then_edge,
                 else_edge,
                 ..
-            } => {
-                if then_edge.target == else_edge.target {
-                    return None;
-                }
-                vec![then_edge.target.as_usize(), else_edge.target.as_usize()]
+            } => vec![then_edge.target.as_usize(), else_edge.target.as_usize()],
+            MachineTerminator::JumpTable { entries, .. } => {
+                entries.iter().map(|e| e.target.as_usize()).collect()
             }
             _ => Vec::new(),
         };
@@ -516,16 +639,6 @@ fn try_allocate_whole_function(
             }
             succs[bi].push(Block::new(t));
             preds[t].push(Block::new(bi));
-        }
-    }
-    // Check critical edges: a block with >1 succ cannot target a block with >1 pred.
-    for bi in 0..nblocks {
-        if succs[bi].len() > 1 {
-            for &s in &succs[bi] {
-                if preds[s.index()].len() > 1 {
-                    return None;
-                }
-            }
         }
     }
     // Compute Reverse Postorder (RPO) so regalloc2's Fastalloc (which visits blocks
@@ -549,8 +662,40 @@ fn try_allocate_whole_function(
             dfs.pop();
         }
     }
+    // Drop unreachable blocks if any (e.g. left behind by rotate_loops / CFG simplification)
+    // before building the regalloc2 CFG.
     if postorder.len() != nblocks {
-        return None;
+        let mut remap = vec![usize::MAX; nblocks];
+        let mut next_id = 0usize;
+        for bi in 0..nblocks {
+            if visited[bi] {
+                remap[bi] = next_id;
+                next_id += 1;
+            }
+        }
+        let old_blocks = core::mem::take(&mut program.blocks);
+        for (bi, mut blk) in old_blocks.into_iter().enumerate() {
+            if !visited[bi] {
+                continue;
+            }
+            blk.id = MachineBlockId(remap[bi] as u32);
+            match &mut blk.terminator {
+                MachineTerminator::Jump(e) => e.target = MachineBlockId(remap[e.target.as_usize()] as u32),
+                MachineTerminator::Branch { then_edge, else_edge, .. } => {
+                    then_edge.target = MachineBlockId(remap[then_edge.target.as_usize()] as u32);
+                    else_edge.target = MachineBlockId(remap[else_edge.target.as_usize()] as u32);
+                }
+                MachineTerminator::JumpTable { entries, .. } => {
+                    for e in entries.iter_mut() {
+                        e.target = MachineBlockId(remap[e.target.as_usize()] as u32);
+                    }
+                }
+                _ => {}
+            }
+            program.blocks.push(blk);
+        }
+        program.entry = MachineBlockId(remap[program.entry.as_usize()] as u32);
+        return try_allocate_whole_function(program, config, run_cfg, algorithm);
     }
     postorder.reverse();
     let rpo_to_orig = postorder;
@@ -581,8 +726,8 @@ fn try_allocate_whole_function(
         }
         for inst in &block.ops {
             inst.kind.for_each_defined_reg(|r| {
-                if is_fp_reg(r, config) {
-                    match inst_def_kind(&inst.kind, r, config) {
+                if is_fp_reg(r, in_cfg) {
+                    match inst_def_kind(&inst.kind, r, in_cfg) {
                         RegValKind::F32 | RegValKind::F64 => has_float = true,
                         RegValKind::V128 => has_vector = true,
                         RegValKind::Int => {}
@@ -640,7 +785,7 @@ fn try_allocate_whole_function(
     let mut inst_origins: Vec<InstOrigin> = Vec::new();
     let mut call_sites = 0usize;
 
-    let total_regs = config.total_reg_count() as usize;
+    let total_regs = in_cfg.total_reg_count() as usize;
 
     for (rpo, &orig_bi) in rpo_to_orig.iter().enumerate() {
         let block = &program.blocks[orig_bi];
@@ -649,15 +794,17 @@ fn try_allocate_whole_function(
         let mut reg_map: Vec<Option<(VReg, RegValKind)>> = vec![None; total_regs];
 
         if bi == 0 {
-            // Synthetic entry instruction defining all entry params at their fixed incoming regs
-            // (so native prologue / Wasm ABI entry contract stays intact).
+            // Synthetic entry instruction defining all entry params.
             let mut ops = Vec::with_capacity(entry_param_vregs.len());
             for &(v, mreg, kind) in &entry_param_vregs {
-                if let Some(preg) = machine_reg_to_preg(mreg, kind.reg_class(), config) {
-                    // Only pin if preg is in env; otherwise use any reg_def and update entry param!
+                if run_cfg.is_native {
+                    // Native prologue reads new_entry_params (or param_spill_offsets) and
+                    // moves staged args directly into whatever PReg or SpillSlot regalloc2 chose.
+                    ops.push(Operand::any_def(v));
+                } else if let Some(preg) = machine_reg_to_preg(mreg, kind.reg_class(), config) {
                     let in_env = env.preferred_regs_by_class[kind.reg_class() as usize].contains(preg)
                         || env.non_preferred_regs_by_class[kind.reg_class() as usize].contains(preg);
-                    if in_env && !run_cfg.is_native {
+                    if in_env {
                         ops.push(Operand::reg_fixed_def(v, preg));
                     } else {
                         ops.push(Operand::reg_def(v));
@@ -682,7 +829,7 @@ fn try_allocate_whole_function(
         for (op_idx, inst) in block.ops.iter().enumerate() {
             let mut ops = Vec::new();
             let mut ok = true;
-            visit_dynamic_uses(&inst.kind, config, |mreg| {
+            visit_dynamic_uses(&inst.kind, in_cfg, |mreg| {
                 if let Some((v, _)) = reg_map.get(mreg.0 as usize).copied().flatten() {
                     ops.push(Operand::reg_use(v));
                 } else {
@@ -700,8 +847,8 @@ fn try_allocate_whole_function(
                 PRegSet::empty()
             };
             inst.kind.for_each_defined_reg(|mreg| {
-                if mreg.0 >= MACHINE_FIXED_REG_COUNT && mreg.0 < config.total_reg_count() {
-                    let kind = inst_def_kind(&inst.kind, mreg, config);
+                if mreg.0 >= MACHINE_FIXED_REG_COUNT && mreg.0 < in_cfg.total_reg_count() {
+                    let kind = inst_def_kind(&inst.kind, mreg, in_cfg);
                     let v = adapter.fresh(kind);
                     if is_call {
                         // A call's return value is defined after the call returns, so it must
@@ -813,7 +960,7 @@ fn try_allocate_whole_function(
                     }
                     adapter.branch_params.insert((bi, edge_idx), edge_vregs);
                 }
-                visit_branch_cond_dynamic_uses(cond, config, |r| {
+                visit_branch_cond_dynamic_uses(cond, in_cfg, |r| {
                     if let Some((v, _)) = reg_map.get(r.0 as usize).copied().flatten() {
                         term_ops.push(Operand::reg_use(v));
                     } else {
@@ -829,8 +976,58 @@ fn try_allocate_whole_function(
                 adapter.is_branch.push(true);
                 inst_origins.push(InstOrigin::Term);
             }
+            MachineTerminator::JumpTable { index, entries, .. } => {
+                for (edge_idx, edge) in entries.iter().enumerate() {
+                    let mut edge_vregs = Vec::with_capacity(edge.args.len());
+                    for (ai, arg) in edge.args.iter().enumerate() {
+                        match *arg {
+                            MachineValue::Reg(r) => {
+                                if let Some((v, _)) = reg_map.get(r.0 as usize).copied().flatten() {
+                                    edge_vregs.push(v);
+                                } else {
+                                    return None;
+                                }
+                            }
+                            MachineValue::Imm64(imm) => {
+                                let target_kind = block_param_vregs[edge.target.as_usize()]
+                                    .get(ai)
+                                    .map(|(_, _, k)| *k)
+                                    .unwrap_or(RegValKind::Int);
+                                let v = adapter.fresh(target_kind);
+                                adapter.inst_operands.push(vec![Operand::reg_def(v)]);
+                                adapter.inst_clobbers.push(PRegSet::empty());
+                                adapter.is_ret.push(false);
+                                adapter.is_branch.push(false);
+                                inst_origins.push(InstOrigin::ImmEdgeArg {
+                                    edge_idx,
+                                    arg_idx: ai,
+                                    imm,
+                                    kind: target_kind,
+                                });
+                                edge_vregs.push(v);
+                            }
+                            MachineValue::ReservedReg(_) => return None,
+                        }
+                    }
+                    adapter.branch_params.insert((bi, edge_idx), edge_vregs);
+                }
+                if let MachineValue::Reg(r) = *index {
+                    if is_dyn(r, in_cfg) {
+                        if let Some((v, _)) = reg_map.get(r.0 as usize).copied().flatten() {
+                            term_ops.push(Operand::reg_use(v));
+                        } else {
+                            return None;
+                        }
+                    }
+                }
+                adapter.inst_operands.push(term_ops);
+                adapter.inst_clobbers.push(PRegSet::empty());
+                adapter.is_ret.push(false);
+                adapter.is_branch.push(true);
+                inst_origins.push(InstOrigin::Term);
+            }
             MachineTerminator::ReturnScalar { value } => {
-                visit_return_value_dynamic_uses(value, config, |r| {
+                visit_return_value_dynamic_uses(value, in_cfg, |r| {
                     if let Some((v, _)) = reg_map.get(r.0 as usize).copied().flatten() {
                         term_ops.push(Operand::reg_use(v));
                     } else {
@@ -939,6 +1136,7 @@ fn try_allocate_whole_function(
 
     let mut new_blocks: Vec<Option<MachineBlock>> = vec![None; nblocks];
     let mut new_entry_params: Vec<MachineBlockParam> = Vec::new();
+    let mut entry_param_spills: Vec<Option<u32>> = vec![None; entry_param_vregs.len()];
 
     for (bi, &orig_bi) in rpo_to_orig.iter().enumerate() {
         let orig_block = &program.blocks[orig_bi];
@@ -994,28 +1192,34 @@ fn try_allocate_whole_function(
                     let allocs = out.inst_allocs(inst_id);
                     match inst_origins[inst_id.index()] {
                         InstOrigin::EntryDef => {
-                            for (pi, &(_, _, kind)) in entry_param_vregs.iter().enumerate() {
+                            for (pi, &(_, _, _kind)) in entry_param_vregs.iter().enumerate() {
                                 let alloc = allocs[pi];
-                                let p = alloc.as_reg()?;
-                                let mreg = preg_to_machine_reg(p, config);
-                                let orig_p = orig_block.params[pi];
-                                new_entry_params.push(MachineBlockParam {
-                                    reg: mreg,
-                                    ty: orig_p.ty,
-                                    owner: orig_p.owner,
-                                });
+                                if let Some(p) = alloc.as_reg() {
+                                    let mreg = preg_to_machine_reg(p, config);
+                                    let orig_p = orig_block.params[pi];
+                                    new_entry_params.push(MachineBlockParam {
+                                        reg: mreg,
+                                        ty: orig_p.ty,
+                                        owner: orig_p.owner,
+                                    });
+                                } else if let Some(slot) = alloc.as_stack() {
+                                    let off = spill_base + (slot.index() as u32) * 16;
+                                    entry_param_spills[pi] = Some(off);
+                                } else {
+                                    return None;
+                                }
                             }
                         }
                         InstOrigin::RealOp(op_idx) => {
                             let mut op = orig_block.ops[op_idx].clone();
                             let mut cursor = 0usize;
-                            rewrite_dynamic_uses(&mut op.kind, config, |r| {
+                            rewrite_dynamic_uses(&mut op.kind, in_cfg, |r| {
                                 if let Some(p) = allocs[cursor].as_reg() {
                                     *r = preg_to_machine_reg(p, config);
                                 }
                                 cursor += 1;
                             });
-                            rewrite_dynamic_defs(&mut op.kind, config, |r| {
+                            rewrite_dynamic_defs(&mut op.kind, in_cfg, |r| {
                                 if let Some(p) = allocs[cursor].as_reg() {
                                     *r = preg_to_machine_reg(p, config);
                                 }
@@ -1071,7 +1275,7 @@ fn try_allocate_whole_function(
                                     then_edge,
                                     else_edge,
                                 } => {
-                                    rewrite_branch_cond_dynamic_uses(cond, config, |r| {
+                                    rewrite_branch_cond_dynamic_uses(cond, in_cfg, |r| {
                                         if let Some(p) = allocs[cursor].as_reg() {
                                             *r = preg_to_machine_reg(p, config);
                                         }
@@ -1080,8 +1284,20 @@ fn try_allocate_whole_function(
                                     then_edge.args.clear();
                                     else_edge.args.clear();
                                 }
+                                MachineTerminator::JumpTable { index, entries, .. } => {
+                                    if let MachineValue::Reg(r) = index {
+                                        if is_dyn(*r, in_cfg) {
+                                            if let Some(p) = allocs[0].as_reg() {
+                                                *r = preg_to_machine_reg(p, config);
+                                            }
+                                        }
+                                    }
+                                    for edge in entries.iter_mut() {
+                                        edge.args.clear();
+                                    }
+                                }
                                 MachineTerminator::ReturnScalar { value } => {
-                                    rewrite_return_value_dynamic_uses(value, config, |r| {
+                                    rewrite_return_value_dynamic_uses(value, in_cfg, |r| {
                                         if let Some(p) = allocs[cursor].as_reg() {
                                             *r = preg_to_machine_reg(p, config);
                                         }
@@ -1158,6 +1374,7 @@ fn try_allocate_whole_function(
             num_call_sites: call_sites,
         },
         spill_frame_bytes,
+        entry_param_spills,
     })
 }
 
@@ -1281,6 +1498,7 @@ fn allocate_per_block_regions(
     RegallocOutcome {
         record,
         spill_frame_bytes: 0,
+        entry_param_spills: Vec::new(),
     }
 }
 

@@ -23,8 +23,12 @@ pub fn optimize_function_with_regalloc(
     config: BackendConfig,
     run_cfg: super::regalloc::RegallocRunConfig,
 ) -> super::regalloc::RegallocOutcome {
-    peephole::optimize(&mut function.program, config);
+    let pre_cfg = run_cfg.input_config.unwrap_or(config);
+    peephole::optimize(&mut function.program, pre_cfg);
     let outcome = super::regalloc::allocate_machine_program(&mut function.program, config, run_cfg);
+    // Note: do NOT run full peephole::optimize after regalloc2, because whole-function
+    // regalloc2 clears non-entry block.params and edge.args (materializing edge moves as
+    // explicit edits before branches), whereas whole-program peepholes rely on block.params.
     function.regalloc_record = outcome.record.clone();
     // Derive ABI metadata once from final MachineIR. Peepholes and regalloc2
     // may add or remove definitions, so a pre-optimization scan would be both

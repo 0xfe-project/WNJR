@@ -480,6 +480,7 @@ fn stage7_forced_spill_reload_with_tight_reg_budget_executes_on_x64_and_arm64() 
                             base_offset: spill_base,
                         },
                         is_native: true,
+                        input_config: None,
                     },
                 );
                 assert!(outcome.record.used_regalloc2);
@@ -498,6 +499,17 @@ fn stage7_forced_spill_reload_with_tight_reg_budget_executes_on_x64_and_arm64() 
                 );
                 lowered.functions[idx].total_frame_bytes =
                     spill_base.saturating_add(outcome.spill_frame_bytes);
+                if !outcome.entry_param_spills.is_empty() {
+                    for (dst, src) in lowered.functions[idx]
+                        .param_spill_offsets
+                        .iter_mut()
+                        .zip(outcome.entry_param_spills.iter())
+                    {
+                        if dst.is_none() && src.is_some() {
+                            *dst = *src;
+                        }
+                    }
+                }
                 lowered.functions[idx].regalloc_handled_call_clobbers = outcome.record.whole_function;
             }
 
