@@ -129,7 +129,8 @@ fn local_merge_diamond_produces_explicit_ssa_block_params() {
         .iter()
         .find(|b| matches!(b.terminator, SsaTerminator::ReturnScalar { .. }))
         .expect("merge block with ReturnScalar");
-    assert_eq!(merge.params.len(), 4);
+    // Only local 3 (returned by merge) is live-in at the merge block.
+    assert_eq!(merge.params.len(), 1);
     assert!(
         prog.primitive_pool.contains(&P::I32Add),
         "must lower Add to shared P::I32Add"
@@ -194,8 +195,9 @@ fn mid_block_jmpif_preserves_fallthrough_and_target_edges() {
         } = &b.terminator
         {
             assert_ne!(then_edge.target, else_edge.target);
-            assert_eq!(then_edge.bindings.len(), 2);
-            assert_eq!(else_edge.bindings.len(), 2);
+            // label 10 only uses local 1 (live-in = 1); fallthrough uses local 0 (first branch) or 0 locals (second branch).
+            assert_eq!(then_edge.bindings.len(), 1);
+            assert!(else_edge.bindings.len() <= 1);
         }
     }
 }

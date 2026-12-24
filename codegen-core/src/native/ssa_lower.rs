@@ -320,6 +320,8 @@ struct FunctionLowerer<'a> {
     /// SSA block targets and their block parameter value lists.
     block_targets: Vec<SsaTarget>,
     block_params: Vec<Vec<SsaValue>>,
+    /// Sorted list of local indices that are live-in to each block (parallel to `block_params`).
+    block_live_in_locals: Vec<Vec<usize>>,
     /// Map NJVM LabelId -> block index in `block_targets`.
     label_to_block: BTreeMap<u32, usize>,
     /// Current SSA values of all locals in the block being lowered.
@@ -358,6 +360,7 @@ impl<'a> FunctionLowerer<'a> {
             builder: SsaBuilder::new(),
             block_targets: Vec::new(),
             block_params: Vec::new(),
+            block_live_in_locals: Vec::new(),
             label_to_block: BTreeMap::new(),
             env: Vec::new(),
             next_call_slot: 0,
@@ -386,30 +389,32 @@ impl<'a> FunctionLowerer<'a> {
             .collect();
         let (entry_target, entry_params) = self.builder.create_block(&param_ssa_types);
 
-        // Create one SSA block per basic block range; every non-entry block
-        // receives all mutable locals as explicit SSA block parameters so that
-        // any merge point (diamond, loop header, BrTable target, mid-block JmpIf
-        // continuation) has well-typed, dominating SSA definitions without
-        // simulating Wasm stack or frame cells.
+        // Register all labels before computing precise backward liveness.
         for (idx, range) in ranges.iter().enumerate() {
-            if idx == 0 {
-                // Block 0 runs after entry initialization if there is a label on
-                // block 0 (a loop backedge to the very first op).
-                if range.label.is_some() {
-                    let (t, p) = self.builder.create_block(&self.local_ssa_types);
-                    self.block_targets.push(t);
-                    self.block_params.push(p);
-                } else {
-                    self.block_targets.push(entry_target);
-                    self.block_params.push(Vec::new());
-                }
-            } else {
-                let (t, p) = self.builder.create_block(&self.local_ssa_types);
-                self.block_targets.push(t);
-                self.block_params.push(p);
-            }
             if let Some(l) = range.label {
                 self.label_to_block.insert(l, idx);
+            }
+        }
+        let live_in_locals = self.compute_live_in_locals(&ranges);
+
+        // Create one SSA block per basic block range; each non-entry block receives
+        // ONLY the locals that are live-in at that block's entry as SSA block
+        // parameters, avoiding bloated block parameter lists that exhaust register
+        // budgets.
+        for (idx, range) in ranges.iter().enumerate() {
+            if idx == 0 && range.label.is_none() {
+                self.block_targets.push(entry_target);
+                self.block_params.push(Vec::new());
+                self.block_live_in_locals.push(Vec::new());
+            } else {
+                let param_types: Vec<SsaType> = live_in_locals[idx]
+                    .iter()
+                    .map(|&loc| self.local_ssa_types[loc])
+                    .collect();
+                let (t, p) = self.builder.create_block(&param_types);
+                self.block_targets.push(t);
+                self.block_params.push(p);
+                self.block_live_in_locals.push(live_in_locals[idx].clone());
             }
         }
 
@@ -448,7 +453,14 @@ impl<'a> FunctionLowerer<'a> {
                 self.builder
                     .switch_to(self.block_targets[idx])
                     .map_err(|_| bad("failed to switch block"))?;
-                self.env = self.block_params[idx].clone();
+                self.env.clear();
+                self.env.resize(self.local_ssa_types.len(), SsaValue::NONE);
+                for (&local_idx, &param_val) in self.block_live_in_locals[idx]
+                    .iter()
+                    .zip(self.block_params[idx].iter())
+                {
+                    self.env[local_idx] = param_val;
+                }
             }
 
             let mut terminated = false;
@@ -550,11 +562,304 @@ impl<'a> FunctionLowerer<'a> {
     }
 
     fn edge_to_block(&self, block_idx: usize) -> SsaEdge {
+        let live_locals = &self.block_live_in_locals[block_idx];
+        let mut args = Vec::with_capacity(live_locals.len());
+        for &loc in live_locals {
+            let v = self.env[loc];
+            debug_assert!(v.is_some(), "live-in local {} has no SSA definition on edge to block {}", loc, block_idx);
+            args.push(v);
+        }
         SsaBuilder::edge(
             self.block_targets[block_idx],
-            &self.env,
+            &args,
             &self.block_params[block_idx],
         )
+    }
+
+    /// Compute exact backward liveness (live_in) of NJVM locals for each basic block.
+    fn compute_live_in_locals(&self, ranges: &[BasicBlockRange]) -> Vec<Vec<usize>> {
+        let n_blocks = ranges.len();
+        let n_locals = self.local_ssa_types.len();
+        if n_blocks == 0 || n_locals == 0 {
+            return vec![Vec::new(); n_blocks];
+        }
+        let words = (n_locals + 63) / 64;
+        let mut use_bits = vec![vec![0u64; words]; n_blocks];
+        let mut def_bits = vec![vec![0u64; words]; n_blocks];
+        let mut succs: Vec<Vec<usize>> = vec![Vec::new(); n_blocks];
+
+        #[inline]
+        fn mark_use(use_b: &mut [u64], def_b: &[u64], loc: u32, n_locals: usize) {
+            let idx = loc as usize;
+            if idx < n_locals && (def_b[idx / 64] & (1u64 << (idx % 64))) == 0 {
+                use_b[idx / 64] |= 1u64 << (idx % 64);
+            }
+        }
+        #[inline]
+        fn mark_def(def_b: &mut [u64], loc: u32, n_locals: usize) {
+            let idx = loc as usize;
+            if idx < n_locals {
+                def_b[idx / 64] |= 1u64 << (idx % 64);
+            }
+        }
+
+        fn scan_expr(expr: &Expr, use_b: &mut [u64], def_b: &mut [u64], n_locals: usize) {
+            match expr {
+                Expr::LocalGet(i) => mark_use(use_b, def_b, *i, n_locals),
+                Expr::LocalTee { idx, val } => {
+                    scan_expr(val, use_b, def_b, n_locals);
+                    mark_def(def_b, *idx, n_locals);
+                }
+                Expr::Const { .. }
+                | Expr::GlobalGet(_)
+                | Expr::MemorySize
+                | Expr::LabelAddr(_)
+                | Expr::ExternGlobalAddr(_) => {}
+                Expr::Unary { val, .. }
+                | Expr::Convert { val, .. }
+                | Expr::Load { ptr: val, .. }
+                | Expr::MemoryGrow { delta: val }
+                | Expr::SimdUnary { val, .. }
+                | Expr::SimdSplat { val, .. }
+                | Expr::SimdExtractLane { vec: val, .. }
+                | Expr::SimdLoadExt { ptr: val, .. } => {
+                    scan_expr(val, use_b, def_b, n_locals);
+                }
+                Expr::Binary { lhs, rhs, .. }
+                | Expr::SimdBinary { lhs, rhs, .. }
+                | Expr::SimdShift { vec: lhs, shift: rhs, .. }
+                | Expr::SimdReplaceLane { vec: lhs, val: rhs, .. }
+                | Expr::SimdShuffle { lhs, rhs, .. }
+                | Expr::SimdLoadLane { ptr: lhs, vec: rhs, .. } => {
+                    scan_expr(lhs, use_b, def_b, n_locals);
+                    scan_expr(rhs, use_b, def_b, n_locals);
+                }
+                Expr::Select { cond, then_val, else_val } => {
+                    scan_expr(cond, use_b, def_b, n_locals);
+                    scan_expr(then_val, use_b, def_b, n_locals);
+                    scan_expr(else_val, use_b, def_b, n_locals);
+                }
+                Expr::SimdTernary { a, b, c, .. } => {
+                    scan_expr(a, use_b, def_b, n_locals);
+                    scan_expr(b, use_b, def_b, n_locals);
+                    scan_expr(c, use_b, def_b, n_locals);
+                }
+                Expr::Call { args, .. } | Expr::CallC { args, .. } => {
+                    for a in args {
+                        scan_expr(a, use_b, def_b, n_locals);
+                    }
+                }
+                Expr::CallIndirect { callee, args, .. } | Expr::CallCIndirect { callee, args, .. } => {
+                    scan_expr(callee, use_b, def_b, n_locals);
+                    for a in args {
+                        scan_expr(a, use_b, def_b, n_locals);
+                    }
+                }
+            }
+        }
+
+        for (bi, range) in ranges.iter().enumerate() {
+            let ub = &mut use_bits[bi];
+            let db = &mut def_bits[bi];
+            let mut terminated = false;
+            for op in &self.body[range.start..range.end] {
+                match op {
+                    Op::Label { .. }
+                    | Op::Nop
+                    | Op::Const { .. }
+                    | Op::MemorySize
+                    | Op::DataDrop { .. } => {}
+                    Op::Drop { val }
+                    | Op::GlobalSet { val, .. }
+                    | Op::MemoryGrow { delta: val }
+                    | Op::Yield { val } => {
+                        scan_expr(val, ub, db, n_locals);
+                    }
+                    Op::LocalSet { idx, val } => {
+                        scan_expr(val, ub, db, n_locals);
+                        mark_def(db, *idx, n_locals);
+                    }
+                    Op::Store { ptr, val, .. } | Op::SimdStoreLane { ptr, vec: val, .. } => {
+                        scan_expr(ptr, ub, db, n_locals);
+                        scan_expr(val, ub, db, n_locals);
+                    }
+                    Op::Call { args, .. } | Op::Throw { args, .. } => {
+                        for a in args {
+                            scan_expr(a, ub, db, n_locals);
+                        }
+                    }
+                    Op::CallIndirect { callee, args, .. } => {
+                        scan_expr(callee, ub, db, n_locals);
+                        for a in args {
+                            scan_expr(a, ub, db, n_locals);
+                        }
+                    }
+                    Op::CallC { args, sret_dst, ret_local, .. } => {
+                        for a in args {
+                            scan_expr(a, ub, db, n_locals);
+                        }
+                        if let Some(s) = sret_dst {
+                            scan_expr(s, ub, db, n_locals);
+                        }
+                        if let Some(idx) = ret_local {
+                            mark_def(db, *idx, n_locals);
+                        }
+                    }
+                    Op::CallCIndirect { callee, args, sret_dst, ret_local, .. } => {
+                        scan_expr(callee, ub, db, n_locals);
+                        for a in args {
+                            scan_expr(a, ub, db, n_locals);
+                        }
+                        if let Some(s) = sret_dst {
+                            scan_expr(s, ub, db, n_locals);
+                        }
+                        if let Some(idx) = ret_local {
+                            mark_def(db, *idx, n_locals);
+                        }
+                    }
+                    Op::MemoryCopy { dest, src, len }
+                    | Op::MemoryFill { dest, val: src, len }
+                    | Op::MemoryInit { dest, src, len, .. } => {
+                        scan_expr(dest, ub, db, n_locals);
+                        scan_expr(src, ub, db, n_locals);
+                        scan_expr(len, ub, db, n_locals);
+                    }
+                    Op::Atomic { ptr, val, replacement, dest, .. } => {
+                        if let Some(e) = ptr {
+                            scan_expr(e, ub, db, n_locals);
+                        }
+                        if let Some(e) = val {
+                            scan_expr(e, ub, db, n_locals);
+                        }
+                        if let Some(e) = replacement {
+                            scan_expr(e, ub, db, n_locals);
+                        }
+                        if let Some(idx) = dest {
+                            mark_def(db, *idx, n_locals);
+                        }
+                    }
+                    Op::Syscall { nr, args, dest } => {
+                        scan_expr(nr, ub, db, n_locals);
+                        for a in args {
+                            scan_expr(a, ub, db, n_locals);
+                        }
+                        if let Some(idx) = dest {
+                            mark_def(db, *idx, n_locals);
+                        }
+                    }
+                    Op::Setjmp { buf, dest } => {
+                        scan_expr(buf, ub, db, n_locals);
+                        mark_def(db, *dest, n_locals);
+                    }
+                    Op::Longjmp { buf, val } => {
+                        scan_expr(buf, ub, db, n_locals);
+                        scan_expr(val, ub, db, n_locals);
+                    }
+                    Op::Jmp { target } => {
+                        if let Some(&t) = self.label_to_block.get(target) {
+                            succs[bi].push(t);
+                        }
+                        terminated = true;
+                        break;
+                    }
+                    Op::JmpIf { cond, target } => {
+                        scan_expr(cond, ub, db, n_locals);
+                        if let Some(&t) = self.label_to_block.get(target) {
+                            succs[bi].push(t);
+                        }
+                        if bi + 1 < n_blocks {
+                            succs[bi].push(bi + 1);
+                        }
+                        terminated = true;
+                        break;
+                    }
+                    Op::BrTable { index, targets, default } => {
+                        scan_expr(index, ub, db, n_locals);
+                        for t_lbl in targets {
+                            if let Some(&t) = self.label_to_block.get(t_lbl) {
+                                succs[bi].push(t);
+                            }
+                        }
+                        if let Some(&t) = self.label_to_block.get(default) {
+                            succs[bi].push(t);
+                        }
+                        terminated = true;
+                        break;
+                    }
+                    Op::Return { vals } => {
+                        for v in vals {
+                            scan_expr(v, ub, db, n_locals);
+                        }
+                        terminated = true;
+                        break;
+                    }
+                    Op::Unreachable => {
+                        terminated = true;
+                        break;
+                    }
+                    Op::GotoIndirect { target } => {
+                        scan_expr(target, ub, db, n_locals);
+                        for t in 0..n_blocks {
+                            succs[bi].push(t);
+                        }
+                        terminated = true;
+                        break;
+                    }
+                    Op::Block { .. }
+                    | Op::Loop { .. }
+                    | Op::If { .. }
+                    | Op::Switch { .. }
+                    | Op::TypeSwitch { .. }
+                    | Op::TryTable { .. }
+                    | Op::Await { .. } => {
+                        for w in ub.iter_mut() {
+                            *w = u64::MAX;
+                        }
+                    }
+                }
+            }
+            if !terminated && bi + 1 < n_blocks {
+                succs[bi].push(bi + 1);
+            }
+        }
+
+        // Iterative backward dataflow: live_in[b] = use[b] | (live_out[b] & !def[b]).
+        let mut live_in = vec![vec![0u64; words]; n_blocks];
+        let mut live_out = vec![vec![0u64; words]; n_blocks];
+        loop {
+            let mut changed = false;
+            for bi in (0..n_blocks).rev() {
+                live_out[bi].fill(0);
+                for &s in &succs[bi] {
+                    for w in 0..words {
+                        live_out[bi][w] |= live_in[s][w];
+                    }
+                }
+                for w in 0..words {
+                    let new_in = use_bits[bi][w] | (live_out[bi][w] & !def_bits[bi][w]);
+                    if new_in != live_in[bi][w] {
+                        live_in[bi][w] = new_in;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+
+        // Convert bitsets to sorted Vec<usize> of live-in local indices.
+        let mut result = Vec::with_capacity(n_blocks);
+        for bi in 0..n_blocks {
+            let mut locals = Vec::new();
+            for loc in 0..n_locals {
+                if (live_in[bi][loc / 64] & (1u64 << (loc % 64))) != 0 {
+                    locals.push(loc);
+                }
+            }
+            result.push(locals);
+        }
+        result
     }
 
     fn edge_to_label(&self, label: u32) -> Result<SsaEdge> {

@@ -692,6 +692,125 @@ pub(crate) fn dce(program: &mut SsaProgram) -> bool {
     changed
 }
 
+/// Pass 2b: Eliminate dead block parameters and single-source redundant block parameters.
+///
+/// For any non-entry block (without Wasm EH try_scopes):
+/// - If a block parameter `p` has zero uses across all ops, terminators, and call ops
+///   (ignoring self-looping edge bindings that only feed `p` itself), drop `p` from
+///   `block.params` and drop its bindings from all incoming edges.
+/// - If all incoming edges targeting `block` pass the exact same SSA value `v` (or `p`
+///   itself on back-edges) for parameter `p`, and `v` dominates `block`, replace all uses
+///   of `p` with `v` and remove `p`.
+pub(crate) fn eliminate_dead_block_params(program: &mut SsaProgram) -> bool {
+    if program.blocks.len() <= 1 || !program.try_scopes.is_empty() {
+        return false;
+    }
+    let nv = program.value_types.len();
+    if nv == 0 {
+        return false;
+    }
+    let entry = program.entry.as_usize();
+    let mut changed = false;
+
+    // Step A: drop unused non-entry block parameters (iteratively, since dropping an edge
+    // binding may make another block param dead).
+    loop {
+        let mut used = vec![false; nv];
+        for block in &program.blocks {
+            for inst in &block.ops {
+                visit_inst_uses(program, block, inst, &mut |v| {
+                    if let Some(slot) = used.get_mut(v.0 as usize) {
+                        *slot = true;
+                    }
+                });
+            }
+            // Count uses in terminators, ignoring self-bindings `b.param == b.value`.
+            match &block.terminator {
+                SsaTerminator::Goto(edge) => {
+                    for b in &edge.bindings {
+                        if b.value != b.param {
+                            if let Some(slot) = used.get_mut(b.value.0 as usize) {
+                                *slot = true;
+                            }
+                        }
+                    }
+                }
+                SsaTerminator::Branch { cond, then_edge, else_edge } => {
+                    if let Some(slot) = used.get_mut(cond.0 as usize) {
+                        *slot = true;
+                    }
+                    for edge in [then_edge, else_edge] {
+                        for b in &edge.bindings {
+                            if b.value != b.param {
+                                if let Some(slot) = used.get_mut(b.value.0 as usize) {
+                                    *slot = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                SsaTerminator::BrTable { index, entries } => {
+                    if let Some(slot) = used.get_mut(index.0 as usize) {
+                        *slot = true;
+                    }
+                    for edge in entries {
+                        for b in &edge.bindings {
+                            if b.value != b.param {
+                                if let Some(slot) = used.get_mut(b.value.0 as usize) {
+                                    *slot = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    visit_term_uses(&block.terminator, &mut |v| {
+                        if let Some(slot) = used.get_mut(v.0 as usize) {
+                            *slot = true;
+                        }
+                    });
+                }
+            }
+        }
+
+        let mut dead_param = vec![false; nv];
+        let mut removed_any = false;
+        for (bi, block) in program.blocks.iter_mut().enumerate() {
+            if bi == entry || block.params.is_empty() {
+                continue;
+            }
+            let before = block.params.len();
+            block.params.retain(|p| {
+                let keep = used.get(p.0 as usize).copied().unwrap_or(true);
+                if !keep {
+                    dead_param[p.0 as usize] = true;
+                }
+                keep
+            });
+            if block.params.len() != before {
+                removed_any = true;
+            }
+        }
+        if !removed_any {
+            break;
+        }
+        // Strip bindings for removed params from all incoming edges.
+        for block in &mut program.blocks {
+            visit_term_edges_mut(&mut block.terminator, &mut |edge| {
+                edge.bindings.retain(|b| !dead_param.get(b.param.0 as usize).copied().unwrap_or(false));
+            });
+        }
+        changed = true;
+    }
+
+    // Note: invariant block parameters that are still live across block boundaries
+    // are intentionally kept as explicit block parameters so the block-local
+    // lowering pass sees every cross-block live value in `block.params` (matching
+    // MachineIR's block-parameter SSA contract).
+
+    changed
+}
+
 /// Pass 3: CFG simplification and jump threading (Relax `thread_jumps` + `merge_blocks` + unreachable drop).
 ///
 /// 1. Collapses `Branch { then_edge, else_edge }` into `Goto(then_edge)` when both

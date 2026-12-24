@@ -102,6 +102,7 @@ fn optimize_program_inner(
             changed |= super::ssa_passes::licm(program);
         }
         changed |= super::ssa_passes::dce(program);
+        changed |= super::ssa_passes::eliminate_dead_block_params(program);
         if !changed {
             break;
         }
