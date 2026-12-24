@@ -1,22 +1,9 @@
 [workspace]
 members = [
-    "codegen-core",
-    "aot-core",
-    "jit-core",
     "wnjr-core",
-    "njvm-ir",
-    "njvm",
-    "njvm-link",
-    "njvm-io",
-    "wcc-aot",
-    "njvm-cli",
-    "njvm-e2e",
+    "wnjr-wasi",
     "wnjr-cli",
     "wnjr-tests",
-    "wnjr-wasi",
-    "tools/tracked-alloc",
-    "tools/memprof-report",
-    "tools/foldsim",
 ]
 resolver = "2"
 

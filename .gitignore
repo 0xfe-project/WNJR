@@ -1,28 +1,8 @@
 target
-# what njvm-cc/test/bootstrap.sh builds
-.bootstrap/
-.wcc-cache/
 /tmp
 __pycache__/
 *.py[cod]
-# design build records (per-run audit trails) are archived but not tracked;
-# the design tree itself IS the committed deliverable
-design/_bak-*/
 .eta/
 .DS_Store
-PURPLE.md
-BLUE.md
-NJVM.md
-GC.md
 vendor/
 *.o.tmp
-njvm-cc/wcc-asan*
-njvm-cc/wcc
-
-# benchmarks build into a scratch directory next to their sources
-njvm-cc/bench/.work/
-njvm-cc/bench/.levels/
-njvm-cc/bench/.site/
-
-/njvm-cc/wcc-aot
-/njvm-cc/libaot_rt.a

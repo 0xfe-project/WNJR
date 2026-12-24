@@ -29,6 +29,7 @@ dependencies = [
 [[package]]
 name = "aot-core"
 version = "0.9.3"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#63bdb245aaccde0680e07921d4eba491071bdab2"
 dependencies = [
  "codegen-core",
 ]
@@ -43,12 +44,6 @@ dependencies = [
  "libc",
  "winapi",
 ]
-
-[[package]]
-name = "autocfg"
-version = "1.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "bincode"
@@ -113,6 +108,7 @@ dependencies = [
 [[package]]
 name = "codegen-core"
 version = "0.9.3"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#63bdb245aaccde0680e07921d4eba491071bdab2"
 dependencies = [
  "njvm-ir",
  "njvm-tracked-alloc",
@@ -256,6 +252,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jit-core"
 version = "0.9.3"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#63bdb245aaccde0680e07921d4eba491071bdab2"
 dependencies = [
  "bincode",
  "codegen-core",
@@ -304,96 +301,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
-name = "njvm"
-version = "0.9.3"
-dependencies = [
- "aot-core",
- "codegen-core",
- "jit-core",
- "njvm-io",
- "njvm-ir",
- "njvm-tracked-alloc",
-]
-
-[[package]]
-name = "njvm-cli"
-version = "0.1.0"
-dependencies = [
- "njvm-e2e",
- "njvm-io",
- "njvm-link",
- "wnjr-core",
- "wnjr-wasi",
-]
-
-[[package]]
-name = "njvm-e2e"
-version = "0.1.0"
-dependencies = [
- "njvm-link",
- "serde_json",
- "wnjr-core",
- "wnjr-wasi",
-]
-
-[[package]]
-name = "njvm-foldsim"
-version = "0.1.0"
-dependencies = [
- "wasmparser 0.246.2",
- "wat",
-]
-
-[[package]]
-name = "njvm-io"
-version = "0.9.3"
-dependencies = [
- "njvm-ir",
- "njvm-link",
- "rmp-serde",
- "serde",
-]
-
-[[package]]
 name = "njvm-ir"
 version = "0.9.3"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#63bdb245aaccde0680e07921d4eba491071bdab2"
 dependencies = [
  "njvm-tracked-alloc",
  "serde",
-]
-
-[[package]]
-name = "njvm-link"
-version = "0.9.3"
-dependencies = [
- "njvm-ir",
- "njvm-tracked-alloc",
- "serde",
- "wasm-encoder 0.246.2",
- "wasmparser 0.246.2",
- "wat",
- "wnjr-core",
-]
-
-[[package]]
-name = "njvm-memprof-report"
-version = "0.1.0"
-dependencies = [
- "njvm-tracked-alloc",
 ]
 
 [[package]]
 name = "njvm-tracked-alloc"
 version = "0.9.3"
-
-[[package]]
-name = "num-traits"
-version = "0.2.19"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
-dependencies = [
- "autocfg",
-]
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#63bdb245aaccde0680e07921d4eba491071bdab2"
 
 [[package]]
 name = "parking_lot"
@@ -511,25 +430,6 @@ name = "regex-syntax"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
-
-[[package]]
-name = "rmp"
-version = "0.8.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ba8be72d372b2c9b35542551678538b562e7cf86c3315773cae48dfbfe7790c"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
-name = "rmp-serde"
-version = "1.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72f81bee8c8ef9b577d1681a70ebbc962c232461e397b22c208c43c04b67a155"
-dependencies = [
- "rmp",
- "serde",
-]
 
 [[package]]
 name = "rustc-hash"
@@ -798,17 +698,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbc9c5aca783b3f1838be89f3f9937c528b90ec5faa6fb62d809726c16a7d8f7"
 dependencies = [
  "wast 263.0.0",
-]
-
-[[package]]
-name = "wcc-aot"
-version = "0.9.3"
-dependencies = [
- "aot-core",
- "codegen-core",
- "njvm",
- "njvm-io",
- "njvm-ir",
 ]
 
 [[package]]

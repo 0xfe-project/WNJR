@@ -11,15 +11,15 @@ keywords = ["wasm", "webassembly", "jit", "no_std"]
 categories = ["wasm", "no-std"]
 
 [dependencies]
-codegen-core = { version = "0.9.3", path = "../codegen-core" }
-jit-core = { version = "0.9.3", path = "../jit-core" }
-tracked_alloc = { package = "njvm-tracked-alloc", version = "0.9.0", path = "../tools/tracked-alloc" }
+codegen-core = { git = "https://github.com/0xfe-project/NJVM.git", branch = "master" }
+jit-core = { git = "https://github.com/0xfe-project/NJVM.git", branch = "master" }
+tracked_alloc = { package = "njvm-tracked-alloc", git = "https://github.com/0xfe-project/NJVM.git", branch = "master" }
 parking_lot = "0.12"
 
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc", "rc"] }
 
 [dev-dependencies]
-aot-core = { path = "../aot-core" }
+aot-core = { git = "https://github.com/0xfe-project/NJVM.git", branch = "master" }
 wat = "1.246.2"
 wasmparser = "0.246.2"
 wnjr-wasi = { path = "../wnjr-wasi" }
