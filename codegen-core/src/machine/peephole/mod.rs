@@ -83,6 +83,7 @@ impl BlockFeatures {
             MachineInstKind::Load { .. } => self.load_count += 1,
             MachineInstKind::Store { .. } => self.store_count += 1,
             MachineInstKind::Move { .. } => self.has_move = true,
+            MachineInstKind::NativeFrameAddr { .. } => self.has_address_add = true,
             MachineInstKind::IntBinary { op, .. } => {
                 self.has_bitwise |= matches!(
                     op,

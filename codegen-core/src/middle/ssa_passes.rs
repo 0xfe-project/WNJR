@@ -625,6 +625,159 @@ pub(crate) fn copy_propagation(program: &mut SsaProgram) -> bool {
 ///
 /// Drops any primitive op whose `Effect::can_eliminate(AliasClass::Unknown)` is
 /// true and whose result value has zero uses anywhere in the program.
+/// Invert an integer comparison primitive (for folding `eq(cmp(a, b), 0)` / `eqz(cmp(a, b))`).
+fn invert_int_compare(kind: &PrimitiveOpKind) -> Option<PrimitiveOpKind> {
+    use PrimitiveOpKind as P;
+    Some(match kind {
+        P::I32Eq => P::I32Ne,
+        P::I32Ne => P::I32Eq,
+        P::I32LtS => P::I32GeS,
+        P::I32GeS => P::I32LtS,
+        P::I32LtU => P::I32GeU,
+        P::I32GeU => P::I32LtU,
+        P::I32GtS => P::I32LeS,
+        P::I32LeS => P::I32GtS,
+        P::I32GtU => P::I32LeU,
+        P::I32LeU => P::I32GtU,
+        P::I64Eq => P::I64Ne,
+        P::I64Ne => P::I64Eq,
+        P::I64LtS => P::I64GeS,
+        P::I64GeS => P::I64LtS,
+        P::I64LtU => P::I64GeU,
+        P::I64GeU => P::I64LtU,
+        P::I64GtS => P::I64LeS,
+        P::I64LeS => P::I64GtS,
+        P::I64GtU => P::I64LeU,
+        P::I64LeU => P::I64GtU,
+        _ => return None,
+    })
+}
+
+/// Pass 1b: Fold boolean compare inversions and redundant zero-checks.
+///
+/// - `I32Eqz(cmp(a, b))` or `I32Eq(cmp(a, b), 0)` or `I32Eq(0, cmp(a, b))` -> `inv_cmp(a, b)`
+/// - `I32Ne(cmp(a, b), 0)` or `I32Ne(0, cmp(a, b))` -> `cmp(a, b)` (forwarded via alias)
+///
+/// This eliminates double-compare sequences (`cmp; setl; cmp $0; je`) emitted by C frontends
+/// so MachineIR's `fuse_compare_branch` emits a single `cmp + jcc`.
+pub(crate) fn fold_compare_inversions(program: &mut SsaProgram) -> bool {
+    let nv = program.value_types.len();
+    if nv == 0 {
+        return false;
+    }
+    let mut known_const: Vec<Option<u64>> = vec![None; nv];
+    // Map value -> (defining block, primitive kind, args) for integer comparisons.
+    let mut cmp_def: Vec<Option<(usize, PrimitiveOpKind, [SsaOperand; 2])>> = vec![None; nv];
+
+    for (bi, block) in program.blocks.iter().enumerate() {
+        for inst in &block.ops {
+            if inst.result.is_none() {
+                continue;
+            }
+            let Some(pool_idx) = inst.op.as_primitive_idx() else {
+                continue;
+            };
+            let Some(kind) = program.primitive_pool.get(pool_idx as usize) else {
+                continue;
+            };
+            if let Some(bits) = const_bits_of_kind(kind) {
+                if let Some(slot) = known_const.get_mut(inst.result.0 as usize) {
+                    *slot = Some(bits);
+                }
+            } else if invert_int_compare(kind).is_some() {
+                if let Some(slot) = cmp_def.get_mut(inst.result.0 as usize) {
+                    *slot = Some((bi, kind.clone(), inst.args));
+                }
+            }
+        }
+    }
+
+    let mut aliases: Vec<Option<SsaValue>> = vec![None; nv];
+    let mut changed = false;
+
+    for bi in 0..program.blocks.len() {
+        let mut remove = vec![false; program.blocks[bi].ops.len()];
+        let ops_len = program.blocks[bi].ops.len();
+        for ii in 0..ops_len {
+            let inst = program.blocks[bi].ops[ii];
+            if inst.result.is_none() {
+                continue;
+            }
+            let Some(pool_idx) = inst.op.as_primitive_idx() else {
+                continue;
+            };
+            let Some(kind) = program.primitive_pool.get(pool_idx as usize).cloned() else {
+                continue;
+            };
+            use PrimitiveOpKind as P;
+            let (is_invert, cmp_val) = match kind {
+                P::I32Eqz => (true, inst.args[0].as_value()),
+                P::I32Eq => {
+                    let c0 = const_val_of_operand(&program.const_pool, &known_const, inst.args[0]);
+                    let c1 = const_val_of_operand(&program.const_pool, &known_const, inst.args[1]);
+                    if c1.is_some_and(|c| c as u32 == 0) {
+                        (true, inst.args[0].as_value())
+                    } else if c0.is_some_and(|c| c as u32 == 0) {
+                        (true, inst.args[1].as_value())
+                    } else {
+                        continue;
+                    }
+                }
+                P::I32Ne => {
+                    let c0 = const_val_of_operand(&program.const_pool, &known_const, inst.args[0]);
+                    let c1 = const_val_of_operand(&program.const_pool, &known_const, inst.args[1]);
+                    if c1.is_some_and(|c| c as u32 == 0) {
+                        (false, inst.args[0].as_value())
+                    } else if c0.is_some_and(|c| c as u32 == 0) {
+                        (false, inst.args[1].as_value())
+                    } else {
+                        continue;
+                    }
+                }
+                _ => continue,
+            };
+
+            let Some(cv) = cmp_val else {
+                continue;
+            };
+            let Some((def_bi, cmp_kind, cmp_args)) = cmp_def.get(cv.0 as usize).cloned().flatten() else {
+                continue;
+            };
+            // Keep within the same block so operands are guaranteed live at the rewrite point.
+            if def_bi != bi {
+                continue;
+            }
+
+            if !is_invert {
+                // I32Ne(cmp, 0) == cmp (both produce 0/1 i32).
+                aliases[inst.result.0 as usize] = Some(cv);
+                remove[ii] = true;
+                changed = true;
+            } else if let Some(inv_kind) = invert_int_compare(&cmp_kind) {
+                if let Ok(new_pool_idx) = program.intern_primitive(inv_kind) {
+                    let target_inst = &mut program.blocks[bi].ops[ii];
+                    target_inst.op = SsaOp::primitive(new_pool_idx);
+                    target_inst.args = cmp_args;
+                    changed = true;
+                }
+            }
+        }
+        if remove.iter().any(|&r| r) {
+            let mut idx = 0;
+            program.blocks[bi].ops.retain(|_| {
+                let keep = !remove[idx];
+                idx += 1;
+                keep
+            });
+        }
+    }
+
+    if changed {
+        apply_value_aliases(program, &aliases);
+    }
+    changed
+}
+
 pub(crate) fn dce(program: &mut SsaProgram) -> bool {
     let nv = program.value_types.len();
     if nv == 0 {

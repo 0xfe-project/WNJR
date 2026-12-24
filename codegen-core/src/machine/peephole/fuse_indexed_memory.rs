@@ -32,6 +32,7 @@
 use crate::machine::machine_ir::{
     MachineAddr, MachineBlock, MachineConvertOp, MachineIndexExtend, MachineInst, MachineInstKind,
     MachineIntBinaryOp, MachineIntWidth, MachineStorageType, MachineTerminator, MachineValue,
+    MACHINE_FP_REG,
 };
 
 use super::helpers::reg_live_after;
@@ -63,6 +64,22 @@ pub(super) fn fuse_indexed_memory(block: &mut MachineBlock) {
             continue;
         }
 
+        // --- Pattern D: NativeFrameAddr + load/store -> [fp + off] ---
+        if let Some(consumed) = try_fuse_native_frame_addr(&block.ops[read..len], term) {
+            block.ops[write] = consumed.fused;
+            read += consumed.skip;
+            write += 1;
+            continue;
+        }
+
+        // --- Pattern E: i64.Add(base, imm) + load/store -> [base + imm + off] ---
+        if let Some(consumed) = try_fuse_add_imm_addr(&block.ops[read..len], term) {
+            block.ops[write] = consumed.fused;
+            read += consumed.skip;
+            write += 1;
+            continue;
+        }
+
         // --- Pattern B: base_add + load/store ---
         if let Some(consumed) = try_fuse_indexed(&block.ops[read..len], term) {
             block.ops[write] = consumed.fused;
@@ -84,6 +101,159 @@ pub(super) fn fuse_indexed_memory(block: &mut MachineBlock) {
 struct FusedResult {
     fused: MachineInst,
     skip: usize,
+}
+
+/// Pattern D: `NativeFrameAddr { dst, offset: off0 } + Load/Store [dst + off1]`
+/// -> `Load/Store [MACHINE_FP_REG + off0 + off1]` when `dst` is dead after.
+fn try_fuse_native_frame_addr(ops: &[MachineInst], term: &MachineTerminator) -> Option<FusedResult> {
+    let (ptr_dst, off0) = match ops.get(0)?.kind {
+        MachineInstKind::NativeFrameAddr { dst, offset } => (dst, offset),
+        _ => return None,
+    };
+    let later = if ops.len() > 2 { &ops[2..] } else { &[] };
+    match ops.get(1)?.kind {
+        MachineInstKind::Load {
+            owner,
+            ty,
+            dst,
+            addr,
+            width,
+            extension,
+        } if addr.base == ptr_dst => {
+            let total = i64::from(off0) + i64::from(addr.offset);
+            let total_i32 = i32::try_from(total).ok()?;
+            if dst != ptr_dst && reg_live_after(later, term, ptr_dst) {
+                return None;
+            }
+            Some(FusedResult {
+                fused: MachineInst {
+                    kind: MachineInstKind::Load {
+                        owner,
+                        ty,
+                        dst,
+                        addr: MachineAddr {
+                            base: MACHINE_FP_REG,
+                            offset: total_i32,
+                        },
+                        width,
+                        extension,
+                    },
+                },
+                skip: 2,
+            })
+        }
+        MachineInstKind::Store {
+            ty,
+            addr,
+            width,
+            src,
+        } if addr.base == ptr_dst && !matches!(src, MachineValue::Reg(r) if r == ptr_dst) => {
+            let total = i64::from(off0) + i64::from(addr.offset);
+            let total_i32 = i32::try_from(total).ok()?;
+            if reg_live_after(later, term, ptr_dst) {
+                return None;
+            }
+            Some(FusedResult {
+                fused: MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty,
+                        addr: MachineAddr {
+                            base: MACHINE_FP_REG,
+                            offset: total_i32,
+                        },
+                        width,
+                        src,
+                    },
+                },
+                skip: 2,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Pattern E: `i64.Add { dst, lhs: Reg(base), rhs: Imm64(imm) } + Load/Store [dst + off]`
+/// -> `Load/Store [base + imm + off]` when `dst` is dead after and offset fits i32.
+fn try_fuse_add_imm_addr(ops: &[MachineInst], term: &MachineTerminator) -> Option<FusedResult> {
+    let (ptr_dst, base, imm) = match ops.get(0)?.kind {
+        MachineInstKind::IntBinary {
+            width: MachineIntWidth::I64,
+            op: MachineIntBinaryOp::Add,
+            dst,
+            lhs: MachineValue::Reg(base),
+            rhs: MachineValue::Imm64(imm),
+            ..
+        } => (dst, base, imm as i64),
+        MachineInstKind::IntBinary {
+            width: MachineIntWidth::I64,
+            op: MachineIntBinaryOp::Add,
+            dst,
+            lhs: MachineValue::Imm64(imm),
+            rhs: MachineValue::Reg(base),
+            ..
+        } => (dst, base, imm as i64),
+        _ => return None,
+    };
+    let later = if ops.len() > 2 { &ops[2..] } else { &[] };
+    match ops.get(1)?.kind {
+        MachineInstKind::Load {
+            owner,
+            ty,
+            dst,
+            addr,
+            width,
+            extension,
+        } if addr.base == ptr_dst => {
+            let total = imm.checked_add(i64::from(addr.offset))?;
+            let total_i32 = i32::try_from(total).ok()?;
+            if dst != ptr_dst && reg_live_after(later, term, ptr_dst) {
+                return None;
+            }
+            Some(FusedResult {
+                fused: MachineInst {
+                    kind: MachineInstKind::Load {
+                        owner,
+                        ty,
+                        dst,
+                        addr: MachineAddr {
+                            base,
+                            offset: total_i32,
+                        },
+                        width,
+                        extension,
+                    },
+                },
+                skip: 2,
+            })
+        }
+        MachineInstKind::Store {
+            ty,
+            addr,
+            width,
+            src,
+        } if addr.base == ptr_dst && !matches!(src, MachineValue::Reg(r) if r == ptr_dst) => {
+            let total = imm.checked_add(i64::from(addr.offset))?;
+            let total_i32 = i32::try_from(total).ok()?;
+            if reg_live_after(later, term, ptr_dst) {
+                return None;
+            }
+            Some(FusedResult {
+                fused: MachineInst {
+                    kind: MachineInstKind::Store {
+                        ty,
+                        addr: MachineAddr {
+                            base,
+                            offset: total_i32,
+                        },
+                        width,
+                        src,
+                    },
+                },
+                skip: 2,
+            })
+        }
+        _ => None,
+    }
 }
 
 /// Try to fuse `const_move + cvt.I64ExtendI32U + [offset_add] + base_add +

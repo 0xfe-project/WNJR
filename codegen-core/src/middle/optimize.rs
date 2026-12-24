@@ -75,6 +75,7 @@ fn optimize_program_inner(
         let mut changed = false;
         if schedule.supports(crate::Pass::CopyPropagation) {
             changed |= super::ssa_passes::copy_propagation(program);
+            changed |= super::ssa_passes::fold_compare_inversions(program);
         }
         if schedule.supports(crate::Pass::LocalCse) {
             for block_idx in 0..program.blocks.len() {
