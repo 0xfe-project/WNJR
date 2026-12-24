@@ -26,16 +26,84 @@ use crate::{
 };
 
 pub(crate) fn optimize_program(program: &mut SsaProgram, level: crate::OptimizationLevel) {
+    optimize_program_inner(program, level, None);
+}
+
+pub(crate) fn optimize_wasm_program(
+    wasm: &mut crate::middle::wasm_adapter::WasmSsaProgram,
+    level: crate::OptimizationLevel,
+) {
+    let mut cached_cells = core::mem::take(&mut wasm.stack.block_entry_cached_cells);
+    let mut on_compact = |reachable: &[bool]| {
+        if cached_cells.len() == reachable.len() {
+            let mut idx = 0;
+            cached_cells.retain(|_| {
+                let keep = reachable[idx];
+                idx += 1;
+                keep
+            });
+        }
+    };
+    optimize_program_inner(&mut wasm.program, level, Some(&mut on_compact));
+    wasm.stack.block_entry_cached_cells = cached_cells;
+}
+
+fn optimize_program_inner(
+    program: &mut SsaProgram,
+    level: crate::OptimizationLevel,
+    mut on_compact: Option<&mut dyn FnMut(&[bool])>,
+) {
+    let schedule = level.pass_schedule();
+    // Always preserve O0 baseline constant absorption (no branch folding, no CSE/CFG/LICM).
     let externally_used = cross_block_uses(program);
     for block_idx in 0..program.blocks.len() {
         fold_constants(
             program,
             block_idx,
-            level.folds_constant_branches(),
+            schedule.supports(crate::Pass::ConstantFolding),
             &externally_used,
         );
-        if level != crate::OptimizationLevel::O0 {
-            local_cse(program, block_idx);
+    }
+
+    if level == crate::OptimizationLevel::O0 {
+        return;
+    }
+
+    // Shared Relax-style fixed-point pass schedule for O1/O2/O3 (at most 2 rounds
+    // to keep compile time linear and predictable).
+    for _ in 0..2 {
+        let mut changed = false;
+        if schedule.supports(crate::Pass::CopyPropagation) {
+            changed |= super::ssa_passes::copy_propagation(program);
+        }
+        if schedule.supports(crate::Pass::LocalCse) {
+            for block_idx in 0..program.blocks.len() {
+                changed |= local_cse(program, block_idx);
+            }
+        }
+        if schedule.supports(crate::Pass::ConstantFolding) {
+            let ext = cross_block_uses(program);
+            for block_idx in 0..program.blocks.len() {
+                fold_constants(program, block_idx, true, &ext);
+            }
+        }
+        if schedule.supports(crate::Pass::CfgSimplify)
+            || schedule.supports(crate::Pass::JumpThreading)
+        {
+            changed |= super::ssa_passes::cfg_simplify_and_thread_jumps_with_remap(
+                program,
+                match on_compact.as_mut() {
+                    Some(cb) => Some(&mut **cb),
+                    None => None,
+                },
+            );
+        }
+        if schedule.supports(crate::Pass::Licm) {
+            changed |= super::ssa_passes::licm(program);
+        }
+        changed |= super::ssa_passes::dce(program);
+        if !changed {
+            break;
         }
     }
 }
@@ -85,7 +153,7 @@ fn cross_block_uses(program: &SsaProgram) -> collections::Vec<bool> {
 }
 
 /// Block-local value numbering for pure, non-trapping primitive expressions.
-fn local_cse(program: &mut SsaProgram, block_idx: usize) {
+fn local_cse(program: &mut SsaProgram, block_idx: usize) -> bool {
     let value_count = program.value_types.len();
     let mut aliases: collections::Vec<Option<SsaValue>> = collections::vec![None; value_count];
     let mut seen: collections::Vec<(SsaOp, SsaOperand, SsaOperand, SsaValue)> =
@@ -127,7 +195,7 @@ fn local_cse(program: &mut SsaProgram, block_idx: usize) {
         keep
     });
     if !aliases.iter().any(Option::is_some) {
-        return;
+        return false;
     }
     // A definition may have consumers in dominated blocks, including operands
     // stored outside the instruction stream in the call pool.
@@ -144,6 +212,7 @@ fn local_cse(program: &mut SsaProgram, block_idx: usize) {
     for call in &mut program.call_ops {
         rewrite_call(call, &aliases);
     }
+    true
 }
 
 fn rewrite_operand(operand: &mut SsaOperand, aliases: &[Option<SsaValue>]) {

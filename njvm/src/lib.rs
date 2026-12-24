@@ -7,9 +7,9 @@ pub use codegen_core::{
 use codegen_core::{native, CodegenError, CompiledObject, TargetSpec};
 use njvm_ir::{AbiType, CallCSig, ExternFunc, Module, Op};
 
-/// Run pre-lowering transforms (computed-goto lowering, setjmp/longjmp libc
-/// expansion, and NJVM-IR optimization) shared by both the new shared-SSA
-/// frontend and the legacy emitter.
+/// Run frontend-semantic pre-lowering transforms (computed-goto lowering,
+/// setjmp/longjmp libc expansion, and frontend NJVM-IR local/expression cleanup)
+/// before lowering into the shared `codegen-core` SSA optimization pipeline.
 pub fn prepare_module(
     input: &Module,
     level: OptimizationLevel,

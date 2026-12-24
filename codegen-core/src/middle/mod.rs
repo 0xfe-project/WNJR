@@ -27,6 +27,7 @@ mod discipline;
 mod final_signals;
 mod joint_plan;
 mod optimize;
+pub mod ssa_passes;
 
 pub(crate) fn optimize_ssa_program_for_machine(
     program: &mut ssa_ir::SsaProgram,
@@ -139,7 +140,7 @@ pub fn prepare_function(
     drop(ssa_cleanup_phase);
 
     let ssa_opt_phase = phase_span_with_function("ssa_opt", input.function_index);
-    optimize::optimize_program(&mut ssa, input.config.optimization_level);
+    optimize::optimize_wasm_program(&mut ssa, input.config.optimization_level);
     counter_forward::forward_bounded_counters(&mut ssa);
     drop(ssa_opt_phase);
 

@@ -83,8 +83,19 @@ pub fn lower_native_ssa_module(
     let mut inputs = Vec::with_capacity(native_ssa.functions.len());
     let mut metas = Vec::with_capacity(native_ssa.functions.len());
 
-    for func in &native_ssa.functions {
-        let mut program = func.program.clone();
+    let mut programs: Vec<Program> = native_ssa
+        .functions
+        .iter()
+        .map(|f| f.program.clone())
+        .collect();
+    for p in &programs {
+        validate_program(p)?;
+    }
+    if level.pass_schedule().supports(crate::Pass::Inlining) && programs.len() > 1 {
+        crate::middle::ssa_passes::inline_small_ssa_functions(&mut programs);
+    }
+
+    for (func, mut program) in native_ssa.functions.iter().zip(programs.into_iter()) {
         validate_program(&program)?;
         crate::middle::optimize_ssa_program_for_machine(&mut program, level);
         validate_program(&program)?;

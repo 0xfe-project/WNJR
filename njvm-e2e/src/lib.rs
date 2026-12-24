@@ -280,13 +280,23 @@ fn wasi_imports(
     wnjr_wasi::wasi_imports_with_config(ctx, threads)
 }
 
+fn opt_level_from_env() -> wnjr_core::OptimizationLevel {
+    match std::env::var("NJVM_OPT_LEVEL").as_deref() {
+        Ok("1") => wnjr_core::OptimizationLevel::O1,
+        Ok("2") => wnjr_core::OptimizationLevel::O2,
+        Ok("3") => wnjr_core::OptimizationLevel::O3,
+        _ => wnjr_core::OptimizationLevel::O0,
+    }
+}
+
 pub fn run_wnjr_sequence(
     bytes: &[u8],
     calls: &[(String, Vec<Arg>)],
     fresh_per_call: bool,
     guest_args: &[String],
 ) -> Result<Vec<Outcome>, String> {
-    let engine = Engine::new(Config::new()).map_err(|e| format!("engine: {e:?}"))?;
+    let config = Config::new().optimization_level(opt_level_from_env());
+    let engine = Engine::new(config).map_err(|e| format!("engine: {e:?}"))?;
     let mut out = Vec::new();
     // Parse, validate and decode once; the instance is reused across calls.
     let parsed =

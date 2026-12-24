@@ -1,5 +1,9 @@
-//! Optimization policy and implementation inventory shared by code generators.
-//! Most planned passes and alternate allocators are not yet wired into lowering.
+//! Optimization policy and pass schedule shared by all code generators and frontends.
+//!
+//! `PassSchedule::implemented_passes` reports the passes that are actually wired into
+//! the shared SSA / MachineIR pipeline; `planned_passes` retains the broader roadmap
+//! (for example O3 PGO, loop unrolling, and auto-SIMD) without misrepresenting unimplemented
+//! roadmap items as active transforms.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
 pub enum OptimizationLevel {
@@ -15,7 +19,33 @@ impl OptimizationLevel {
     pub const fn pass_schedule(self) -> PassSchedule {
         PassSchedule {
             level: self,
-            passes: self.planned_passes(),
+            passes: self.implemented_passes(),
+            planned: self.planned_passes(),
+        }
+    }
+
+    /// Passes actively wired into the shared SSA / MachineIR optimization pipeline.
+    pub const fn implemented_passes(self) -> PassSet {
+        match self {
+            Self::O0 => PassSet::NONE,
+            Self::O1 => PassSet {
+                constant_folding: true,
+                copy_propagation: true,
+                local_cse: true,
+                cfg_simplify: true,
+                jump_threading: true,
+                ..PassSet::NONE
+            },
+            Self::O2 | Self::O3 => PassSet {
+                constant_folding: true,
+                copy_propagation: true,
+                local_cse: true,
+                cfg_simplify: true,
+                jump_threading: true,
+                licm: true,
+                inlining: true,
+                ..PassSet::NONE
+            },
         }
     }
     pub const fn from_u8(n: u8) -> Option<Self> {
@@ -46,12 +76,15 @@ impl OptimizationLevel {
                 constant_folding: true,
                 copy_propagation: true,
                 local_cse: true,
+                cfg_simplify: true,
+                jump_threading: true,
                 ..PassSet::NONE
             },
             Self::O2 => PassSet {
                 constant_folding: true,
                 copy_propagation: true,
                 local_cse: true,
+                cfg_simplify: true,
                 micro_sroa: true,
                 licm: true,
                 inlining: true,
@@ -62,6 +95,7 @@ impl OptimizationLevel {
                 constant_folding: true,
                 copy_propagation: true,
                 local_cse: true,
+                cfg_simplify: true,
                 micro_sroa: true,
                 licm: true,
                 inlining: true,
@@ -92,12 +126,21 @@ pub enum RegisterAllocator {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PassSchedule {
     pub level: OptimizationLevel,
+    /// Passes actively executed at this optimization level.
     pub passes: PassSet,
+    /// Full planned pass set for this level (includes unimplemented roadmap passes such as O3 PGO/unroll/auto-SIMD).
+    pub planned: PassSet,
 }
 
 impl PassSchedule {
+    /// Returns true if `pass` is actively implemented and scheduled at this level.
     pub const fn supports(self, pass: Pass) -> bool {
         self.passes.contains(pass)
+    }
+
+    /// Returns true if `pass` is on the planned roadmap for this level.
+    pub const fn plans(self, pass: Pass) -> bool {
+        self.planned.contains(pass)
     }
 }
 
@@ -107,6 +150,7 @@ pub enum Pass {
     ConstantFolding,
     CopyPropagation,
     LocalCse,
+    CfgSimplify,
     MicroSroa,
     Licm,
     Inlining,
@@ -123,6 +167,7 @@ pub struct PassSet {
     pub constant_folding: bool,
     pub copy_propagation: bool,
     pub local_cse: bool,
+    pub cfg_simplify: bool,
     pub micro_sroa: bool,
     pub licm: bool,
     pub inlining: bool,
@@ -139,6 +184,7 @@ impl PassSet {
             Pass::ConstantFolding => self.constant_folding,
             Pass::CopyPropagation => self.copy_propagation,
             Pass::LocalCse => self.local_cse,
+            Pass::CfgSimplify => self.cfg_simplify,
             Pass::MicroSroa => self.micro_sroa,
             Pass::Licm => self.licm,
             Pass::Inlining => self.inlining,
@@ -154,6 +200,7 @@ impl PassSet {
         constant_folding: false,
         copy_propagation: false,
         local_cse: false,
+        cfg_simplify: false,
         micro_sroa: false,
         licm: false,
         inlining: false,
@@ -185,7 +232,19 @@ mod tests {
         assert!(OptimizationLevel::O1.planned_passes().constant_folding);
         assert!(OptimizationLevel::O2.planned_passes().licm);
         assert!(OptimizationLevel::O3.planned_passes().pgo);
+        assert!(OptimizationLevel::O1.pass_schedule().supports(Pass::ConstantFolding));
+        assert!(OptimizationLevel::O1.pass_schedule().supports(Pass::CopyPropagation));
+        assert!(OptimizationLevel::O1.pass_schedule().supports(Pass::LocalCse));
+        assert!(OptimizationLevel::O1.pass_schedule().supports(Pass::CfgSimplify));
+        assert!(OptimizationLevel::O1.pass_schedule().supports(Pass::JumpThreading));
+        assert!(!OptimizationLevel::O1.pass_schedule().supports(Pass::Licm));
         assert!(OptimizationLevel::O2.pass_schedule().supports(Pass::Licm));
+        assert!(OptimizationLevel::O2.pass_schedule().supports(Pass::Inlining));
+        // Unimplemented O3 roadmap passes are tracked in planned, not supports.
+        assert!(!OptimizationLevel::O3.pass_schedule().supports(Pass::AutoSimd));
+        assert!(OptimizationLevel::O3.pass_schedule().plans(Pass::AutoSimd));
+        assert!(!OptimizationLevel::O3.pass_schedule().supports(Pass::LoopUnrolling));
+        assert!(OptimizationLevel::O3.pass_schedule().plans(Pass::LoopUnrolling));
         assert!(!OptimizationLevel::O0
             .pass_schedule()
             .supports(Pass::AutoSimd));

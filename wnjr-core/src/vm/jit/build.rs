@@ -151,6 +151,11 @@ fn decode_function_semantic(
     if module.config().get_compiler_ram_budget_bytes() == u32::MAX
         && backend.gp_unit_bytes == 8
         && spec.code().len() <= 256
+        && (backend.optimization_level == codegen_core::OptimizationLevel::O0
+            || backend
+                .optimization_level
+                .pass_schedule()
+                .supports(codegen_core::Pass::Inlining))
     {
         crate::vm::jit::wasm::inline::inline_small_calls(
             &mut semantic,

@@ -30,6 +30,7 @@ pub mod value_type;
 pub(crate) mod vm;
 
 // Public re-exports for ergonomic API
+pub use codegen_core::OptimizationLevel;
 pub use config::{Config, ConfigError};
 pub use constants::WASM_PAGE_SIZE;
 pub use error::WasmError;
