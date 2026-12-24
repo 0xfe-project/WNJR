@@ -1218,6 +1218,19 @@ fn dominates(dom: &[Vec<u64>], a: usize, b: usize) -> bool {
 /// whose operands are all defined outside the loop (or already hoisted) into
 /// the preheader, provided the instruction has no `extra_args` and is not an
 /// adapter op.
+fn is_licm_hoistable(kind: &PrimitiveOpKind) -> bool {
+    use PrimitiveOpKind as P;
+    is_strictly_pure_scalar(kind)
+        || matches!(
+            kind,
+            P::NativeExternGlobalAddr { .. }
+                | P::NativePtrAdd
+                | P::NativePtrSub
+                | P::NativePtrToInt
+                | P::NativeIntToPtr
+        )
+}
+
 pub(crate) fn licm(program: &mut SsaProgram) -> bool {
     let n = program.blocks.len();
     if n < 2 || program.value_types.is_empty() {
@@ -1261,11 +1274,22 @@ pub(crate) fn licm(program: &mut SsaProgram) -> bool {
         return false;
     }
 
+    // Innermost loops first so hoisting into an inner preheader can cascade outward.
+    loops.sort_by_key(|(_, body)| body.iter().filter(|&&b| b).count());
+
     let mut changed = false;
 
     for (header, body) in &loops {
+        let header = *header;
+        // Require a single-entry reducible loop (no non-header block has an outside pred).
+        let reducible = body.iter().enumerate().all(|(bi, &in_loop)| {
+            !in_loop || bi == header || preds[bi].iter().all(|&p| body[p])
+        });
+        if !reducible {
+            continue;
+        }
         // Require a unique outside predecessor ending in Goto(header).
-        let outside: Vec<usize> = preds[*header]
+        let outside: Vec<usize> = preds[header]
             .iter()
             .copied()
             .filter(|&p| !body[p])
@@ -1276,13 +1300,12 @@ pub(crate) fn licm(program: &mut SsaProgram) -> bool {
         let preheader = outside[0];
         let is_uncond_goto = matches!(
             &program.blocks[preheader].terminator,
-            SsaTerminator::Goto(e) if e.target.as_usize() == *header
+            SsaTerminator::Goto(e) if e.target.as_usize() == header
         );
         if !is_uncond_goto {
             continue;
         }
 
-        // Compute which SSA values are defined inside the loop (params or ops).
         let nv = program.value_types.len();
         let mut def_in_loop = vec![false; nv];
         for (bi, &in_loop) in body.iter().enumerate() {
@@ -1303,18 +1326,90 @@ pub(crate) fn licm(program: &mut SsaProgram) -> bool {
             }
         }
 
-        // Repeatedly hoist loop-invariant pure non-trapping primitives whose
-        // defining block dominates all loop exits (or is the loop header itself
-        // — always executed before any loop body use).
-        let mut hoisted: Vec<SsaInst> = Vec::new();
+        // Optimistic dataflow lattice to find loop-invariant block parameters
+        // across multi-block loop bodies (e.g. outer loop variable carried unchanged
+        // through header -> body -> if/else -> latch -> header).
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum InvState {
+            Top,
+            Val(SsaValue),
+            Bottom,
+        }
+        let meet = |a: InvState, b: InvState| -> InvState {
+            match (a, b) {
+                (InvState::Top, x) | (x, InvState::Top) => x,
+                (InvState::Val(x), InvState::Val(y)) if x == y => InvState::Val(x),
+                _ => InvState::Bottom,
+            }
+        };
+        let mut inv_state = vec![InvState::Bottom; nv];
+        for (bi, &in_loop) in body.iter().enumerate() {
+            if in_loop {
+                for &p in &program.blocks[bi].params {
+                    inv_state[p.0 as usize] = InvState::Top;
+                }
+            }
+        }
+        loop {
+            let mut updated = false;
+            for (bi, &in_loop) in body.iter().enumerate() {
+                if !in_loop {
+                    continue;
+                }
+                for &p in &program.blocks[bi].params {
+                    let mut acc = InvState::Top;
+                    for &pred in &preds[bi] {
+                        visit_term_edges(&program.blocks[pred].terminator, &mut |edge| {
+                            if edge.target.as_usize() != bi {
+                                return;
+                            }
+                            for b in &edge.bindings {
+                                if b.param != p {
+                                    continue;
+                                }
+                                let incoming = if !def_in_loop
+                                    .get(b.value.0 as usize)
+                                    .copied()
+                                    .unwrap_or(true)
+                                {
+                                    InvState::Val(b.value)
+                                } else {
+                                    inv_state
+                                        .get(b.value.0 as usize)
+                                        .copied()
+                                        .unwrap_or(InvState::Bottom)
+                                };
+                                acc = meet(acc, incoming);
+                            }
+                        });
+                    }
+                    if inv_state[p.0 as usize] != acc {
+                        inv_state[p.0 as usize] = acc;
+                        updated = true;
+                    }
+                }
+            }
+            if !updated {
+                break;
+            }
+        }
+
+        let mut hoisted: Vec<(SsaInst, SsaValue)> = Vec::new();
+        let mut orig_to_pre: Vec<Option<SsaValue>> = vec![None; nv];
+        let needs_param_threading = !program.blocks[header].params.is_empty();
+        let max_hoisted = if needs_param_threading { 6usize } else { 32usize };
+
         loop {
             let mut hoisted_round = false;
             for bi in 0..n {
-                if !body[bi] {
+                if !body[bi] || hoisted.len() >= max_hoisted {
                     continue;
                 }
                 let mut remove = vec![false; program.blocks[bi].ops.len()];
                 for (ii, inst) in program.blocks[bi].ops.iter().enumerate() {
+                    if hoisted.len() >= max_hoisted {
+                        break;
+                    }
                     if inst.result.is_none() {
                         continue;
                     }
@@ -1324,17 +1419,14 @@ pub(crate) fn licm(program: &mut SsaProgram) -> bool {
                     let Some(kind) = program.primitive_pool.get(pool_idx as usize) else {
                         continue;
                     };
-                    // Strictly pure scalar op: safe to hoist into preheader.
-                    if !is_strictly_pure_scalar(kind)
+                    if !is_licm_hoistable(kind)
                         || !Effect::for_primitive(kind).can_eliminate(AliasClass::Unknown)
                     {
                         continue;
                     }
-                    // Skip ops with extra_args (would need moving extra_args).
                     if primitive_op::stack_effect(kind).0 > 2 {
                         continue;
                     }
-                    // Skip bare constants (cheaper to keep local / folded as immediates).
                     if matches!(
                         kind,
                         PrimitiveOpKind::I32Const { .. }
@@ -1344,16 +1436,47 @@ pub(crate) fn licm(program: &mut SsaProgram) -> bool {
                     ) {
                         continue;
                     }
-                    let invariant = inst.args.iter().all(|arg| match arg.as_value() {
-                        None => true,
-                        Some(v) => !def_in_loop.get(v.0 as usize).copied().unwrap_or(true),
-                    });
-                    if invariant {
-                        hoisted.push(*inst);
-                        def_in_loop[inst.result.0 as usize] = false;
-                        remove[ii] = true;
-                        hoisted_round = true;
+                    let mut new_args = inst.args;
+                    let mut invariant = true;
+                    for arg in &mut new_args {
+                        if let Some(v) = arg.as_value() {
+                            if !def_in_loop.get(v.0 as usize).copied().unwrap_or(true) {
+                                // Already defined outside loop.
+                            } else if let InvState::Val(pre_v) = inv_state
+                                .get(v.0 as usize)
+                                .copied()
+                                .unwrap_or(InvState::Bottom)
+                            {
+                                *arg = SsaOperand::value(pre_v);
+                            } else if let Some(pre_v) =
+                                orig_to_pre.get(v.0 as usize).copied().flatten()
+                            {
+                                *arg = SsaOperand::value(pre_v);
+                            } else {
+                                invariant = false;
+                                break;
+                            }
+                        }
                     }
+                    if !invariant {
+                        continue;
+                    }
+                    let orig_res = inst.result;
+                    let mut hoisted_inst = *inst;
+                    hoisted_inst.args = new_args;
+                    if needs_param_threading {
+                        let ty = program.value_types[orig_res.0 as usize];
+                        let pre_val = SsaValue(program.value_types.len() as u32);
+                        program.value_types.push(ty);
+                        hoisted_inst.result = pre_val;
+                        orig_to_pre[orig_res.0 as usize] = Some(pre_val);
+                        hoisted.push((hoisted_inst, orig_res));
+                    } else {
+                        def_in_loop[orig_res.0 as usize] = false;
+                        hoisted.push((hoisted_inst, orig_res));
+                    }
+                    remove[ii] = true;
+                    hoisted_round = true;
                 }
                 if remove.iter().any(|&r| r) {
                     let mut idx = 0;
@@ -1369,10 +1492,87 @@ pub(crate) fn licm(program: &mut SsaProgram) -> bool {
             }
         }
 
-        if !hoisted.is_empty() {
-            program.blocks[preheader].ops.extend(hoisted);
-            changed = true;
+        if hoisted.is_empty() {
+            continue;
         }
+
+        if !needs_param_threading {
+            for (inst, _) in hoisted {
+                program.blocks[preheader].ops.push(inst);
+            }
+            changed = true;
+            continue;
+        }
+
+        for (inst, _) in &hoisted {
+            program.blocks[preheader].ops.push(*inst);
+        }
+
+        let mut loop_blocks: Vec<usize> = Vec::new();
+        for (bi, &in_loop) in body.iter().enumerate() {
+            if in_loop {
+                loop_blocks.push(bi);
+            }
+        }
+
+        for (pre_inst, orig_res) in hoisted {
+            let pre_val = pre_inst.result;
+            let ty = program.value_types[pre_val.0 as usize];
+            let mut blk_param: Vec<Option<SsaValue>> = vec![None; n];
+            for &bi in &loop_blocks {
+                let pv = SsaValue(program.value_types.len() as u32);
+                program.value_types.push(ty);
+                program.blocks[bi].params.push(pv);
+                blk_param[bi] = Some(pv);
+            }
+            let header_param = blk_param[header].unwrap();
+            if let SsaTerminator::Goto(ref mut e) = program.blocks[preheader].terminator {
+                e.bindings.push(SsaBinding {
+                    param: header_param,
+                    value: pre_val,
+                });
+            }
+            for &src in &loop_blocks {
+                let src_pv = blk_param[src].unwrap();
+                visit_term_edges_mut(&mut program.blocks[src].terminator, &mut |edge| {
+                    let dst = edge.target.as_usize();
+                    if let Some(dst_pv) = blk_param.get(dst).copied().flatten() {
+                        edge.bindings.push(SsaBinding {
+                            param: dst_pv,
+                            value: src_pv,
+                        });
+                    }
+                });
+            }
+            for bi in 0..n {
+                let replacement = blk_param[bi].unwrap_or(pre_val);
+                let block = &mut program.blocks[bi];
+                for inst in &mut block.ops {
+                    if inst.args[0].as_value() == Some(orig_res) {
+                        inst.args[0] = SsaOperand::value(replacement);
+                    }
+                    if inst.args[1].as_value() == Some(orig_res) {
+                        inst.args[1] = SsaOperand::value(replacement);
+                    }
+                }
+                for opnd in &mut block.extra_args {
+                    if opnd.as_value() == Some(orig_res) {
+                        *opnd = SsaOperand::value(replacement);
+                    }
+                }
+                let mut single_alias = vec![None; program.value_types.len()];
+                single_alias[orig_res.0 as usize] = Some(replacement);
+                rewrite_terminator(&mut block.terminator, &single_alias);
+                for inst in &block.ops {
+                    if inst.op == SsaOp::CALL {
+                        if let Some(call) = program.call_ops.get_mut(inst.meta as usize) {
+                            rewrite_call(call, &single_alias);
+                        }
+                    }
+                }
+            }
+        }
+        changed = true;
     }
 
     changed

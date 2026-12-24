@@ -507,16 +507,30 @@ impl<'a> ArchBackend<'a> for X86_64Backend<'a> {
                 }
             }
             if let Some(fusion) = super::fusion::load_alu_fusion(prev, inst) {
+                let is_whole_fn_regalloc = self
+                    .core
+                    .native_ctx
+                    .as_ref()
+                    .is_some_and(|c| c.meta.regalloc_handled_call_clobbers);
                 let loaded_dead = self
                     .core
                     .current_block
                     .and_then(|id| self.core.mir_blocks().ok()?.get(id.as_usize()))
                     .is_some_and(|block| {
-                        !crate::machine::peephole::helpers::reg_live_after(
-                            &block.ops[index + 1..],
-                            &block.terminator,
-                            fusion.loaded,
-                        )
+                        let tail = &block.ops[index + 1..];
+                        if is_whole_fn_regalloc {
+                            fusion.dst == fusion.loaded
+                                || crate::machine::peephole::helpers::reg_redefined_before_use_in_block(
+                                    tail,
+                                    fusion.loaded,
+                                )
+                        } else {
+                            !crate::machine::peephole::helpers::reg_live_after(
+                                tail,
+                                &block.terminator,
+                                fusion.loaded,
+                            )
+                        }
                     });
                 if loaded_dead {
                     self.core.current_op_index = Some(index);

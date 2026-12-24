@@ -27,6 +27,40 @@ const SYSV_GP_ARGS: [X86Reg; 6] = [
 ];
 const SYSV_GP_RETS: [X86Reg; 2] = [X86Reg::RAX, X86Reg::RDX];
 
+/// Emit a parallel move of `(dst, src)` GP register pairs using `scratch` (must not appear
+/// in `dst` or `src`) to break any register cycles.
+fn emit_parallel_gp_moves(
+    e: &mut crate::arch::common::text_emitter::TextEmitter,
+    pairs: &[(X86Reg, X86Reg)],
+    scratch: X86Reg,
+) {
+    let mut pending: Vec<(X86Reg, X86Reg)> = pairs
+        .iter()
+        .copied()
+        .filter(|(d, s)| d != s)
+        .collect();
+    while !pending.is_empty() {
+        // Find a move whose dst is not read as a src by any other pending move.
+        if let Some(pos) = pending
+            .iter()
+            .position(|(d, _)| !pending.iter().any(|(_, s)| s == d))
+        {
+            let (d, s) = pending.swap_remove(pos);
+            enc::mov_rr_64(e, d, s);
+        } else {
+            // Cycle: break by saving pending[0].src to scratch.
+            let (d, s) = pending[0];
+            enc::mov_rr_64(e, scratch, s);
+            pending[0] = (d, scratch);
+            for item in pending.iter_mut().skip(1) {
+                if item.1 == s {
+                    item.1 = scratch;
+                }
+            }
+        }
+    }
+}
+
 fn emit_movdqu_load(e: &mut crate::arch::common::text_emitter::TextEmitter, xmm: u8, base: X86Reg, disp: i32) {
     e.emit_u8(0xF3);
     let r = (xmm >> 3) & 1;
@@ -140,7 +174,24 @@ impl<'a> X86_64Backend<'a> {
 
         let caller_stack_base = (alloc + 56) as i32;
         let param_count = ctx.meta.abi_plan.args.len();
-        if param_count > 0 {
+        let fast_gp_prologue = param_count > 0
+            && ctx.entry_params.len() == param_count
+            && ctx.meta.param_spill_offsets.iter().all(Option::is_none)
+            && ctx.meta.abi_plan.args.iter().zip(ctx.entry_params.iter()).all(|(arg, mp)| {
+                arg.pieces.len() == 1
+                    && matches!(arg.pieces[0].place, Place::Gp(_))
+                    && matches!(mp.ty, MachineStorageType::GpWord | MachineStorageType::GpI64)
+            });
+        if fast_gp_prologue {
+            let mut moves = Vec::with_capacity(param_count);
+            for (arg, mp) in ctx.meta.abi_plan.args.iter().zip(ctx.entry_params.iter()) {
+                let Place::Gp(idx) = arg.pieces[0].place else { unreachable!() };
+                let src = SYSV_GP_ARGS[idx as usize];
+                let dst = self.map_gp_reg(mp.reg)?;
+                moves.push((dst, src));
+            }
+            emit_parallel_gp_moves(&mut self.core.text, &moves, X86Reg::RAX);
+        } else if param_count > 0 {
             let stage_bytes = round16((param_count as u32) * 16);
             emit_sub_rsp(&mut self.core.text, stage_bytes);
             let adj_caller_stack = caller_stack_base + stage_bytes as i32;
@@ -397,6 +448,79 @@ impl<'a> X86_64Backend<'a> {
             X86Reg::R11,
         ];
         let save_volatiles = !ctx.meta.regalloc_handled_call_clobbers;
+
+        // Fast path: direct GP-register call without stack staging when regalloc2 handled
+        // call clobbers, no stack args/sret/variadics/structs, and scalar or void GP return.
+        let fast_gp_call = !save_volatiles
+            && plan.frame == 0
+            && sret_dst.is_none()
+            && plan.xmm.is_none()
+            && matches!(
+                target,
+                NativeCallCTarget::LocalFunc(_) | NativeCallCTarget::ExternFunc(_)
+            )
+            && args.len() == plan.args.len()
+            && args.iter().zip(plan.args.iter()).enumerate().all(|(i, ((src, st), a))| {
+                !param_abi_types
+                    .get(i)
+                    .is_some_and(|t| matches!(t, AbiType::Struct(_)))
+                    && matches!(src, NativeCallCArg::Value(MachineValue::Reg(_)))
+                    && matches!(st, MachineStorageType::GpWord | MachineStorageType::GpI64)
+                    && a.pieces.len() == 1
+                    && matches!(a.pieces[0].place, Place::Gp(_))
+            })
+            && match result {
+                None => true,
+                Some((_, MachineStorageType::GpWord | MachineStorageType::GpI64)) => {
+                    plan.result.len() == 1 && matches!(plan.result[0].place, Place::Gp(0))
+                }
+                Some(_) => false,
+            };
+
+        if fast_gp_call {
+            let mut moves = Vec::with_capacity(args.len());
+            for ((src, _), a) in args.iter().zip(plan.args.iter()) {
+                let NativeCallCArg::Value(MachineValue::Reg(r)) = *src else {
+                    unreachable!()
+                };
+                let Place::Gp(idx) = a.pieces[0].place else {
+                    unreachable!()
+                };
+                let src_reg = self.map_gp_reg(r)?;
+                let dst_reg = SYSV_GP_ARGS[idx as usize];
+                moves.push((dst_reg, src_reg));
+            }
+            emit_parallel_gp_moves(&mut self.core.text, &moves, X86Reg::RAX);
+            match target {
+                NativeCallCTarget::LocalFunc(fid) => {
+                    let rel32_off = enc::call_rel32(&mut self.core.text);
+                    self.core.native_relocs.push(NativeRelocPatch {
+                        offset: rel32_off,
+                        kind: RelocKind::X64CallRel32,
+                        target: NativeRelocTarget::LocalFunc(*fid),
+                        addend: -4,
+                    });
+                }
+                NativeCallCTarget::ExternFunc(ext_idx) => {
+                    let rel32_off = enc::call_rel32(&mut self.core.text);
+                    self.core.native_relocs.push(NativeRelocPatch {
+                        offset: rel32_off,
+                        kind: RelocKind::X64CallRel32,
+                        target: NativeRelocTarget::ExternFunc(*ext_idx),
+                        addend: -4,
+                    });
+                }
+                NativeCallCTarget::Indirect(_) => unreachable!(),
+            }
+            if let Some((dst_mreg, _)) = result {
+                let dst_reg = self.map_gp_reg(dst_mreg)?;
+                if dst_reg != X86Reg::RAX {
+                    enc::mov_rr_64(&mut self.core.text, dst_reg, X86Reg::RAX);
+                }
+            }
+            return Ok(());
+        }
+
         let save_gp_bytes: u32 = if save_volatiles { 64 } else { 0 };
         let save_fp_bytes: u32 = if save_volatiles { 14 * 16 } else { 0 };
 
