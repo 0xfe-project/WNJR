@@ -23,10 +23,17 @@ fn run_cli(args: &[String]) -> i32 {
     let mut preopens: Vec<(String, PathBuf)> = Vec::new();
     let mut tier = Tier::DEFAULT;
     let mut compile_only = false;
+    let mut aot_output: Option<PathBuf> = None;
+    let mut allow_precompiled = false;
     let mut compiler_ram_budget: Option<u32> = None;
     let mut parallel_compilation = true;
     let mut remaining_args: Vec<String> = Vec::new();
     let mut i = 1;
+    // Support `wnjr-cli compile <in.wasm> -o <out.cwasm>` subcommand.
+    if args.get(1).map(String::as_str) == Some("compile") {
+        compile_only = true;
+        i = 2;
+    }
     while i < args.len() {
         if args[i] == "--" {
             remaining_args.extend(args[i + 1..].iter().cloned());
@@ -71,6 +78,16 @@ fn run_cli(args: &[String]) -> i32 {
             eprintln!("Error: the interpreter was removed; this build only has the JIT");
             return 1;
         } else if args[i] == "--compile-only" || args[i] == "--no-run" {
+            compile_only = true;
+        } else if args[i] == "--allow-precompiled" {
+            allow_precompiled = true;
+        } else if args[i] == "-o" || args[i] == "--output" {
+            i += 1;
+            if i >= args.len() {
+                eprintln!("Error: -o/--output requires a file path");
+                return 1;
+            }
+            aot_output = Some(PathBuf::from(&args[i]));
             compile_only = true;
         } else if args[i] == "--no-parallel-compilation" {
             parallel_compilation = false;
@@ -141,14 +158,6 @@ fn run_cli(args: &[String]) -> i32 {
         let path = PathBuf::from(&remaining_args[0]);
         let prog_args: Vec<String> = remaining_args[1..].to_vec();
 
-        let data = match fs::read(&path) {
-            Ok(data) => data,
-            Err(err) => {
-                eprintln!("Error reading '{}': {}", path.display(), err);
-                return 1;
-            }
-        };
-
         let module_name = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -176,13 +185,50 @@ fn run_cli(args: &[String]) -> i32 {
                 ctx_builder = ctx_builder.preopen_dir(guest, host.clone());
             }
         }
-        // Memories the module imports: a shared one is provided by the host so
-        // every wasi-threads worker can be given the same bytes.
-        let module = match wnjr_core::Module::new_cached(module_name, &data, engine.config()) {
-            Ok(module) => std::sync::Arc::new(module),
-            Err(err) => {
-                eprintln!("Error parsing module: {}", err);
+
+        let module = if allow_precompiled {
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            {
+                match wnjr_core::Module::from_precompiled_file(&path, engine.config()) {
+                    Ok(module) => std::sync::Arc::new(module),
+                    Err(err) => {
+                        eprintln!("Error loading precompiled AOT image '{}': {}", path.display(), err);
+                        return 1;
+                    }
+                }
+            }
+            #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+            {
+                eprintln!("Error: --allow-precompiled is only supported on Linux x86_64");
                 return 1;
+            }
+        } else {
+            let data = match fs::read(&path) {
+                Ok(data) => data,
+                Err(err) => {
+                    eprintln!("Error reading '{}': {}", path.display(), err);
+                    return 1;
+                }
+            };
+            let parsed = if let Some(out_path) = aot_output {
+                #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+                {
+                    wnjr_core::Module::new_for_aot_output(module_name, &data, engine.config(), out_path)
+                }
+                #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+                {
+                    let _ = out_path;
+                    Err(wnjr_core::WasmError::invalid("AOT output is only supported on Linux x86_64"))
+                }
+            } else {
+                wnjr_core::Module::new_cached(module_name, &data, engine.config())
+            };
+            match parsed {
+                Ok(module) => std::sync::Arc::new(module),
+                Err(err) => {
+                    eprintln!("Error parsing module: {}", err);
+                    return 1;
+                }
             }
         };
         let (memory_imports, shared_memory) = match wnjr_wasi::memory_imports_for_module(&module) {

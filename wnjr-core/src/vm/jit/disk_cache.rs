@@ -86,6 +86,47 @@ fn host_symbol_address(symbol: HostSymbol) -> Option<u64> {
     Some(crate::vm::jit::arch::resolve_host_symbol(symbol))
 }
 
+/// Prepare a parsed `Module` whose compiled native image will be written to `aot_path`
+/// upon compilation (used by `wnjr-cli compile <in.wasm> -o <out.cwasm>`).
+pub(crate) fn module_for_aot_output(
+    name: &str,
+    wasm: &[u8],
+    config: &Config,
+    aot_path: PathBuf,
+) -> Result<Module, WasmError> {
+    let key = cache::cache_key(wasm, super::build::backend_for_config(config), *config)?
+        .map(|(k, _)| k)
+        .ok_or_else(|| WasmError::invalid("unable to build AOT cache key on this target"))?;
+    let mut module = Module::new(name, wasm)?;
+    module.disk_cache = Some(CacheIdentity {
+        path: aot_path,
+        key,
+        declarations: std::boxed::Box::new(module.clone()),
+    });
+    Ok(module)
+}
+
+/// Load a precompiled native AOT image (`.cwasm` / `WNJRNAT1`) produced by
+/// `module_for_aot_output` directly into executable memory without JIT compilation.
+pub(crate) fn load_precompiled_file(
+    aot_path: &std::path::Path,
+    config: &Config,
+) -> Result<Module, WasmError> {
+    let mut cached = cache::read::<CacheFile>(aot_path)
+        .ok_or_else(|| WasmError::invalid("invalid or unreadable precompiled WNJR AOT image"))?;
+    let expected_backend = super::build::backend_for_config(config);
+    if cached.key.backend != expected_backend || !valid_declarations(&cached) {
+        return Err(WasmError::invalid(
+            "precompiled WNJR AOT image does not match current target/config",
+        ));
+    }
+    let mut precompiled = load(&cached.image, cached.key.backend, config)?;
+    precompiled.memory_facts = cached.memory_facts;
+    *cached.module.code.lock() = Some(precompiled);
+    crate::vm::jit::build::set_native_stats(0, 0, 0, 0);
+    Ok(cached.module)
+}
+
 pub(crate) fn module(name: &str, wasm: &[u8], config: &Config) -> Result<Module, WasmError> {
     let Some((key, path)) =
         cache::cache_key(wasm, super::build::backend_for_config(config), *config)?

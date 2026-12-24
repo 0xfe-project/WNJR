@@ -117,6 +117,26 @@ impl Module {
         }
     }
 
+    /// Parse a module configured to write its compiled AOT native image to `out_path`.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub fn new_for_aot_output(
+        name: &str,
+        bin: &[u8],
+        config: &crate::Config,
+        out_path: std::path::PathBuf,
+    ) -> Result<Self, WasmError> {
+        crate::vm::jit::disk_cache::module_for_aot_output(name, bin, config, out_path)
+    }
+
+    /// Load a precompiled WNJR AOT native image from `path` without JIT compilation.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    pub fn from_precompiled_file(
+        path: &std::path::Path,
+        config: &crate::Config,
+    ) -> Result<Self, WasmError> {
+        crate::vm::jit::disk_cache::load_precompiled_file(path, config)
+    }
+
     /// Parse a binary whose WebAssembly validity the caller has established.
     ///
     /// Binary decoding and target capability checks still run. This avoids
