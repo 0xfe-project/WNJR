@@ -86,6 +86,10 @@ pub(crate) struct LocalCallInfoTable {
 impl LocalCallInfoTable {
     pub(crate) fn new(backend: BackendConfig, abi: &MachineModuleAbi) -> Self {
         let owned_records = build_local_call_info_records(backend, abi);
+        Self::from_records(owned_records, abi.functions.len())
+    }
+
+    pub(crate) fn from_records(owned_records: Box<[u8]>, len: usize) -> Self {
         let published_base = if owned_records.is_empty() {
             core::ptr::null()
         } else {
@@ -94,7 +98,7 @@ impl LocalCallInfoTable {
         Self {
             owned_records,
             published_base: Cell::new(published_base),
-            len: abi.functions.len(),
+            len,
         }
     }
 
@@ -139,6 +143,12 @@ impl NativeDispatchMetadata {
     pub(crate) fn new(backend: BackendConfig, abi: &MachineModuleAbi) -> Self {
         Self {
             local_call_infos: LocalCallInfoTable::new(backend, abi),
+        }
+    }
+
+    pub(crate) fn from_records(owned_records: Box<[u8]>, len: usize) -> Self {
+        Self {
+            local_call_infos: LocalCallInfoTable::from_records(owned_records, len),
         }
     }
 

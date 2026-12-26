@@ -111,6 +111,20 @@ extern "C" {
 }
 
 /// Resolve a `codegen_core` runtime helper `HostSymbol` to its in-process address.
+/// Resolve a `codegen_core::RuntimeHelperKind` to its in-process address.
+pub(crate) fn resolve_runtime_helper(helper: codegen_core::RuntimeHelperKind) -> u64 {
+    use codegen_core::RuntimeHelperKind as H;
+    match helper {
+        H::RaiseTrap | H::BoundsTrap => resolve_host_symbol(HostSymbol::RaiseTrap),
+        H::RuntimeCallEntry => resolve_host_symbol(HostSymbol::RuntimeCallEntry),
+        H::PreservedEntry => resolve_host_symbol(HostSymbol::PreservedEntry),
+        H::MemoryFillEntry => resolve_host_symbol(HostSymbol::MemoryFillEntry),
+        H::MemoryCopyEntry => resolve_host_symbol(HostSymbol::MemoryCopyEntry),
+        H::Memset => resolve_host_symbol(HostSymbol::Memset),
+        H::Memmove => resolve_host_symbol(HostSymbol::Memmove),
+    }
+}
+
 pub(crate) fn resolve_host_symbol(symbol: HostSymbol) -> u64 {
     match symbol {
         HostSymbol::RaiseTrap => {

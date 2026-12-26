@@ -106,7 +106,6 @@ pub(crate) struct EffectiveMemoryFacts {
     pub(crate) memory0_shared: Option<bool>,
 }
 
-#[derive(Debug)]
 pub(crate) struct CompiledNativeModule {
     backend: BackendConfig,
     module: Option<MachineModule>,
@@ -121,6 +120,18 @@ pub(crate) struct CompiledNativeModule {
     /// Holding the finalized buffer here lets `FunctionSpec.native_code`
     /// entries point into code that outlives any single instance.
     code_buffer: Option<super::code_buf::CodeBuffer>,
+    /// Owned executable/rodata mapping produced by the unified
+    /// `codegen_core::compile_artifact` -> `jit_core::LoadedArtifact` pipeline.
+    loaded_artifact: Option<jit_core::LoadedArtifact>,
+}
+
+impl core::fmt::Debug for CompiledNativeModule {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CompiledNativeModule")
+            .field("backend", &self.backend)
+            .field("has_loaded_artifact", &self.loaded_artifact.is_some())
+            .finish()
+    }
 }
 
 // SAFETY: CompiledNativeModule is immutable after construction. All fields are
@@ -154,7 +165,31 @@ impl CompiledNativeModule {
             #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             max_frame_bytes,
             code_buffer: None,
+            loaded_artifact: None,
         })
+    }
+
+    pub(crate) fn from_loaded_artifact(
+        backend: BackendConfig,
+        abi: MachineModuleAbi,
+        loaded: jit_core::LoadedArtifact,
+        local_call_info_records: Box<[u8]>,
+        func_count: usize,
+        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))] max_frame_bytes: usize,
+    ) -> Self {
+        let dispatch_metadata =
+            NativeDispatchMetadata::from_records(local_call_info_records, func_count);
+        Self {
+            backend,
+            module: None,
+            abi: Some(abi),
+            aligned_consts: collections::Vec::new(),
+            dispatch_metadata,
+            #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+            max_frame_bytes,
+            code_buffer: None,
+            loaded_artifact: Some(loaded),
+        }
     }
 
     pub(crate) fn from_streamed(
@@ -174,6 +209,7 @@ impl CompiledNativeModule {
             #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
             max_frame_bytes,
             code_buffer: None,
+            loaded_artifact: None,
         }
     }
 

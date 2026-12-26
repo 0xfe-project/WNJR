@@ -1542,9 +1542,20 @@ pub(crate) fn ensure_module_compiled(store: &JitInstance) -> Result<(), WasmErro
     #[cfg(not(debug_assertions))]
     let ir_dump_enabled = false;
     // The batch pipeline exists to hold whole-module IR for the dump; without
-    // a dump requested, compilation streams.
+    // a dump requested, prefer the unified `codegen_core::compile_artifact` ->
+    // `jit_core::LoadedArtifact` pipeline. Retain the streaming path only when
+    // disk-cache serialization or a finite compiler RAM budget (template JIT)
+    // is explicitly requested.
     if !ir_dump_enabled {
         bump_compile_count();
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        let needs_disk_cache = module.disk_cache.is_some();
+        #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+        let needs_disk_cache = false;
+        let has_ram_budget = module.config().get_compiler_ram_budget_bytes() != u32::MAX;
+        if !needs_disk_cache && !has_ram_budget {
+            return finish_native_compile_via_artifact(backend, module, store);
+        }
         return finish_native_compile_streaming(backend, module, store);
     }
     bump_compile_count();
@@ -1724,9 +1735,216 @@ pub(crate) fn compile_module_to_artifact(
             },
             table_dispatch_modes,
             self_absolute_range: store.self_absolute_range(),
+            memory0_is64: module.memories.first().map(|m| m.limits.is64),
+            memory0_shared: None,
         },
     ))
     .map_err(|err| WasmError::from(err))
+}
+
+/// Unified JIT compilation path: lowers all local Wasm functions to shared SSA,
+/// compiles through `codegen_core::compile_artifact(CompileInput::Wasm(...))`,
+/// loads & relocates via `jit_core::LoadedArtifact::load`, registers guard-page
+/// trap ranges, publishes local-call dispatch metadata, and caches the result.
+fn finish_native_compile_via_artifact(
+    backend: BackendConfig,
+    module: &ModuleInst,
+    store: &JitInstance,
+) -> Result<(), WasmError> {
+    let (mut abi, is_local_func) = build_static_summaries(module, store, backend)?;
+    let mut groups = 0usize;
+    let mut ssa_ops = 0usize;
+    let mut prepared_functions: collections::Vec<LowerFunctionInput> = collections::Vec::new();
+    for (func_idx, func) in module.functions.iter().enumerate() {
+        let Some(spec) = func.spec() else {
+            continue;
+        };
+        let sem_decode_phase = phase_span_with_function("sem_decode", Some(func_idx as u32));
+        let semantic = decode_function_semantic(module, store, spec, backend)?;
+        drop(sem_decode_phase);
+
+        let ssa_lower_phase = phase_span_with_function("ssa_lower", Some(func_idx as u32));
+        let prepared = prepare_function(
+            PrepareInput {
+                config: backend,
+                function_index: Some(func_idx as u32),
+            },
+            ModuleFacts {
+                is_local_func: &is_local_func,
+            },
+            semantic,
+        )?;
+        drop(ssa_lower_phase);
+
+        groups += 1;
+        ssa_ops += prepared
+            .ssa
+            .blocks
+            .iter()
+            .map(|block| block.ops.len())
+            .sum::<usize>();
+        prepared_functions.push(LowerFunctionInput {
+            id: MachineFuncId(func_idx as u32),
+            frame: prepared.frame,
+            ssa: prepared.ssa,
+            result_count: spec.func_type().results().len() as u16,
+        });
+    }
+
+    let memory_facts = effective_memory_facts(module, backend);
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    let (use_guard_pages, use_stack_guard_pages) =
+        (memory_facts.use_guard_pages, backend.gp_unit_bytes == 8);
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    let (use_guard_pages, use_stack_guard_pages) = (false, false);
+
+    let memory0_is64 = module.memories.first().map(|m| m.limits.is64);
+    let target = arch::host_wasm_target(memory0_is64, memory_facts.memory0_shared);
+    let table_dispatch_modes: collections::Vec<codegen_core::runtime_abi::TableDispatchMode> =
+        module.table_dispatch_modes().iter().copied().collect();
+
+    let arch_lower_phase = phase_span("arch_lower");
+    let artifact = codegen_core::compile_artifact(codegen_core::CompileInput::Wasm(
+        codegen_core::WasmCompileInput {
+            target,
+            level: backend.optimization_level,
+            module: LowerModuleInput {
+                backend,
+                functions: prepared_functions,
+                use_guard_pages,
+                use_stack_guard_pages,
+            },
+            table_dispatch_modes,
+            self_absolute_range: store.self_absolute_range(),
+            memory0_is64,
+            memory0_shared: memory_facts.memory0_shared,
+        },
+    ))
+    .map_err(WasmError::from)?;
+
+    let text_bytes: usize = artifact
+        .sections()
+        .iter()
+        .filter(|s| s.kind == codegen_core::SectionKind::Text)
+        .map(|s| s.bytes.len())
+        .sum();
+    if text_bytes > module.config().get_code_arena_bytes() {
+        return Err(crate::vm::jit::code_arena_exhausted());
+    }
+
+    let resolver = jit_core::FnResolver(|ext: &codegen_core::ExternSymbol| match ext.kind {
+        codegen_core::ExternSymbolKind::RuntimeHelper(helper) => {
+            Some(arch::resolve_runtime_helper(helper) as usize)
+        }
+        _ => None,
+    });
+    let loaded = jit_core::LoadedArtifact::load(&artifact, &resolver)
+        .map_err(|_| WasmError::internal("failed to load compiled Wasm artifact"))?;
+    drop(arch_lower_phase);
+
+    let func_count = module.functions.len();
+    let mut entries: collections::Vec<Option<NativeRootEntry>> = collections::vec![None; func_count];
+    let mut internal_addrs: collections::Vec<usize> = collections::vec![0; func_count];
+    let mut frame_bytes_per_fn: collections::Vec<u32> = collections::vec![0; func_count];
+    let mut frame_prefix_per_fn: collections::Vec<u32> = collections::vec![0; func_count];
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    let mut trap_ranges: collections::Vec<(usize, usize, usize)> = collections::Vec::new();
+    let mut bytes = 0usize;
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    let mut max_frame_bytes = 0usize;
+
+    for meta in &loaded.metadata().functions {
+        let func_idx = meta.func_index as usize;
+        if func_idx >= func_count {
+            continue;
+        }
+        let Some(addr) = loaded.symbol_addr_by_id(meta.symbol) else {
+            return Err(WasmError::internal("missing function symbol in loaded artifact"));
+        };
+        let entry: NativeRootEntry = unsafe { core::mem::transmute::<usize, NativeRootEntry>(addr) };
+        entries[func_idx] = Some(entry);
+        internal_addrs[func_idx] = addr + meta.internal_entry_offset as usize;
+        frame_bytes_per_fn[func_idx] = meta.frame_bytes;
+        frame_prefix_per_fn[func_idx] = meta.frame_prefix_slots;
+        if let Some(fn_abi) = abi.functions.get_mut(func_idx) {
+            fn_abi.total_frame_slots = (meta.frame_bytes / 8) as u16;
+            fn_abi.frame_prefix_slots = meta.frame_prefix_slots as u16;
+        }
+        bytes += meta.text_size as usize;
+        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+        {
+            if (meta.frame_bytes as usize) > max_frame_bytes {
+                max_frame_bytes = meta.frame_bytes as usize;
+            }
+            trap_ranges.push((
+                addr,
+                addr + meta.text_size as usize,
+                addr + meta.body_local_error_offset as usize,
+            ));
+        }
+    }
+
+    #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+    if !trap_ranges.is_empty() {
+        crate::vm::jit::runtime::trap_signal::register_jit_ranges(&trap_ranges);
+    }
+
+    set_native_stats(groups, ssa_ops, 0, bytes);
+
+    let local_call_info_records = if backend.gp_unit_bytes == 8 {
+        let mut rec = collections::Vec::with_capacity(
+            func_count * core::mem::size_of::<NativeLocalCallInfo64>(),
+        );
+        for func_idx in 0..func_count {
+            rec.extend_from_slice(&(internal_addrs[func_idx] as u64).to_le_bytes());
+            rec.extend_from_slice(&u64::from(frame_bytes_per_fn[func_idx]).to_le_bytes());
+            rec.extend_from_slice(&u64::from(frame_prefix_per_fn[func_idx]).to_le_bytes());
+        }
+        rec.into_boxed_slice()
+    } else {
+        let mut rec = collections::Vec::with_capacity(
+            func_count * core::mem::size_of::<NativeLocalCallInfo32>(),
+        );
+        for func_idx in 0..func_count {
+            rec.extend_from_slice(&(internal_addrs[func_idx] as u32).to_le_bytes());
+            rec.extend_from_slice(&frame_bytes_per_fn[func_idx].to_le_bytes());
+            rec.extend_from_slice(&frame_prefix_per_fn[func_idx].to_le_bytes());
+        }
+        rec.into_boxed_slice()
+    };
+
+    let compiled = Arc::new(CompiledNativeModule::from_loaded_artifact(
+        backend,
+        abi,
+        loaded,
+        local_call_info_records,
+        func_count,
+        #[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+        max_frame_bytes,
+    ));
+
+    if !store.cross_instance_inlined() && !store.import_tag_static_catch() {
+        let precompiled = crate::vm::jit::runtime::code::PrecompiledModule {
+            compiled: Arc::clone(&compiled),
+            entries: entries.clone(),
+            memory_facts,
+        };
+        let mut slot = store.module().code_cache.lock();
+        if slot.is_none() {
+            *slot = Some(precompiled);
+        }
+    }
+
+    for (func_idx, func) in module.functions.iter().enumerate() {
+        let Some(spec) = func.spec() else {
+            continue;
+        };
+        let code = NativeCode::new(Arc::clone(&compiled), MachineFuncId(func_idx as u32))
+            .with_entry(entries.get(func_idx).copied().flatten());
+        spec.set_native_code(code, NativeCodeCache::compiled());
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]

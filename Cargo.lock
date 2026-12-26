@@ -29,7 +29,7 @@ dependencies = [
 [[package]]
 name = "aot-core"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#3835d6ec80e0f841adc5cd57d235a25b26e1d35b"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
 dependencies = [
  "codegen-core",
 ]
@@ -108,7 +108,7 @@ dependencies = [
 [[package]]
 name = "codegen-core"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#3835d6ec80e0f841adc5cd57d235a25b26e1d35b"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
 dependencies = [
  "njvm-ir",
  "njvm-tracked-alloc",
@@ -252,7 +252,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jit-core"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#3835d6ec80e0f841adc5cd57d235a25b26e1d35b"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
 dependencies = [
  "bincode",
  "codegen-core",
@@ -303,7 +303,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "njvm-ir"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#3835d6ec80e0f841adc5cd57d235a25b26e1d35b"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
 dependencies = [
  "njvm-tracked-alloc",
  "serde",
@@ -312,7 +312,7 @@ dependencies = [
 [[package]]
 name = "njvm-tracked-alloc"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#3835d6ec80e0f841adc5cd57d235a25b26e1d35b"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
 
 [[package]]
 name = "parking_lot"
@@ -363,9 +363,9 @@ dependencies = [
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.107"
+version = "1.0.108"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
+checksum = "1963008aae6e8f70ab88410a96388f7c8b11b0e49e6bc8f346fbb2fb4f25985c"
 dependencies = [
  "unicode-ident",
 ]
