@@ -32,7 +32,7 @@ jobs:
       - name: Read the version from the tag
         id: version
         run: |
-          if [[ "$GITHUB_REF_TYPE" != "tag" || ! "$TAG" =~ ^v[0-9]+.[0-9]+.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          if [[ "$GITHUB_REF_TYPE" != "tag" || ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::A release runs on a tag like v0.9.3, not on $GITHUB_REF."
             exit 1
           fi
@@ -128,8 +128,9 @@ jobs:
 
           cp bench/wasi/sha256/sha256.wasm "$try/sha256.wasm"
           cd "$try/$pkg"
-          "./wnjr-cli$EXE" --help | grep -qi 'usage'
-          "./wnjr-cli$EXE" "$try/sha256.wasm" --bench-correctness | grep -q 'hash = 5eb4ca70d0ee472b'
+          out=$("./wnjr-cli$EXE" --help 2>&1 || true); grep -qi 'usage' <<<"$out"
+          out=$("./wnjr-cli$EXE" "$try/sha256.wasm" --bench-correctness 2>&1)
+          grep -q 'hash = 5eb4ca70d0ee472b' <<<"$out"
       - name: Verify checkout remained clean
         run: |
           changed=$(git status --porcelain)

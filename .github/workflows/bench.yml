@@ -66,7 +66,7 @@ jobs:
           data = {}
           cur = None
           for line in threads_txt.splitlines():
-              m = re.match(r"=== (native|wnjr-cli) (w+) ===", line)
+              m = re.match(r"=== (native|wnjr-cli) (\w+) ===", line)
               if m:
                   cur = (m.group(1), m.group(2))
                   continue
@@ -74,13 +74,14 @@ jobs:
                   kv = dict(tok.split("=", 1) for tok in line.split()[1:])
                   data[cur] = kv
           for b in ["mergesort", "matmul", "pi"]:
-              n = data.get(("native", b), {})
-              w = data.get(("wnjr-cli", b), {})
-              if n and w:
-                  if n["checksum"] != w["checksum"]:
-                      raise SystemExit(f"Checksum mismatch on {b}: native={n['checksum']} wnjr={w['checksum']}")
-                  ratio = float(w["work_ms"]) / float(n["work_ms"])
-                  lines.append(f"| {b} | {float(n['work_ms']):.1f} | {float(w['work_ms']):.1f} | {ratio:.2f}x | {w['checksum']} |")
+              n = data.get(("native", b))
+              w = data.get(("wnjr-cli", b))
+              if not n or not w:
+                  raise SystemExit(f"Missing benchmark result for {b}: native={bool(n)} wnjr-cli={bool(w)}")
+              if n["checksum"] != w["checksum"]:
+                  raise SystemExit(f"Checksum mismatch on {b}: native={n['checksum']} wnjr={w['checksum']}")
+              ratio = float(w["work_ms"]) / float(n["work_ms"])
+              lines.append(f"| {b} | {float(n['work_ms']):.1f} | {float(w['work_ms']):.1f} | {ratio:.2f}x | {w['checksum']} |")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write("\n".join(lines) + "\n")
           PY
