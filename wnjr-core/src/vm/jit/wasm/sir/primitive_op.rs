@@ -718,11 +718,26 @@ pub(crate) fn result_type(kind: &PrimitiveOpKind) -> Option<ValueType> {
         PrimitiveOpKind::Nop => return None,
         PrimitiveOpKind::Unreachable => return None,
         PrimitiveOpKind::AtomicFence => return None,
-        PrimitiveOpKind::Atomic { op, width, .. } => {
+        PrimitiveOpKind::Atomic { op, .. } => {
             match *op {
-                0x11 | 0x1f | 0x26 | 0x2d | 0x34 | 0x3b | 0x42 | 0x49 => ValueType::I64, // i64 full
-                0x17..=0x1d => return None,                                              // store
-                0x10..=0x4e => ValueType::I32, // load/rmw/cmpxchg i32 or narrow
+                0x11
+                | 0x14..=0x16
+                | 0x1f
+                | 0x22..=0x24
+                | 0x26
+                | 0x29..=0x2b
+                | 0x2d
+                | 0x30..=0x32
+                | 0x34
+                | 0x37..=0x39
+                | 0x3b
+                | 0x3e..=0x40
+                | 0x42
+                | 0x45..=0x47
+                | 0x49
+                | 0x4c..=0x4e => ValueType::I64, // i64 full or narrow
+                0x17..=0x1d => return None,           // store
+                0x10..=0x4e => ValueType::I32,        // i32 load/rmw/cmpxchg
                 0x00 | 0x01 | 0x02 => ValueType::I32, // notify/wait32/wait64
                 _ => return None,
             }

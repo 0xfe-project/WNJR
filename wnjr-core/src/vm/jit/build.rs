@@ -951,6 +951,14 @@ fn link_streaming_artifact(
     artifact: FunctionArtifact,
     emitted: &mut [Option<FunctionEmitSummary>],
     pending_direct_patches: &mut [collections::Vec<PendingPatch>],
+    #[cfg(target_arch = "aarch64")] pending_arm64_host_patches: &mut collections::Vec<(
+        usize,
+        crate::vm::jit::arch::common::types::HostSymbolPatch,
+    )>,
+    #[cfg(target_arch = "aarch64")] pending_arm64_const_patches: &mut collections::Vec<(
+        usize,
+        crate::vm::jit::arch::common::types::ConstPoolPatch,
+    )>,
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     cache_image: &mut crate::vm::jit::disk_cache::NativeCacheImage,
 ) -> Result<(), WasmError> {
@@ -1005,9 +1013,19 @@ fn link_streaming_artifact(
         )?;
     }
 
+    #[cfg(not(target_arch = "aarch64"))]
     for patch in &host_symbol_patches {
         let addr = crate::vm::jit::arch::resolve_host_symbol(patch.symbol);
         executable.patch_u64(function_base + patch.literal_offset, addr);
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        for patch in &host_symbol_patches {
+            pending_arm64_host_patches.push((function_base, *patch));
+        }
+        for patch in &const_pool_patches {
+            pending_arm64_const_patches.push((function_base, *patch));
+        }
     }
 
     let internal_entry_addr =
@@ -1091,6 +1109,10 @@ fn finish_native_compile_streaming(
         collections::vec![None; module.functions.len()];
     let mut pending_direct_patches =
         collections::vec![collections::Vec::new(); module.functions.len()];
+    #[cfg(target_arch = "aarch64")]
+    let mut pending_arm64_host_patches = collections::Vec::new();
+    #[cfg(target_arch = "aarch64")]
+    let mut pending_arm64_const_patches = collections::Vec::new();
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     let mut cache_image = crate::vm::jit::disk_cache::NativeCacheImage::default();
 
@@ -1234,6 +1256,10 @@ fn finish_native_compile_streaming(
             artifact,
             &mut emitted,
             &mut pending_direct_patches,
+            #[cfg(target_arch = "aarch64")]
+            &mut pending_arm64_host_patches,
+            #[cfg(target_arch = "aarch64")]
+            &mut pending_arm64_const_patches,
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             &mut cache_image,
         )?;
@@ -1251,6 +1277,74 @@ fn finish_native_compile_streaming(
     let function_info_table_offset = executable.len();
     let function_info_bytes = emit_function_info_bytes(backend, &compiled_view.abi, &emitted);
     executable.emit_bytes(&function_info_bytes);
+    #[cfg(target_arch = "aarch64")]
+    {
+        let mut linker = jit_core::reloc::ObjectLinker::new(&mut executable);
+        for (function_base, patch) in &pending_arm64_host_patches {
+            let addr = crate::vm::jit::arch::resolve_host_symbol(patch.symbol) as usize;
+            let off = (function_base + patch.literal_offset) as u64;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off,
+                        kind: codegen_core::RelocKind::Arm64GotAdrpPage21,
+                        target: codegen_core::RelocTarget::ExternSymbol(
+                            codegen_core::ExternSymbolId(0),
+                        ),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off + 4,
+                        kind: codegen_core::RelocKind::Arm64GotLdPageOff12,
+                        target: codegen_core::RelocTarget::ExternSymbol(
+                            codegen_core::ExternSymbolId(0),
+                        ),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+        }
+        for (function_base, patch) in &pending_arm64_const_patches {
+            let addr = patch.old_address as usize;
+            let off = (function_base + patch.literal_offset) as u64;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off,
+                        kind: codegen_core::RelocKind::Arm64AdrpPage21,
+                        target: codegen_core::RelocTarget::LocalSymbol(codegen_core::SymbolId(0)),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off + 4,
+                        kind: codegen_core::RelocKind::Arm64AddPageOff12,
+                        target: codegen_core::RelocTarget::LocalSymbol(codegen_core::SymbolId(0)),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+        }
+    }
     if executable.exhausted() {
         return Err(crate::vm::jit::code_arena_exhausted());
     }

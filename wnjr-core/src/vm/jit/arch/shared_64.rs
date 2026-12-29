@@ -91,6 +91,7 @@ pub(crate) fn compile_module_64(
                 callee_addr,
             )?;
         }
+        #[cfg(not(target_arch = "aarch64"))]
         for patch in &artifact.host_symbol_patches {
             let addr = resolve_host_symbol(patch.symbol);
             artifact.text.patch_u64(patch.literal_offset, addr);
@@ -120,6 +121,10 @@ pub(crate) fn compile_module_64(
     executable.reset();
 
     let written_start = executable.len();
+    #[cfg(target_arch = "aarch64")]
+    let mut pending_arm64_host_patches = collections::Vec::new();
+    #[cfg(target_arch = "aarch64")]
+    let mut pending_arm64_const_patches = collections::Vec::new();
     let mut emitted = collections::Vec::with_capacity(artifacts.len());
     for (func_idx, artifact) in artifacts.into_iter().enumerate() {
         let current = executable.len() - written_start;
@@ -132,6 +137,15 @@ pub(crate) fn compile_module_64(
         let text_bytes = artifact.text.finish();
         let text_len = text_bytes.len();
         let text_offset = executable.emit_bytes(&text_bytes);
+        #[cfg(target_arch = "aarch64")]
+        {
+            for patch in &artifact.host_symbol_patches {
+                pending_arm64_host_patches.push((text_offset, *patch));
+            }
+            for patch in &artifact.const_pool_patches {
+                pending_arm64_const_patches.push((text_offset, *patch));
+            }
+        }
         emitted.push(EmittedFunction64 {
             text_offset,
             text_len,
@@ -142,6 +156,74 @@ pub(crate) fn compile_module_64(
         });
     }
     executable.emit_bytes(&function_info_bytes);
+    #[cfg(target_arch = "aarch64")]
+    {
+        let mut linker = jit_core::reloc::ObjectLinker::new(&mut executable);
+        for (function_base, patch) in &pending_arm64_host_patches {
+            let addr = resolve_host_symbol(patch.symbol) as usize;
+            let off = (function_base + patch.literal_offset) as u64;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off,
+                        kind: codegen_core::RelocKind::Arm64GotAdrpPage21,
+                        target: codegen_core::RelocTarget::ExternSymbol(
+                            codegen_core::ExternSymbolId(0),
+                        ),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off + 4,
+                        kind: codegen_core::RelocKind::Arm64GotLdPageOff12,
+                        target: codegen_core::RelocTarget::ExternSymbol(
+                            codegen_core::ExternSymbolId(0),
+                        ),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+        }
+        for (function_base, patch) in &pending_arm64_const_patches {
+            let addr = patch.old_address as usize;
+            let off = (function_base + patch.literal_offset) as u64;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off,
+                        kind: codegen_core::RelocKind::Arm64AdrpPage21,
+                        target: codegen_core::RelocTarget::LocalSymbol(codegen_core::SymbolId(0)),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+            linker
+                .apply(
+                    0,
+                    &codegen_core::Relocation {
+                        section: codegen_core::SectionId(0),
+                        offset: off + 4,
+                        kind: codegen_core::RelocKind::Arm64AddPageOff12,
+                        target: codegen_core::RelocTarget::LocalSymbol(codegen_core::SymbolId(0)),
+                        addend: 0,
+                    },
+                    addr,
+                )
+                .map_err(WasmError::from)?;
+        }
+    }
     let written_len = executable.len().saturating_sub(written_start);
     executable.finish_write(written_start, written_len);
     compiled
