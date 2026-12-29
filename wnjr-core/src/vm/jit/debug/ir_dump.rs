@@ -1741,6 +1741,9 @@ fn render_machine_inst(kind: &MachineInstKind) -> String {
         MachineInstKind::NativeExternGlobalAddr { dst, global_idx } => {
             format!("native.extern_global r{} <- g{}", dst.0, global_idx)
         }
+        MachineInstKind::NativeLocalFuncAddr { dst, func_idx } => {
+            format!("native.local_func r{} <- f{}", dst.0, func_idx)
+        }
         MachineInstKind::NativeMemcpy { size, .. } => {
             format!("native.memcpy size={}", size)
         }

@@ -29,7 +29,7 @@ dependencies = [
 [[package]]
 name = "aot-core"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#01996fc4ff014e801e4548c50e794afe1d2e72ff"
 dependencies = [
  "codegen-core",
 ]
@@ -108,7 +108,7 @@ dependencies = [
 [[package]]
 name = "codegen-core"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#01996fc4ff014e801e4548c50e794afe1d2e72ff"
 dependencies = [
  "njvm-ir",
  "njvm-tracked-alloc",
@@ -252,7 +252,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "jit-core"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#01996fc4ff014e801e4548c50e794afe1d2e72ff"
 dependencies = [
  "bincode",
  "codegen-core",
@@ -303,16 +303,15 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "njvm-ir"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#01996fc4ff014e801e4548c50e794afe1d2e72ff"
 dependencies = [
  "njvm-tracked-alloc",
- "serde",
 ]
 
 [[package]]
 name = "njvm-tracked-alloc"
 version = "0.9.3"
-source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#c319940abf4ed9983d2488e44cbf5931d2719334"
+source = "git+https://github.com/0xfe-project/NJVM.git?branch=master#01996fc4ff014e801e4548c50e794afe1d2e72ff"
 
 [[package]]
 name = "parking_lot"

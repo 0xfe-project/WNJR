@@ -54,9 +54,16 @@ pub(crate) const fn host_wasm_target(
     let os = codegen_core::TargetOs::Darwin;
     #[cfg(target_os = "ios")]
     let os = codegen_core::TargetOs::Ios;
+    #[cfg(target_os = "windows")]
+    let os = codegen_core::TargetOs::Windows;
     #[cfg(target_os = "none")]
     let os = codegen_core::TargetOs::None;
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "none")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_os = "none"
+    )))]
     let os = codegen_core::TargetOs::Linux;
 
     let use_guard_pages = cfg!(any(target_arch = "aarch64", target_arch = "x86_64"))
