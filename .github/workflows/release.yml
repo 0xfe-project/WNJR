@@ -1,0 +1,166 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Read the version from the tag
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != "tag" || ! "$TAG" =~ ^v[0-9]+.[0-9]+.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::A release runs on a tag like v0.9.3, not on $GITHUB_REF."
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Open the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft || echo none)
+          if [[ "$draft" == "false" ]]; then
+            echo "::error::$TAG is already published."
+            exit 1
+          fi
+          if [[ "$draft" == "none" ]]; then
+            previous=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+              --jq '.[] | select(.draft | not) | .tag_name' |
+              grep -E '^v[0-9]' | grep -vxF "$TAG" | head -n 1 || true)
+            notes=()
+            if [[ -n "$previous" ]]; then notes+=(--notes-start-tag "$previous"); fi
+            prerelease=false
+            if [[ "$TAG" == *-* ]]; then prerelease=true; fi
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes "${notes[@]}" \
+              --prerelease="$prerelease"
+          fi
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            archive: tar.gz
+            exe: ''
+          - platform: darwin-arm64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            exe: ''
+          - platform: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+            exe: .exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Install musl-tools on Linux
+        if: matrix.platform == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build wnjr-cli (release)
+        run: cargo build --release --target "${{ matrix.target }}" -p wnjr-cli --bin wnjr-cli
+      - name: Package and smoke test in isolated directory
+        env:
+          EXE: ${{ matrix.exe }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCHIVE: ${{ matrix.archive }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          pkg="wnjr-${TAG}-${PLATFORM}"
+          stage="$RUNNER_TEMP/stage/$pkg"
+          try="$RUNNER_TEMP/try"
+          dist="$RUNNER_TEMP/dist"
+          mkdir -p "$stage" "$try" "$dist"
+
+          cp "target/$TARGET/release/wnjr-cli$EXE" "$stage/"
+          cp LICENSE README.md "$stage/"
+
+          if [[ "$ARCHIVE" == "tar.gz" ]]; then
+            tar -czf "$dist/$pkg.tar.gz" -C "$RUNNER_TEMP/stage" "$pkg"
+            tar -xzf "$dist/$pkg.tar.gz" -C "$try"
+          else
+            (cd "$RUNNER_TEMP/stage" && 7z a -tzip "$dist/$pkg.zip" "$pkg" >/dev/null)
+            7z x "$dist/$pkg.zip" -o"$try" >/dev/null
+          fi
+
+          cp bench/wasi/sha256/sha256.wasm "$try/sha256.wasm"
+          cd "$try/$pkg"
+          "./wnjr-cli$EXE" --help | grep -qi 'usage'
+          "./wnjr-cli$EXE" "$try/sha256.wasm" --bench-correctness | grep -q 'hash = 5eb4ca70d0ee472b'
+      - name: Verify checkout remained clean
+        run: |
+          changed=$(git status --porcelain)
+          if [[ -n "$changed" ]]; then
+            echo "::error::The checkout changed during the build:"
+            echo "$changed"
+            exit 1
+          fi
+      - name: Upload to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCHIVE: ${{ matrix.archive }}
+        run: |
+          gh release upload "$TAG" "$RUNNER_TEMP/dist/wnjr-${TAG}-${PLATFORM}.${ARCHIVE}" --clobber
+
+  publish:
+    needs: [check, prepare, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Generate and upload SHA256SUMS
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --pattern 'wnjr-*' --dir assets
+          cd assets
+          sha256sum wnjr-* | tee SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --clobber
+      - name: Publish release
+        run: gh release edit "$TAG" --draft=false

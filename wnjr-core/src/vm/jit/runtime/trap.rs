@@ -1,6 +1,6 @@
 use crate::error::WasmError;
-use codegen_core::arch::common::helpers::trap_error;
 use crate::vm::jit::machine::machine_ir::MachineTrapKind;
+use codegen_core::arch::common::helpers::trap_error;
 
 use super::{
     common::{set_ctx_error, NativeCallStatus},

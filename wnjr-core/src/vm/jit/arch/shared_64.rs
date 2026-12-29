@@ -12,11 +12,11 @@ use crate::{
     },
 };
 
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
+use crate::vm::jit::runtime::trap_signal;
 use codegen_core::arch::common::helpers::page_align_function;
 #[cfg(debug_assertions)]
 use codegen_core::arch::common::types::DebugRegion;
-#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
-use crate::vm::jit::runtime::trap_signal;
 
 struct EmittedFunction64 {
     text_offset: usize,

@@ -19,8 +19,8 @@ pub mod threads;
 
 pub use threads::{
     imported_memories, imports_thread_spawn, memory_imports_for, memory_imports_for_module,
-    thread_spawn_import, MemoryImport,
-    ThreadRegistry, ThreadsConfig, THREAD_START_EXPORT, WASI_THREADS_MODULE,
+    thread_spawn_import, MemoryImport, ThreadRegistry, ThreadsConfig, THREAD_START_EXPORT,
+    WASI_THREADS_MODULE,
 };
 
 pub const WASI_SNAPSHOT_PREVIEW1: &str = "wasi_snapshot_preview1";

@@ -1843,7 +1843,8 @@ fn finish_native_compile_via_artifact(
     drop(arch_lower_phase);
 
     let func_count = module.functions.len();
-    let mut entries: collections::Vec<Option<NativeRootEntry>> = collections::vec![None; func_count];
+    let mut entries: collections::Vec<Option<NativeRootEntry>> =
+        collections::vec![None; func_count];
     let mut internal_addrs: collections::Vec<usize> = collections::vec![0; func_count];
     let mut frame_bytes_per_fn: collections::Vec<u32> = collections::vec![0; func_count];
     let mut frame_prefix_per_fn: collections::Vec<u32> = collections::vec![0; func_count];
@@ -1859,9 +1860,12 @@ fn finish_native_compile_via_artifact(
             continue;
         }
         let Some(addr) = loaded.symbol_addr_by_id(meta.symbol) else {
-            return Err(WasmError::internal("missing function symbol in loaded artifact"));
+            return Err(WasmError::internal(
+                "missing function symbol in loaded artifact",
+            ));
         };
-        let entry: NativeRootEntry = unsafe { core::mem::transmute::<usize, NativeRootEntry>(addr) };
+        let entry: NativeRootEntry =
+            unsafe { core::mem::transmute::<usize, NativeRootEntry>(addr) };
         entries[func_idx] = Some(entry);
         internal_addrs[func_idx] = addr + meta.internal_entry_offset as usize;
         frame_bytes_per_fn[func_idx] = meta.frame_bytes;

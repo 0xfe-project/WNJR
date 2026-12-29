@@ -60,7 +60,11 @@ pub(crate) const fn host_wasm_target(
     let os = codegen_core::TargetOs::Linux;
 
     let use_guard_pages = cfg!(any(target_arch = "aarch64", target_arch = "x86_64"))
-        && !cfg!(any(target_os = "macos", target_os = "ios", target_os = "none"));
+        && !cfg!(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "none"
+        ));
 
     codegen_core::TargetSpec::wasm_jit(
         arch,
@@ -224,5 +228,12 @@ pub(crate) fn dispatch_eval(
     code: &NativeCode,
     args: &[Value],
 ) -> Result<collections::Vec<Value>, WasmError> {
-    eval::eval(access, local_index, func_type, code, args, active_native_backend_name())
+    eval::eval(
+        access,
+        local_index,
+        func_type,
+        code,
+        args,
+        active_native_backend_name(),
+    )
 }

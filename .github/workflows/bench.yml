@@ -1,0 +1,92 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+  push:
+    branches: [main]
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: WASI & WASI-Threads Benchmarks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install nightly toolchain for wasm32-wasip1-threads
+        run: |
+          rustup toolchain install nightly --profile minimal --component rust-src
+          rustup target add wasm32-wasip1-threads --toolchain nightly
+      - uses: Swatinem/rust-cache@v2
+      - name: Build wnjr-cli (release)
+        run: cargo build --release --bin wnjr-cli
+      - name: Run bench/wasi
+        run: |
+          set -euo pipefail
+          mkdir -p bench-results
+          python3 bench/wasi/run_tests.py --time 2 | tee bench-results/wasi.txt
+      - name: Build and run bench/wasi-threads-perf
+        run: |
+          set -euo pipefail
+          cd bench/wasi-threads-perf
+          cargo build --release
+          cargo +nightly build --release --target wasm32-wasip1-threads \
+            -Z build-std=std,panic_abort -Z build-std-features=optimize_for_size
+          CLI="$GITHUB_WORKSPACE/target/release/wnjr-cli"
+          WASM="target/wasm32-wasip1-threads/release/wt-perf.wasm"
+          NATIVE="target/release/wt-perf"
+          {
+            for spec in "mergesort 4000000" "matmul 768" "pi 40000000"; do
+              read -r b n <<< "$spec"
+              echo "=== native $b ==="
+              "$NATIVE" "$b" "$n" 4
+              echo "=== wnjr-cli $b ==="
+              "$CLI" "$WASM" "$b" "$n" 4
+            done
+          } | tee "$GITHUB_WORKSPACE/bench-results/wasi-threads-perf.txt"
+      - name: Write benchmark summary
+        run: |
+          python3 - <<'PY'
+          import os, re
+          wasi_txt = open("bench-results/wasi.txt", encoding="utf-8").read()
+          threads_txt = open("bench-results/wasi-threads-perf.txt", encoding="utf-8").read()
+          fence = "```"
+          lines = ["## WNJR Benchmarks", "", "### WASI Benchmark Suite (bench/wasi)", "", fence, wasi_txt.strip(), fence, ""]
+          lines += ["### WASI-Threads Performance (bench/wasi-threads-perf, 4 threads)", ""]
+          lines += ["| Benchmark | Native work_ms | WNJR work_ms | Ratio | Checksum |", "|---|---:|---:|---:|---|"]
+          data = {}
+          cur = None
+          for line in threads_txt.splitlines():
+              m = re.match(r"=== (native|wnjr-cli) (w+) ===", line)
+              if m:
+                  cur = (m.group(1), m.group(2))
+                  continue
+              if line.startswith("RESULT ") and cur:
+                  kv = dict(tok.split("=", 1) for tok in line.split()[1:])
+                  data[cur] = kv
+          for b in ["mergesort", "matmul", "pi"]:
+              n = data.get(("native", b), {})
+              w = data.get(("wnjr-cli", b), {})
+              if n and w:
+                  if n["checksum"] != w["checksum"]:
+                      raise SystemExit(f"Checksum mismatch on {b}: native={n['checksum']} wnjr={w['checksum']}")
+                  ratio = float(w["work_ms"]) / float(n["work_ms"])
+                  lines.append(f"| {b} | {float(n['work_ms']):.1f} | {float(w['work_ms']):.1f} | {ratio:.2f}x | {w['checksum']} |")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+      - name: Upload benchmark reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: wnjr-benchmark-results
+          path: bench-results/
+          retention-days: 30

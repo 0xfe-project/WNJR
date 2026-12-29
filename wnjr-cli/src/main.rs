@@ -192,7 +192,11 @@ fn run_cli(args: &[String]) -> i32 {
                 match wnjr_core::Module::from_precompiled_file(&path, engine.config()) {
                     Ok(module) => std::sync::Arc::new(module),
                     Err(err) => {
-                        eprintln!("Error loading precompiled AOT image '{}': {}", path.display(), err);
+                        eprintln!(
+                            "Error loading precompiled AOT image '{}': {}",
+                            path.display(),
+                            err
+                        );
                         return 1;
                     }
                 }
@@ -213,12 +217,19 @@ fn run_cli(args: &[String]) -> i32 {
             let parsed = if let Some(out_path) = aot_output {
                 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
                 {
-                    wnjr_core::Module::new_for_aot_output(module_name, &data, engine.config(), out_path)
+                    wnjr_core::Module::new_for_aot_output(
+                        module_name,
+                        &data,
+                        engine.config(),
+                        out_path,
+                    )
                 }
                 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
                 {
                     let _ = out_path;
-                    Err(wnjr_core::WasmError::invalid("AOT output is only supported on Linux x86_64"))
+                    Err(wnjr_core::WasmError::invalid(
+                        "AOT output is only supported on Linux x86_64",
+                    ))
                 }
             } else {
                 wnjr_core::Module::new_cached(module_name, &data, engine.config())

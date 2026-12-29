@@ -334,20 +334,15 @@ impl TableInst {
             return Err(WasmError::invalid("table index out of bounds"));
         };
         Ok(match self.value_type {
-            ValueType::Ref(ref_type) => crate::value::Value::Ref(
-                crate::value::RefValue::from_vm(*element, world),
-                ref_type,
-            ),
+            ValueType::Ref(ref_type) => {
+                crate::value::Value::Ref(crate::value::RefValue::from_vm(*element, world), ref_type)
+            }
             _ => crate::value::Value::Unknown,
         })
     }
 
     /// Write one element, which must be a reference of this table's type.
-    pub(crate) fn set(
-        &self,
-        index: usize,
-        value: crate::value::Value,
-    ) -> Result<(), WasmError> {
+    pub(crate) fn set(&self, index: usize, value: crate::value::Value) -> Result<(), WasmError> {
         let crate::value::Value::Ref(reference, _) = value else {
             return Err(WasmError::invalid("table element is not a reference"));
         };
@@ -364,11 +359,7 @@ impl TableInst {
     }
 
     /// Grow by `delta` elements filled with `init`, returning the old size.
-    pub(crate) fn grow(
-        &self,
-        delta: usize,
-        init: crate::value::Value,
-    ) -> Result<usize, WasmError> {
+    pub(crate) fn grow(&self, delta: usize, init: crate::value::Value) -> Result<usize, WasmError> {
         let crate::value::Value::Ref(reference, _) = init else {
             return Err(WasmError::invalid("table element is not a reference"));
         };
@@ -382,7 +373,9 @@ impl TableInst {
             crate::constants::MAX_TABLE_SIZE
         };
         if new > self.limits.effective_max().min(address_cap) {
-            return Err(WasmError::invalid("table grow exceeds the declared maximum"));
+            return Err(WasmError::invalid(
+                "table grow exceeds the declared maximum",
+            ));
         }
         let mut elements = self.elements_mut();
         for _ in 0..delta {
@@ -730,7 +723,10 @@ impl GlobalInst {
             ValueType::F32 => crate::value::Value::F32(f32::from_bits(raw as u32)),
             ValueType::F64 => crate::value::Value::F64(f64::from_bits(raw)),
             ValueType::Ref(ref_type) => crate::value::Value::Ref(
-                crate::value::RefValue::from_vm(crate::vm::value::RefValue::new(raw as usize), world),
+                crate::value::RefValue::from_vm(
+                    crate::vm::value::RefValue::new(raw as usize),
+                    world,
+                ),
                 ref_type,
             ),
             ValueType::V128 | ValueType::Unknown => crate::value::Value::Unknown,

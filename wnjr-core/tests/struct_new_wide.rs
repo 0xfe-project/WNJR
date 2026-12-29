@@ -1,3 +1,4 @@
+#![allow(clippy::approx_constant)]
 //! Regression tests for `struct.new` with more than three fields.
 //!
 //! The old preserved-helper ABI packed struct fields into a fixed 3-slot

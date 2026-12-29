@@ -177,7 +177,8 @@ fn run_suite(config: Config) {
 
     // 3. Memory side effects & indirect call ABI
     assert_eq!(
-        inst.invoke("mem_and_abi", &[Value::I32(0), Value::I32(10)]).unwrap(),
+        inst.invoke("mem_and_abi", &[Value::I32(0), Value::I32(10)])
+            .unwrap(),
         vec![Value::I32(33), Value::I32(1)]
     );
     assert_eq!(&inst.memory().unwrap()[0..8], &[10, 0, 0, 0, 33, 0, 0, 0]);
@@ -188,11 +189,20 @@ fn run_suite(config: Config) {
     assert!(err.is_trap());
 
     // 4. Traps: div-by-zero, INT_MIN / -1 overflow, OOB memory (with prior side effect preserved), unreachable
-    assert!(inst.invoke("trap_div", &[Value::I32(42), Value::I32(0)]).unwrap_err().is_trap());
-    assert!(inst.invoke("trap_div", &[Value::I32(i32::MIN), Value::I32(-1)]).unwrap_err().is_trap());
+    assert!(inst
+        .invoke("trap_div", &[Value::I32(42), Value::I32(0)])
+        .unwrap_err()
+        .is_trap());
+    assert!(inst
+        .invoke("trap_div", &[Value::I32(i32::MIN), Value::I32(-1)])
+        .unwrap_err()
+        .is_trap());
     let oob = inst.invoke("trap_oob", &[Value::I32(65536)]).unwrap_err();
     assert!(oob.is_trap());
-    assert_eq!(&inst.memory().unwrap()[16..20], &0x1234_5678_i32.to_le_bytes());
+    assert_eq!(
+        &inst.memory().unwrap()[16..20],
+        &0x1234_5678_i32.to_le_bytes()
+    );
     assert!(inst.invoke("trap_unreach", &[]).unwrap_err().is_trap());
 }
 
@@ -234,7 +244,8 @@ fn wasm_o0_low_memory_and_single_threaded_no_bg_threads() {
     .unwrap();
     let mut inst = Instance::new(&low_mem_engine, &small_wasm, &[]).unwrap();
     assert_eq!(
-        inst.invoke("add3", &[Value::I32(10), Value::I32(20), Value::I32(12)]).unwrap(),
+        inst.invoke("add3", &[Value::I32(10), Value::I32(20), Value::I32(12)])
+            .unwrap(),
         vec![Value::I32(42)]
     );
 }

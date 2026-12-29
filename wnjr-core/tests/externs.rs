@@ -78,9 +78,16 @@ fn a_table_can_be_read_written_and_grown() {
     assert!(table.table_get(0).unwrap().is_ok());
     assert!(table.table_get(9).unwrap().is_err(), "out of bounds");
 
-    let null = Value::Ref(wnjr_core::RefValue::null(), wnjr_core::value_type::RefType::funcref());
+    let null = Value::Ref(
+        wnjr_core::RefValue::null(),
+        wnjr_core::value_type::RefType::funcref(),
+    );
     table.table_set(1, null).expect("write a null reference");
-    assert_eq!(table.table_grow(2, null), Ok(2), "grow returns the old size");
+    assert_eq!(
+        table.table_grow(2, null),
+        Ok(2),
+        "grow returns the old size"
+    );
     assert_eq!(
         instance.invoke("size", &[]).unwrap(),
         vec![Value::I32(4)],

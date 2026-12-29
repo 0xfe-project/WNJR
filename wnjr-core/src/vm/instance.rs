@@ -1054,16 +1054,31 @@ mod tests {
     #[test]
     fn regalloc_live_across_call() {
         use codegen_core::OptimizationLevel::*;
-        let wasm = wat::parse_str(r#"(module
+        let wasm = wat::parse_str(
+            r#"(module
           (func $inc (param i64) (result i64) local.get 0 i64.const 1 i64.add)
           (func (export "run") (param i64 i64) (result i64)
             local.get 0 local.get 1 i64.add local.get 0 i64.mul
-            local.get 1 call $inc i64.sub))"#).unwrap();
-        for level in [O0,O1,O2,O3] {
-            let engine = Engine::new(Config::new().optimization_level(level)
-                .compiler_ram_budget_bytes(u32::MAX).parallel_compilation(false)).unwrap();
-            let mut instance = Instance::from_module(&engine, Module::new("registers", &wasm).unwrap(), &[]).unwrap();
-            assert_eq!(&instance.invoke("run", &[Value::I64(7),Value::I64(4)]).unwrap()[..], &[Value::I64(72)]);
+            local.get 1 call $inc i64.sub))"#,
+        )
+        .unwrap();
+        for level in [O0, O1, O2, O3] {
+            let engine = Engine::new(
+                Config::new()
+                    .optimization_level(level)
+                    .compiler_ram_budget_bytes(u32::MAX)
+                    .parallel_compilation(false),
+            )
+            .unwrap();
+            let mut instance =
+                Instance::from_module(&engine, Module::new("registers", &wasm).unwrap(), &[])
+                    .unwrap();
+            assert_eq!(
+                &instance
+                    .invoke("run", &[Value::I64(7), Value::I64(4)])
+                    .unwrap()[..],
+                &[Value::I64(72)]
+            );
         }
     }
 
